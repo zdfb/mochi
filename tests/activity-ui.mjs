@@ -39,6 +39,22 @@ try {
   page.on("pageerror", console.error);
   await page.goto(app.url);
   const input = page.locator(".composer textarea");
+  fs.writeFileSync(path.join(home, "team guide.md"), "hello");
+  await input.fill("请看 #guide");
+  await page.locator(".mentions button").first().waitFor();
+  await input.press("Tab");
+  assert.equal(await input.inputValue(), "请看 `team guide.md` ");
+  await input.fill("@Mo");
+  await input.press("Enter");
+  assert.equal(await input.inputValue(), "@Momo ");
+  await input.fill("/diff");
+  await input.press("Enter");
+  await page
+    .getByText("当前目录未初始化 Git", { exact: true })
+    .first()
+    .waitFor();
+  assert.equal(await input.inputValue(), "");
+  await page.locator("aside header button").first().click();
   await input.fill("hello");
   await input.press("Enter");
   await input.fill("revised scope");
@@ -60,6 +76,11 @@ try {
     .getByText("移除", { exact: true })
     .click();
   await page.locator("footer details").waitFor({ state: "hidden" });
+  await input.fill("未发草稿");
+  await input.press("Alt+ArrowUp");
+  assert.equal(await input.inputValue(), "hello");
+  await input.press("Alt+ArrowDown");
+  assert.equal(await input.inputValue(), "未发草稿");
   const events = page.locator(".eventLog");
   await page.getByTitle("外观设置", { exact: true }).click();
   const mode = page.getByLabel("事件展示");

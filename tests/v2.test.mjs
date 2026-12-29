@@ -293,6 +293,10 @@ test("parallel round, pause, prioritized corrections, stale deletion and stop", 
     (await idle()).messages.filter((m) => m.from === "you").map((m) => m.text),
     ["@all hello", "fix A", "fix B", "later"],
   );
+  const previous = started;
+  await send("chat", { text: "检查 `docs/@all.md`" });
+  await idle();
+  assert.equal(started - previous, 1);
   await send("chat", { text: "INTERRUPT" });
   await send("chat", { text: "held" });
   await send("stop");

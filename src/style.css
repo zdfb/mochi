@@ -1131,3 +1131,15 @@ footer details[open] {
   display: block;
   margin-bottom: 12px;
 }
+.mentions {
+  z-index: 4;
+  max-height: min(36vh, 310px);
+  overflow: auto;
+  max-width: 95%;
+}
+.mentions button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

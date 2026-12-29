@@ -342,6 +342,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     });
     const mentions = (s, name) =>
       s
+        .replace(/`[^`\n]*`/g, " ")
         .split("@")
         .slice(1)
         .some(

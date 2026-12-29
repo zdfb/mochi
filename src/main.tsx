@@ -1,3 +1,4 @@
+import ChatInput from "./ChatInput";
 import { keyVariables } from "../shared/keychain.mjs";
 import Gateway from "./Gateway";
 import SkillCenter from "./SkillCenter";
@@ -1080,55 +1081,29 @@ function App({ resume }) {
                 </details>
               )}
               <div className="composer">
-                <textarea
-                  ref={input}
-                  value={text}
-                  onChange={(e) => draft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (
-                      !e.nativeEvent.isComposing &&
-                      e.key === "Enter" &&
-                      !e.shiftKey
-                    ) {
-                      e.preventDefault();
-                      send();
-                    }
+                <ChatInput
+                  key={JSON.stringify([p.id, r.id, thread])}
+                  {...{ input, text, draft, send, act, visible }}
+                  team={r.dm ? [] : team}
+                  command={(name) => {
+                    if (name === "board") {
+                      setBoard(true);
+                      toggle(false);
+                    } else if (name === "code") {
+                      showCode(true);
+                      toggle(false);
+                    } else if (name === "files" || name === "diff")
+                      workspace(name === "files" ? "文件" : "Diff");
+                    else show(name === "spec" ? "发起需求" : "办公室");
                   }}
                   placeholder={
                     thread
                       ? tr("回复子讨论…")
                       : r.dm
                         ? tr("发消息给 ") + agent(r.dm).name
-                        : tr("给小队发消息，输入 @ 提及成员…")
+                        : tr("给小队发消息，@ 成员或小组，# 文件，/ 命令…")
                   }
                 />
-                {/@[^\s]*$/.test(text) && !r.dm && (
-                  <div className="mentions">
-                    {[
-                      ...team,
-                      ...Array.from(
-                        new Set(team.map((a) => a.group).filter(Boolean)),
-                      ).map((group) => ({ name: "组:" + group })),
-                      { name: "all" },
-                    ]
-                      .filter((a) =>
-                        a.name
-                          .toLowerCase()
-                          .startsWith(text.split("@").pop()!.toLowerCase()),
-                      )
-                      .map((a) => (
-                        <button
-                          key={a.name}
-                          onClick={() => {
-                            draft(text.replace(/@[^\s]*$/, "@" + a.name + " "));
-                            input.current?.focus();
-                          }}
-                        >
-                          @{a.name}
-                        </button>
-                      ))}
-                  </div>
-                )}
                 <div className="row">
                   {!r.dm && (
                     <>

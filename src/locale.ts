@@ -330,8 +330,10 @@ const english: Record<string, string> = {
   移除: "Remove",
   "回复子讨论…": "Reply to thread…",
   发消息给: "Message",
-  "给小队发消息，输入 @ 提及成员…":
-    "Message your team. Type @ to mention someone…",
+  "给小队发消息，@ 成员或小组，# 文件，/ 命令…":
+    "Message your team. @ members or groups, # files, / commands…",
+  "⌥ ↑ / ↓ 浏览当前对话中已加载的发送历史":
+    "⌥ ↑ / ↓ Browse loaded messages you sent in this conversation",
   "组:": "Group:",
   负责人协调: "Lead coordinates",
   仅提及: "Mentions only",
