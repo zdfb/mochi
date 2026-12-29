@@ -23,7 +23,7 @@ const labels = {
   regular: "标准",
   relaxed: "宽松",
 };
-export function Appearance({ settings, change }) {
+export function Appearance({ settings, change, about }) {
   return (
     <div className="appearance">
       <div className="samples">
@@ -71,6 +71,9 @@ export function Appearance({ settings, change }) {
       <small>{tr("拖动分隔线调整宽度，双击恢复默认宽度。")}</small>
       <button className="pill" onClick={() => change(defaults)}>
         {tr("恢复默认外观")}
+      </button>
+      <button className="pill" onClick={about}>
+        {tr("关于与更新")}
       </button>
     </div>
   );

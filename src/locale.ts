@@ -413,6 +413,27 @@ const english: Record<string, string> = {
   "通知提交失败，请检查系统设置。":
     "Could not submit the notification. Check System Settings.",
   "仅支持 macOS 系统通知。": "System notifications require macOS.",
+  关于与更新: "About and updates",
+  "校验不匹配，请勿安装。": "Checksum mismatch. Do not install.",
+  无法读取安装包: "Cannot read this installer",
+  "SHA-256 匹配": "SHA-256 matches",
+  校验已下载的文件: "Verify downloaded file",
+  "仅在点击检查时查询 GitHub 正式版。不会自动安装，也不会更新 Agent 工具。":
+    "Check GitHub for stable releases on demand. No automatic installation or agent tool updates.",
+  "正在检查…": "Checking…",
+  "检查 Mochi 更新": "Check for Mochi updates",
+  "打开 GitHub 发布页": "Open GitHub Releases",
+  "尚未找到公开正式版。": "No public stable release found.",
+  "无法检查更新，请稍后重试或访问发布页。":
+    "Could not check for updates. Retry later or visit Releases.",
+  发现新版本: "New version available",
+  没有更新的正式版: "No newer stable release",
+  "未找到带校验值的 Apple Silicon 安装包。":
+    "No Apple Silicon installer with a checksum was found.",
+  "手动更新前，请先等待任务结束。从菜单栏停止空闲服务并退出，备份 ~/.mochi 后再替换 Mochi.app。":
+    "Wait for all tasks to finish. Stop the idle service and quit from the menu bar, back up ~/.mochi, then replace Mochi.app.",
+  "本地校验只确认文件与 GitHub 发布记录一致，不验证开发者身份。":
+    "Local verification checks the file against GitHub release metadata. It does not verify the developer’s identity.",
   后台与通知: "Background and notifications",
   系统通知: "System notifications",
   "仅错误、审批与验收": "Errors, approvals and acceptance only",

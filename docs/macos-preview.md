@@ -20,3 +20,13 @@ node tests/preview-macos.mjs release/Mochi-2.0-preview-XXXXXX
 ## 验收记录
 
 运行 `npm run release:check -- /path/to/evidence.json` 检查验收记录字段。键名见 `scripts/release-gate.mjs`。每项须提供当前 Git 提交、通过标志和原始证据位置。真实 CLI 记录还必须标注隔离测试、会话、交接、工作树、完整交付与未推送。字段检查不能替代对原始记录的人工复核。预览构建不会创建版本标签、推送制品或自动归档 OpenSpec。
+
+## 手动更新 Mochi
+
+点击左上角 Mochi，或在外观设置中点击“关于与更新”。应用只在点击“检查 Mochi 更新”时访问 zdfb/mochi 的 GitHub 最新正式发布接口，不附带工作区、会话或账号凭据。找不到公开版本时会提示，也可以直接打开[发布页](https://github.com/zdfb/mochi/releases)。预览版允许升级到同版本号的正式版。
+
+从浏览器下载与版本号相符的 Apple Silicon 安装包。在 Mochi 中为对应的 DMG 或 ZIP 选择下载文件。独立 Worker 按 1 MiB 分块读取，校验大小和 SHA-256，不上传文件。只显示具有完整摘要的对应版本安装包。校验值不匹配时请勿安装。摘要仅校对文件与 GitHub 发布记录是否一致，不能确认开发者身份。正式版还应核实签名和公证。
+
+等待任务完成，使用菜单栏“停止空闲服务并退出”。先备份 ~/.mochi 和旧版应用，再从已验证的安装包替换 Mochi.app，重新打开检查项目和任务。回退时先停止服务，使用匹配的应用和备份，保留更新后产生的数据。应用更新不会调用 Agent 中心的安装或升级操作。应用内置的 Pi 随应用包分发。
+
+发布约定为正式标签 vX.Y.Z，文件名 Mochi-X.Y.Z-arm64.dmg 和 Mochi-X.Y.Z-arm64.zip。版本与预览状态在 shared/mochi-version.mjs 定义，打包时检查 Tauri 版本一致。可运行 `node tests/updates-ui.mjs release/Mochi-2.0-preview-XXXXXX`，用本地 SHA256SUMS 作为测试发布记录，验证两个真实文件的浏览器校验流程。

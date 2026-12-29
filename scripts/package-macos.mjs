@@ -1,3 +1,4 @@
+import { version, preview } from "../shared/mochi-version.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -8,8 +9,11 @@ assert(process.platform === "darwin" && process.arch === "arm64");
 const run = (cmd, ...args) =>
   execFileSync(cmd, args, { encoding: "utf8" }).trim();
 const runtime = "node-v26.12.1-darwin-arm64";
-const digest = (file) =>
-  createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+async function digest(file) {
+  const hash = createHash("sha256");
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  return hash.digest("hex");
+}
 const archive = "release/runtime/node.tar.gz";
 fs.mkdirSync("release/runtime", { recursive: true });
 if (!fs.existsSync(archive))
@@ -23,10 +27,17 @@ if (!fs.existsSync(archive))
     archive,
   );
 assert.equal(
-  digest(archive),
+  await digest(archive),
   "1901d539912c02afa10d1cc126943a8855a7eedebe830119463470db5e6c59e8",
 );
-const output = fs.mkdtempSync(path.join(os.tmpdir(), "Mochi-2.0-preview-"));
+const buildLabel = preview ? version.replace(/\.0$/, "") + "-preview" : version;
+assert.equal(
+  JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8")).version,
+  version,
+);
+const output = fs.mkdtempSync(
+  path.join(os.tmpdir(), "Mochi-" + buildLabel + "-"),
+);
 const app = output + "/Mochi.app",
   contents = app + "/Contents",
   resources = contents + "/Resources",
@@ -116,8 +127,8 @@ try {
  <key>CFBundleName</key><string>Mochi</string>
  <key>CFBundleExecutable</key><string>mochi</string>
  <key>CFBundleIconFile</key><string>Mochi.icns</string>
- <key>CFBundleVersion</key><string>2.0.0</string>
- <key>CFBundleShortVersionString</key><string>2.0.0</string>
+ <key>CFBundleVersion</key><string>${version}</string>
+ <key>CFBundleShortVersionString</key><string>${version}</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>NSHighResolutionCapable</key><true/>
  </dict></plist>`,
@@ -155,28 +166,25 @@ try {
   } finally {
     smoke("server/daemon.mjs", "stop");
   }
-  const stem = "Mochi-2.0-preview-arm64";
+  const stem = "Mochi-" + buildLabel + "-arm64";
   run("ditto", "-c", "-k", "--keepParent", app, output + "/" + stem + ".zip");
   run(
     "hdiutil",
     "create",
     "-volname",
-    "Mochi Preview",
+    preview ? "Mochi Preview" : "Mochi",
     "-srcfolder",
     app,
     "-format",
     "UDZO",
     output + "/" + stem + ".dmg",
   );
-  fs.writeFileSync(
-    output + "/SHA256SUMS",
-    ["zip", "dmg"]
-      .map((ext) => {
-        const file = stem + "." + ext;
-        return digest(output + "/" + file) + "  " + file + "\n";
-      })
-      .join(""),
-  );
+  let sums = "";
+  for (const ext of ["zip", "dmg"]) {
+    const file = stem + "." + ext;
+    sums += (await digest(output + "/" + file)) + "  " + file + "\n";
+  }
+  fs.writeFileSync(output + "/SHA256SUMS", sums);
   const destination = path.resolve("release", path.basename(output));
   fs.renameSync(output, destination);
   console.log(destination);

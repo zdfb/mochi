@@ -1,3 +1,4 @@
+import { checkUpdate, openReleases } from "./updates.mjs";
 import { projectConfig } from "./project-config.mjs";
 import { fetchSkill } from "./skills.mjs";
 import { repairScope } from "./review.mjs";
@@ -214,6 +215,8 @@ export async function start(
   scheduleIdle();
   async function api(data) {
     const { action, title, text, thread } = data;
+    if (action === "checkMochiUpdate") return checkUpdate();
+    if (action === "openMochiReleases") return openReleases();
     if (action === "testNotification") return probe(state);
     if (action === "lifecycle") {
       if (data.notifications !== undefined) {

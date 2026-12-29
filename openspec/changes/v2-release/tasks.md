@@ -1,6 +1,6 @@
 ## 1. 发布
 - [x] 1.1 编写覆盖真机验证未完成的回归测试
-- [ ] 1.2 实现并验证 Q65 Mochi 手动更新，与工具升级分离。
+- [x] 1.2 实现并验证 Q65 Mochi 手动更新，与工具升级分离。
 - [ ] 1.3 实现并验证 Q67 隔离临时仓库使用真实 Agent 测试会话、交接、工作树与完整交付，不推送。
 - [ ] 1.4 实现并验证 Q68 全量验收，源码、文档、测试报告、归档与标签齐备，外部限制明确标注。
 ## 2. 验收
@@ -10,3 +10,6 @@
 ## 验证记录
 - tests/release.test.mjs 验证未执行、模拟、提交不匹配、未隔离、推送过或未完成真实会话、交接、工作树和完整交付均不能通过记录检查。npm run release:check 无证据时退出失败。字段齐全仍需复核真实记录。
 - Apple Silicon 预览包通过 tests/preview-macos.mjs，已验证 ZIP 和 DMG 校验和、挂载及解压后的临时签名、隔离启动和已认证服务查询。启动日志有 sandbox_extension_issue_file_to_process 警告，未验证发布版所有窗口功能。没有公证、正式标签或全量通过声明。详见 docs/macos-preview.md。
+
+- Q65 手动更新。点击 Mochi 或“外观设置 → 关于与更新”检查正式版，固定打开 zdfb/mochi 发布页，手动下载、校验和替换，不触发工具管理。tests/updates.test.mjs 覆盖版本比较、预览升级、缺失版本、异常响应、平台和摘要过滤。真实 GitHub 查询本次未找到公开正式版。tests/updates-ui.mjs 用测试发布记录验证无自动检查、错误重试、篡改拒绝及不触发工具升级。已在 Chrome 用真实预览 ZIP（114693500 字节）及 DMG（236741294 字节）验证分块 SHA-256，结果与打包输出一致。未从线上安装新正式版，未替换用户应用。
+- 本次 Apple Silicon Release 构建及 tests/preview-macos.mjs 通过。ZIP 和 DMG 采用临时签名，仍有 rust-objcopy 调试信息剥离和临时目录 sandbox_extension_issue_file_to_process 警告。预览构建不代表整版验收。

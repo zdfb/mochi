@@ -1196,3 +1196,9 @@ footer details[open] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.logo button.aboutMochi {
+  margin-left: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}

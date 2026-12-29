@@ -1,3 +1,4 @@
+import MochiUpdate from "./MochiUpdate";
 import { Attach, AttachmentList } from "./Attachments";
 import ChatInput from "./ChatInput";
 import { keyVariables } from "../shared/keychain.mjs";
@@ -452,7 +453,13 @@ function App({ resume }) {
               <i />
               <i />
             </span>
-            Mochi
+            <button
+              className="aboutMochi"
+              title={tr("关于与更新")}
+              onClick={() => show("关于与更新")}
+            >
+              Mochi
+            </button>
             <button
               style={{ fontSize: 12 }}
               title={db.language === "en" ? "简体中文" : "English"}
@@ -1991,9 +1998,11 @@ function Modal({
         close={() => show("")}
       />
     );
+  if (modal === "关于与更新") return <MochiUpdate api={api} />;
   if (modal === "外观设置")
     return (
       <Appearance
+        about={() => show("关于与更新")}
         settings={db.appearance || defaults}
         change={(patch) => act("appearance", { patch })}
       />
