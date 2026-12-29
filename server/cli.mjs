@@ -72,8 +72,10 @@ export function cliEvents(provider, emit = () => {}) {
       }
     } else if (provider === "codex") {
       if (e.type === "thread.started") session = e.thread_id;
-      if (e.type === "item.completed" && e.item?.type === "agent_message")
-        delta = (text ? "\n" : "") + e.item.text;
+      if (e.type === "item.completed" && e.item?.type === "agent_message") {
+        emit((text ? "\n" : "") + e.item.text);
+        text = e.item.text;
+      }
       if (e.type === "turn.completed") usage = e.usage;
       if (e.type === "turn.failed")
         error = e.error?.message || "Codex 执行失败";

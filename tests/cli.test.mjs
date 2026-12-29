@@ -39,3 +39,14 @@ test("resume commands retain read-only restrictions", () => {
     assert(!args.some((a) => a.includes("dangerously")));
   }
 });
+test("Codex returns final answer separately from progress", () => {
+  const e = cliEvents("codex");
+  for (const text of ["inspecting", "result"])
+    e.feed(
+      JSON.stringify({
+        type: "item.completed",
+        item: { type: "agent_message", text },
+      }) + "\n",
+    );
+  assert.equal(e.end().text, "result");
+});
