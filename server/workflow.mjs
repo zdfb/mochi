@@ -1,3 +1,4 @@
+import { reserve } from "./coordination.mjs";
 import { planRelease } from "./publish.mjs";
 import { allocate } from "./workers.mjs";
 import {
@@ -652,16 +653,21 @@ export function workflow(store, p, r, signal, call = invoke) {
     const snapshot = roster(store.state, p, p);
     snapshot.team = structuredClone(team);
     const tasks = plan(artifacts(r)["tasks.md"], { ...p, team });
-    await git(cwd(), "add", "openspec", "STANDARDS.md");
-    await git(
-      cwd(),
-      "commit",
-      "--allow-empty",
-      "-m",
-      "docs: approve " + r.slug,
-    );
-    check(hash === fingerprint(r), "提交期间文件发生变化，请重新审核");
-    r.approved = fingerprint(r, true);
+    const release = await reserve(p, r, artifacts);
+    try {
+      await git(cwd(), "add", "openspec", "STANDARDS.md");
+      await git(
+        cwd(),
+        "commit",
+        "--allow-empty",
+        "-m",
+        "docs: approve " + r.slug,
+      );
+      check(hash === fingerprint(r), "提交期间文件发生变化，请重新审核");
+      r.approved = fingerprint(r, true);
+    } finally {
+      release();
+    }
     r.roster = snapshot;
     p = { ...p, ...snapshot };
     r.tasks = tasks;
@@ -669,6 +675,10 @@ export function workflow(store, p, r, signal, call = invoke) {
     r.approvals ??= [];
     r.approvals.push({
       hash,
+      dependencies: (r.changeDeps || []).map((id) => ({
+        id,
+        commit: p.rooms.find((x) => x.id === id)?.final,
+      })),
       temporary: count,
       limit,
       commit: await head(cwd()),

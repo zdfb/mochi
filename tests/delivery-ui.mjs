@@ -126,7 +126,39 @@ try {
   await drag();
   await page.getByText(/请先完成规格审批/).click();
   await page.locator("[aria-label=返回频道]").click();
+  const api = async (action, extra = {}) => {
+    const response = await fetch(app.url + "/api", {
+      method: "POST",
+      headers: { "x-mochi": "local" },
+      body: JSON.stringify({ action, ...extra }),
+    });
+    assert(response.ok);
+    return response.json();
+  };
+  const project = (await api("state")).projects[0];
+  const sibling = await api("workflow", {
+    project: project.id,
+    room: project.rooms[0].id,
+    slug: "another-change",
+    text: "Other request",
+  });
+  await page.waitForFunction(async (id) => {
+    const state = await fetch("/api", {
+      method: "POST",
+      headers: { "x-mochi": "local" },
+      body: JSON.stringify({ action: "state" }),
+    }).then((r) => r.json());
+    return state.projects[0].rooms.some(
+      (r) => r.id === id && r.stage === "clarify" && !r.busy,
+    );
+  }, sibling);
   await click("审核规格");
+  const dependency = page.getByRole("checkbox", { name: "another-change" });
+  await dependency.click();
+  await page.getByText("暂不可批准").waitFor();
+  assert(await page.getByRole("button", { name: "批准实施" }).isDisabled());
+  await dependency.click();
+  await page.getByText("暂不可批准").waitFor({ state: "hidden" });
   await page
     .locator("textarea.editor")
     .fill(

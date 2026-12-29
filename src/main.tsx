@@ -1464,6 +1464,38 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
   useEffect(() => {
     load();
   }, [r.stage]);
+  const peerStages =
+    panel === "规格" && r.stage === "approve"
+      ? JSON.stringify(
+          p.rooms
+            .filter((x) => x.id !== r.id && x.stage)
+            .map((x) => [x.id, x.stage, x.approved]),
+        )
+      : "";
+  const previousPeers = useRef(peerStages);
+  useEffect(() => {
+    const previous = previousPeers.current;
+    previousPeers.current = peerStages;
+    if (!previous || !peerStages || previous === peerStages) return;
+    let stale = false;
+    api("docs", { project: p.id, room: r.id })
+      .then((data) => {
+        if (!stale)
+          setDocs((current) =>
+            current && current.hash === data.hash
+              ? {
+                  ...current,
+                  coordination: data.coordination,
+                  target: data.target,
+                }
+              : current,
+          );
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [peerStages]);
   if (panel === "团队")
     return (
       <>
@@ -1573,7 +1605,11 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
                   <button
                     className="primary"
                     disabled={
-                      changed || !docs.hash || r.busy || !!docs.staffingError
+                      changed ||
+                      !docs.hash ||
+                      r.busy ||
+                      !!docs.staffingError ||
+                      docs.coordination?.blocked
                     }
                     onClick={() => {
                       if (
@@ -1589,6 +1625,7 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
                         return;
                       act("approve", {
                         hash: docs.hash,
+                        dependencies: docs.dependencies,
                         authorizedCount:
                           docs.temporary > docs.limit
                             ? docs.temporary
@@ -1601,6 +1638,77 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
                 </>
               )}
             </div>
+            {r.stage === "approve" && docs.target && docs.target !== r.base && (
+              <button
+                disabled={changed || r.busy || !docs.hash}
+                onClick={async () => {
+                  if (
+                    confirm(
+                      tr("将当前变更工作区快进到项目提交并重新核对规格？") +
+                        " " +
+                        r.base +
+                        " → " +
+                        docs.target,
+                    ) &&
+                    (await act("syncBase", {
+                      confirmed: true,
+                      base: r.base,
+                      target: docs.target,
+                      hash: docs.hash,
+                    }))
+                  )
+                    load();
+                }}
+              >
+                {tr("同步项目基线")} · {docs.target.slice(0, 8)}
+              </button>
+            )}
+            {r.stage === "approve" && !!docs.coordination?.peers.length && (
+              <div className="card">
+                <b>{tr("并行变更与依赖")}</b>
+                <small>
+                  {tr("勾选前置变更。依赖合并后，当前分支须包含其提交。")}
+                </small>
+                {docs.coordination.peers.map((peer) => (
+                  <div key={peer.id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={peer.required}
+                        disabled={changed || r.busy || !docs.hash}
+                        onChange={async (e) => {
+                          const ids = e.target.checked
+                            ? [...docs.dependencies, peer.id]
+                            : docs.dependencies.filter((id) => id !== peer.id);
+                          if (
+                            await act("changeDependencies", {
+                              ids,
+                              original: docs.dependencies,
+                              hash: docs.hash,
+                            })
+                          )
+                            load();
+                        }}
+                      />{" "}
+                      {peer.slug}
+                    </label>
+                    {peer.blocked && (
+                      <strong className="bad">{tr("暂不可批准")}</strong>
+                    )}
+                    {peer.issues.map((issue, i) => (
+                      <small key={i}>
+                        {tr(issue.kind)} · {tr(issue.value)}
+                      </small>
+                    ))}
+                  </div>
+                ))}
+                <small>
+                  {tr(
+                    "同分支需协调合并顺序。已批准变更占用的规格、接口和任务范围不可重复。",
+                  )}
+                </small>
+              </div>
+            )}
             {docs.staffingError && <p className="bad">{docs.staffingError}</p>}
             {!!docs.temporary && (
               <p>

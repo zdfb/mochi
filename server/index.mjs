@@ -1,3 +1,4 @@
+import { coordination, setDependencies, syncBase } from "./coordination.mjs";
 import { limitAccess } from "../shared/capabilities.mjs";
 import { rootIdentity, requireRoot } from "./root.mjs";
 import { setupPlan, setupFiles, scanProject, analyze } from "./onboarding.mjs";
@@ -577,6 +578,28 @@ export async function start(
       active.get(r.id)?.abort();
       return true;
     }
+    if (action === "syncBase") {
+      check(!p.rooms.some((x) => x.busy), "请等待当前项目操作完成");
+      check(data.hash === fingerprint(r), "规格已变更，请重新加载确认");
+      restoring.add(p.root);
+      try {
+        await syncBase(p, r, data);
+        save();
+        return true;
+      } finally {
+        restoring.delete(p.root);
+      }
+    }
+    if (action === "changeDependencies") {
+      check(data.hash === fingerprint(r), "规格已变更，请重新加载确认");
+      check(
+        JSON.stringify(r.changeDeps || []) === JSON.stringify(data.original),
+        "依赖已变更，请刷新",
+      );
+      setDependencies(p, r, data.ids);
+      save();
+      return true;
+    }
     if (action === "docs") {
       const docs = { ...(r.snapshot || artifacts(r)) };
       try {
@@ -593,6 +616,15 @@ export async function start(
       }
       return {
         docs,
+        dependencies: r.changeDeps || [],
+        target:
+          r.stage === "approve" && !r.start
+            ? await git(p.root, "rev-parse", "HEAD").catch(() => "")
+            : "",
+        coordination:
+          r.stage === "approve"
+            ? await coordination(p, r, artifacts)
+            : undefined,
         temporary,
         staffingError,
         limit: p.tempLimit ?? 4,
@@ -730,6 +762,12 @@ export async function start(
       flow.say("system", "重新审核。已提交代码保留，请更新未完成的任务。");
       return true;
     }
+    if (action === "approve")
+      check(
+        JSON.stringify(r.changeDeps || []) ===
+          JSON.stringify(data.dependencies || []),
+        "依赖已变更，请刷新",
+      );
     if (action === "startTask") allowDrop(r, data.task, data.target);
     const actions = {
       analyze: () =>

@@ -118,8 +118,27 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   await f.propose();
   const taskFile = "openspec/changes/add-sum/tasks.md";
   write(r.cwd, taskFile, read(r.cwd, taskFile) + "\n- [x] 1.2 prior work");
+  const other = {
+    ...project(root).rooms[0],
+    slug: "other-sum",
+    stage: "archived",
+    cwd: root,
+    approved: "signed",
+    snapshot: { "specs/sum/spec.md": "Sum numbers" },
+  };
+  p.rooms.push(other);
+  const before = await head(r.cwd);
+  await assert.rejects(f.approve(fingerprint(r)), /other-sum/);
+  assert.equal(await head(r.cwd), before);
+  assert.equal(r.stage, "approve");
+  other.stage = "merged";
+  other.final = base;
+  r.changeDeps = [other.id];
   await f.approve(fingerprint(r));
   assert.equal(r.approved, fingerprint(r));
+  assert.deepEqual(r.approvals[0].dependencies, [
+    { id: other.id, commit: base },
+  ]);
   assert.equal(r.tasks.length, 1);
   write(r.cwd, "STANDARDS.md", "changed");
   await assert.rejects(f.execute(), /变更/);

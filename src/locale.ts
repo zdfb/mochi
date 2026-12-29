@@ -1,4 +1,18 @@
 const english: Record<string, string> = {
+  同步项目基线: "Sync project base",
+  "将当前变更工作区快进到项目提交并重新核对规格？":
+    "Fast-forward this change to the project commit and recheck specs?",
+  无法读取变更: "Cannot read change",
+  等待合并: "Awaiting merge",
+  当前分支缺少依赖提交: "Dependency commit missing from this branch",
+  接口: "Endpoint",
+  仓库: "Repository",
+  "同分支需协调合并顺序。已批准变更占用的规格、接口和任务范围不可重复。":
+    "Coordinate merge order on shared branches. Approved changes reserve their specs, endpoints and task paths.",
+  暂不可批准: "Approval blocked",
+  "勾选前置变更。依赖合并后，当前分支须包含其提交。":
+    "Select prerequisites. This branch must contain their merged commits.",
+  并行变更与依赖: "Parallel changes and dependencies",
   频道工具上限: "Channel tool limit",
   项目工具上限: "Project tool limit",
   按成员设置: "Use member settings",
