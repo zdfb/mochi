@@ -29,6 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   store,
+  digest,
   id as queueId,
   bundled,
   project,
@@ -715,6 +716,17 @@ export async function start(
       save();
       return true;
     }
+    const rosterHash = () =>
+      digest(
+        JSON.stringify([
+          p.team,
+          p.lead,
+          p.worker,
+          p.spec,
+          p.standards,
+          p.tempLimit,
+        ]),
+      );
     if (action === "docs") {
       const docs = { ...(r.snapshot || artifacts(r)) };
       try {
@@ -723,9 +735,23 @@ export async function start(
         docs["STANDARDS.md"] = "";
       }
       let temporary = 0,
-        staffingError;
+        staffingError,
+        assignments;
+      const reviewedRoster = rosterHash();
+      const hash = docs["STANDARDS.md"] && !r.snapshot ? fingerprint(r) : "";
       try {
-        temporary = staffing(docs["tasks.md"] || "", p, r).count;
+        const text = docs["tasks.md"] || "";
+        const { team, count } = staffing(text, p, r);
+        temporary = count;
+        if (r.stage === "approve") {
+          const name = (id) => team.find((a) => a.id === id)?.name;
+          assignments = plan(text, { ...p, team }).map((t) => ({
+            id: t.id,
+            owner: name(t.owner),
+            group: t.group,
+            captain: name(t.captain),
+          }));
+        }
       } catch (error) {
         staffingError = error.message;
       }
@@ -741,9 +767,11 @@ export async function start(
             ? await coordination(p, r, artifacts)
             : undefined,
         temporary,
+        assignments,
+        rosterHash: reviewedRoster,
         staffingError,
         limit: p.tempLimit ?? 4,
-        hash: docs["STANDARDS.md"] && !r.snapshot ? fingerprint(r) : "",
+        hash,
       };
     }
     if (action === "diff" && !(await inspect(dir)).repo)
@@ -790,6 +818,11 @@ export async function start(
     if (action === "releasePlan") return planRelease(p, r, data.op);
     if (Object.hasOwn(deliveryStages, action)) {
       check(deliveryStages[action].includes(r.stage), "当前阶段不能执行此操作");
+      if (action === "approve")
+        check(
+          data.rosterHash === rosterHash(),
+          "团队分工已变化，请重新打开规格核对",
+        );
       if (action === "approve")
         check(
           data.hash && data.hash === fingerprint(r),

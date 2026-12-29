@@ -298,6 +298,7 @@ const english: Record<string, string> = {
   工作区: "Workspace",
   回传到频道: "Share in channel",
   查看原讨论: "View source discussion",
+  执行分工: "Task assignments",
   任务讨论: "Task discussion",
   返回频道: "Back to channel",
   子讨论: "Thread",

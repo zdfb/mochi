@@ -1704,6 +1704,7 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
                       )
                         return;
                       act("approve", {
+                        rosterHash: docs.rosterHash,
                         hash: docs.hash,
                         dependencies: docs.dependencies,
                         authorizedCount:
@@ -1788,6 +1789,20 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
                   )}
                 </small>
               </div>
+            )}
+            {r.stage === "approve" && docs.assignments?.length > 0 && (
+              <details>
+                <summary>
+                  {tr("执行分工")} · {docs.assignments.length}
+                </summary>
+                {docs.assignments.map((t) => (
+                  <p key={t.id}>
+                    T{t.id} → {t.owner}
+                    {t.group && " · @组:" + t.group}
+                    {t.captain && " · " + tr("组长") + " " + t.captain}
+                  </p>
+                ))}
+              </details>
             )}
             {docs.staffingError && <p className="bad">{docs.staffingError}</p>}
             {!!docs.temporary && (
@@ -1884,7 +1899,7 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
                     T{t.id} · {t.title}
                   </b>
                   <p>
-                    {team.find((a) => a.id === t.owner)?.name} ·{" "}
+                    {team.find((a) => a.id === t.owner)?.name || t.ownerName || t.owner} ·{" "}
                     {tr(statusText[t.status])}{" "}
                     {t.deps.length
                       ? " ← " + t.deps.map((x) => "T" + x).join(" + ")

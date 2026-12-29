@@ -20,7 +20,15 @@ export default function Board({ p, act, close, select }) {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  const name = (t) => p.team.find((a) => a.id === t.owner)?.name || t.owner;
+  const name = (t) =>
+    (rooms.find((r) => r.id === t.room)?.roster?.team || p.team).find(
+      (a) => a.id === t.owner,
+    )?.name || t.ownerName || t.owner;
+  const members = new Map<string, Set<string>>();
+  for (const task of all) {
+    if (!members.has(task.owner)) members.set(task.owner, new Set());
+    members.get(task.owner)!.add(name(task));
+  }
   const start = (t, target = "running") =>
     act("startTask", { room: t.room, task: t.id, target });
   const columns = Object.keys(lanes).filter(
@@ -119,9 +127,9 @@ export default function Board({ p, act, close, select }) {
           onChange={(e) => assign(e.target.value)}
         >
           <option value="">{tr("全部成员")}</option>
-          {p.team.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
+          {Array.from(members, ([id, names]) => (
+            <option key={id} value={id}>
+              {Array.from(names).join(" / ")}
             </option>
           ))}
         </select>

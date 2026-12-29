@@ -347,3 +347,27 @@ test("handoffs follow the approved roster and conclusions use only the selected 
   assert.equal(result.messages.at(-1).originMessage, message);
   assert.ok(!result.messages.at(-1).text.includes("fake"));
 });
+
+test("Lead routes small, delegated and grouped work without silently changing unknown owners", () => {
+  const p = project(".");
+  p.lead = "Dudu";
+  assert.equal(plan("- [ ] one", p)[0].owner, "Dudu");
+  assert.equal(plan("- [ ] one | @Momo", p)[0].owner, "Momo");
+  assert.deepEqual(
+    plan("- [ ] one\n- [ ] two", p).map((t) => t.owner),
+    ["Pando", "Pando"],
+  );
+  for (const a of p.team) a.group = "core";
+  p.team[1].captain = true;
+  const tasks = plan(
+    ["a", "b", "c", "d"].map((n) => "- [ ] " + n + " | @组:core").join("\n"),
+    p,
+  );
+  assert.deepEqual(
+    tasks.map((t) => t.owner),
+    ["Pando", "Momo", "Dudu", "Pando"],
+  );
+  assert.equal(tasks[2].captain, "Pando");
+  assert.throws(() => plan("- [ ] one | @missing", p), /执行者/);
+  assert.throws(() => plan("- [ ] one | @组:missing", p), /小组/);
+});

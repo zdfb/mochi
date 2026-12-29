@@ -158,6 +158,26 @@ try {
     );
   }, sibling);
   await click("审核规格");
+  await page.getByText(/执行分工/).click();
+  await page.getByText(/T1 → Pando/).waitFor();
+  const targetRoom = {
+    project: project.id,
+    room: project.rooms.find((r) => r.slug === "add-number").id,
+  };
+  const view = await api("docs", targetRoom);
+  assert(view.rosterHash);
+  const stale = await fetch(app.url + "/api", {
+    method: "POST",
+    headers: { "x-mochi": "local" },
+    body: JSON.stringify({
+      action: "approve",
+      ...targetRoom,
+      hash: view.hash,
+      rosterHash: "stale",
+    }),
+  });
+  assert(!stale.ok);
+  assert.match(await stale.text(), /团队分工已变化/);
   const dependency = page.getByRole("checkbox", { name: "another-change" });
   await dependency.click();
   await page.getByText("暂不可批准").waitFor();

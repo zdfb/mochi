@@ -101,24 +101,47 @@ function fingerprint(r, normalize = !!r.approved) {
   return digest(JSON.stringify(docs) + read(r.cwd, "STANDARDS.md"));
 }
 export function plan(text, p) {
+  const load = new Map();
   const tasks = text
     .split("\n")
     .filter((s) => /^\s*- \[ \] /.test(s))
-    .map((line, i) => {
+    .map((line, i, lines) => {
       const [title, owner = "", deps = "", scope = ""] = line
         .trim()
         .slice(6)
         .split("|")
         .map((x) => x.trim());
       check(title, "任务标题为空");
+      let assigned, group, captain;
+      if (owner.startsWith("@组:")) {
+        group = owner.slice(3);
+        const members = p.team.filter((a) => group && a.group === group);
+        captain = members.find((a) => a.captain)?.id;
+        const reviewers = [p.standards || "Olli", p.spec || "Pip"];
+        assigned = members
+          .filter((a) => !reviewers.includes(a.id))
+          .sort(
+            (a, b) =>
+              (load.get(a.id) || 0) - (load.get(b.id) || 0) ||
+              Number(!!b.captain) - Number(!!a.captain),
+          )[0];
+        check(assigned, "小组不存在或没有可用执行者：" + group);
+      } else if (owner) {
+        assigned = p.team.find((a) => owner === "@" + a.name);
+      } else {
+        const fallback =
+          lines.length === 1 ? p.lead || "Momo" : p.worker || p.team[1].id;
+        assigned = p.team.find((a) => a.id === fallback);
+      }
+      check(assigned, "任务执行者不存在：" + owner);
+      load.set(assigned.id, (load.get(assigned.id) || 0) + 1);
       return {
         id: i + 1,
         line,
         title,
-        owner:
-          p.team.find((a) => owner === "@" + a.name)?.id ||
-          p.worker ||
-          p.team[1].id,
+        owner: assigned.id,
+        ownerName: assigned.name,
+        ...(group ? { group, captain } : {}),
         deps: deps.match(/\d+/g)?.map(Number) || [],
         scope: scope
           .split(",")
@@ -653,7 +676,7 @@ export function workflow(store, p, r, signal, call = invoke) {
           r.solution +
           "\n只输出 JSON 对象，键为 proposal.md、design.md、tasks.md、specs/<英文能力名>/spec.md，值为完整 Markdown 字符串。每个新增 capability 的 spec.md 必须先写 ## Purpose 和具体用途，再写 ## ADDED Requirements、### Requirement:、SHALL、#### Scenario:、- **WHEN**、- **THEN**。tasks.md 格式为 ## 1. 分组 然后每行 - [ ] 1.1 标题 | @" +
           member(p.worker || "Pando").name +
-          " | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。任务为可测试的行为切片，文档随相应行为一起提交，禁止独立拆出纯文档任务。小任务可由 Lead 自己实现，中型任务委派给成员，复杂任务按组并行。使用 @temp-1 至 @temp-16 申请临时执行者，继承默认执行者配置，预授权上限 " +
+          " | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。任务为可测试的行为切片，文档随相应行为一起提交，禁止独立拆出纯文档任务。小任务可由 Lead 自己实现，中型任务委派给成员，复杂任务按组并行，执行者写 @组:小组名，组内优先组长并均衡分配，排除两位审查员。未指定执行者时单项由 Lead 执行，多项由默认执行者执行。使用 @temp-1 至 @temp-16 申请临时执行者，继承默认执行者配置，预授权上限 " +
           (p.tempLimit ?? 4) +
           " 人，超出需另行批准。保留两位独立审查员。",
       ),
