@@ -1,4 +1,17 @@
 const english: Record<string, string> = {
+  未配置验证命令: "No test command",
+  普通目录: "Folder",
+  "选择至少两个项目。每个目录独立管理 Git、测试命令、权限和合并结果。":
+    "Select at least two projects. Each folder keeps its own Git repository, tests, permissions and merge results.",
+  "删除此组合？所有项目和文件都会保留。":
+    "Delete this group? All projects and files will be kept.",
+  删除组合: "Delete group",
+  保存组合: "Save group",
+  新建组合: "New group",
+  组合名称: "Group name",
+  管理项目组合: "Manage project groups",
+  全部项目: "All projects",
+  项目组合: "Project group",
   项目标签: "Project tabs",
   在独立窗口打开: "Open in separate window ·",
   发布: "Publishing",

@@ -1,3 +1,4 @@
+import { arrange } from "./groups.mjs";
 import { planRelease, publish, policy } from "./publish.mjs";
 import { changes, preview, restore } from "./checkpoints.mjs";
 import { preferences } from "../shared/layout.mjs";
@@ -247,6 +248,11 @@ export async function start(
         skills,
         resources: pool.status(),
       };
+    }
+    if (action === "group") {
+      const result = arrange(state, data);
+      save();
+      return result;
     }
     if (action === "project") {
       const root = fs.realpathSync(data.root);

@@ -1,3 +1,4 @@
+import { ProjectGroups } from "./ProjectGroups";
 import Checkpoints from "./Checkpoints";
 import { Timeline } from "./Timeline";
 import { connection, work } from "../shared/activity.mjs";
@@ -190,6 +191,21 @@ function App({ resume }) {
     }));
   }
   const roomId = r?.id;
+  const [groupId, setGroup] = useState(resume?.group || "");
+  const group = db.groups?.find(
+    (g) => g.id === groupId && g.projects.includes(p?.id),
+  );
+  const projects = group
+    ? db.projects.filter((q) => group.projects.includes(q.id))
+    : db.projects;
+  function chooseGroup(next) {
+    if (next && !next.projects.includes(p.id)) {
+      const q = db.projects.find((x) => next.projects.includes(x.id));
+      if (!q || !go(lastRoom(q))) return;
+    }
+    setGroup(next?.id || "");
+    show("");
+  }
   const recent = useRef(new Map<string, string>());
   const lastRoom = (q) => recent.current.get(q.id) || q.rooms[0].id;
   useEffect(() => {
@@ -203,11 +219,12 @@ function App({ resume }) {
       kind: "navigation",
       value: {
         room: roomId,
+        group: group?.id,
         thread,
         mode: code ? "code" : board ? "board" : "chat",
       },
     }).catch((e) => warn(e.message));
-  }, [roomId, selected, thread, code, board]);
+  }, [roomId, selected, thread, code, board, group?.id]);
   useEffect(() => {
     if (!draftKey) return;
     let live = true;
@@ -362,6 +379,8 @@ function App({ resume }) {
     if (!leave()) return;
     setBoard(false);
 
+    if (group && !projects.some((q) => q.rooms.some((x) => x.id === id)))
+      setGroup("");
     if (!independent) localStorage.room = id;
     select(id);
     show("");
@@ -370,6 +389,7 @@ function App({ resume }) {
     open(innerWidth > 1020 ? "团队" : "");
     toggle(false);
     warn("");
+    return true;
   }
   async function act(action, data: any = {}) {
     try {
@@ -550,7 +570,31 @@ function App({ resume }) {
               <Plus />
             </button>
           </h4>
-          {db.projects.map((q) => (
+          {db.projects.length > 1 && (
+            <div className="groupPicker">
+              <select
+                aria-label={tr("项目组合")}
+                value={group?.id || ""}
+                onChange={(e) =>
+                  chooseGroup(db.groups?.find((g) => g.id === e.target.value))
+                }
+              >
+                <option value="">{tr("全部项目")}</option>
+                {db.groups?.map((g) => (
+                  <option value={g.id} key={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                title={tr("管理项目组合")}
+                onClick={() => show("管理项目组合")}
+              >
+                <Columns2 />
+              </button>
+            </div>
+          )}
+          {projects.map((q) => (
             <div key={q.id}>
               <button className="project" onClick={() => go(lastRoom(q))}>
                 <FolderGit2 />
@@ -651,7 +695,7 @@ function App({ resume }) {
                 role="tablist"
                 aria-label={tr("项目标签")}
               >
-                {db.projects.map((q) => (
+                {projects.map((q) => (
                   <div key={q.id} className={p === q ? "current" : ""}>
                     <button
                       role="tab"
@@ -1239,6 +1283,8 @@ function App({ resume }) {
             </header>
             <div className="body">
               <Modal
+                group={group}
+                chooseGroup={chooseGroup}
                 snapshotMessage={snapshotMessage}
                 taskSource={taskSource}
                 key={modal}
@@ -1812,6 +1858,8 @@ function Logs({ logs }) {
   ));
 }
 function Modal({
+  group,
+  chooseGroup,
   snapshotMessage,
   taskSource,
   modal,
@@ -1834,6 +1882,8 @@ function Modal({
     [q, query] = useState(""),
     [path, root] = useState(""),
     [busy, wait] = useState(false);
+  if (modal === "管理项目组合")
+    return <ProjectGroups {...{ db, p, act, group }} choose={chooseGroup} />;
   if (modal === "Git 快照")
     return (
       <Checkpoints

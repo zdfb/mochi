@@ -51,7 +51,12 @@ export function sessionView(db, state) {
         !["chat", "board", "code"].includes(value.mode)
       )
         throw Error("视图无效");
-      value = { room: value.room, thread: value.thread, mode: value.mode };
+      value = {
+        room: value.room,
+        thread: value.thread,
+        mode: value.mode,
+        group: state.groups?.find((g) => g.id === value.group)?.id,
+      };
     } else {
       if (
         !Array.isArray(value.names) ||

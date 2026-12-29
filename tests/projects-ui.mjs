@@ -8,10 +8,11 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-projects-"));
 const db = store(home);
-for (const name of ["alpha", "beta"]) {
+for (const name of ["alpha", "beta", "gamma"]) {
   const root = path.join(home, name);
   fs.mkdirSync(root);
   const p = project(root);
+  p.command = "test-" + name;
   p.rooms[0].title = name + " room";
   p.rooms.push(room(name + " dev"));
   db.state.projects.push(p);
@@ -40,6 +41,17 @@ try {
   await page.goto(app.url + "/#session=" + token);
   const tab = (name) => page.getByRole("tab", { name, exact: true });
   await page.locator(".channel").filter({ hasText: "alpha dev" }).click();
+  await page.getByTitle("管理项目组合").click();
+  await page.getByLabel("组合名称").fill("platform");
+  await page.getByRole("checkbox", { name: "beta", exact: true }).check();
+  await page.getByRole("button", { name: "保存组合" }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    () => document.querySelectorAll('[role="tab"]').length === 2,
+  );
+  await page.reload();
+  await page.locator("main header").getByText("alpha dev").waitFor();
+  assert.equal(await tab("gamma").count(), 0);
   const input = page.locator(".composer textarea");
   await input.fill("start");
   await input.press("Enter");
@@ -72,6 +84,14 @@ try {
   );
   await tab("alpha").click();
   await page.locator("main header").getByText("alpha dev").waitFor();
+  await page.getByLabel("项目组合", { exact: true }).selectOption("");
+  await tab("gamma").waitFor();
+  await page.getByTitle("管理项目组合").click();
+  await page.getByRole("button", { name: "platform", exact: true }).click();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "删除组合" }).click();
+  await page.locator(".projectGroups").waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("tab").count(), 3);
   console.log(
     "Authenticated project windows, tabs, background chat and unified inbox passed",
   );

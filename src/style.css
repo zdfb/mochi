@@ -1018,3 +1018,29 @@ footer details[open] {
   width: 13px;
   height: 13px;
 }
+.groupPicker,
+.folderChoice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.groupPicker select {
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+}
+.groupPicker button,
+.folderChoice input {
+  width: auto;
+}
+.folderChoice {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.folderChoice small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.projectGroups .row {
+  margin: 12px 0;
+}
