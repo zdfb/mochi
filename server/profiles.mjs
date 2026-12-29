@@ -1,3 +1,4 @@
+import { managedProvider } from "../shared/providers.mjs";
 import { keyVariables } from "../shared/keychain.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -39,6 +40,7 @@ export function addAccount(state, key, item, value) {
     "请填写钥匙串账号标识，禁止填写密钥",
   );
   accounts.push({
+    ...managedProvider(key, { ...value, model, keychain }),
     ...(keychain ? { keychain } : {}),
     id: id(),
     name,
@@ -49,6 +51,12 @@ export function addAccount(state, key, item, value) {
 }
 export function resolveAccount(state, member, project) {
   const { provider, account, model } = member;
+  member = {
+    ...member,
+    protocol: undefined,
+    endpoint: undefined,
+    vision: undefined,
+  };
   const profile = account
     ? state.tools?.[provider]?.accounts?.find((x) => x.id === account)
     : null;
@@ -68,6 +76,11 @@ export function resolveAccount(state, member, project) {
       fs.statSync(profile.directory).isDirectory(),
     "账号配置目录已变更",
   );
+  const managed = managedProvider(provider, profile);
+  if (managed.protocol) {
+    check(!model || model === profile.model, "托管账号不能覆盖模型");
+    check(!member.effort, "托管模型未验证推理强度，请跟随模型");
+  }
   const env = {};
   for (const key of [
     "HOME",
@@ -84,8 +97,13 @@ export function resolveAccount(state, member, project) {
     if (process.env[key]) env[key] = process.env[key];
   }
   env[variables[provider]] = profile.directory;
+  if (managed.protocol === "messages") {
+    env.ANTHROPIC_BASE_URL = managed.endpoint;
+    env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
+  }
   return {
     ...member,
+    ...managed,
     env,
     model: provider === "dsh" ? "" : model || profile.model,
   };

@@ -1,4 +1,12 @@
 const english: Record<string, string> = {
+  图片与文本: "Images and text",
+  仅文本: "Text only",
+  服务协议: "Provider protocol",
+  "原生 CLI 配置": "Native CLI settings",
+  "仅使用可信服务和独立空目录。请求内容和凭据将发送到此地址。": "Use a trusted service and a separate empty directory. Requests and credentials will be sent to this URL.",
+  已确认模型支持图片: "Confirmed image support",
+  "指定模型 ID": "Pinned model ID",
+  "钥匙串账号标识（必填，不要填写密钥）": "Keychain reference (required, never enter a secret)",
   "钥匙串账号标识（可选，不要填写密钥）":
     "Keychain account reference (optional, never enter a secret)",
   读取项目配置: "Read project settings",

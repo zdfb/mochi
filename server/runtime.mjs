@@ -201,7 +201,7 @@ async function executeCli(cwd, member, prompt, signal, chat) {
   check(Object.hasOwn(providers, member.provider), "未知 Agent");
   check(Buffer.byteLength(prompt) < 250000, "上下文过大，请拆分变更");
   const { access, effort } = options(member.provider, member);
-  if ((chat || effort || access !== "default") && member.provider !== "dsh")
+  if ((chat || member.protocol || effort || access !== "default") && member.provider !== "dsh")
     return cliChat(
       run,
       cwd,

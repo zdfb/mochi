@@ -15,3 +15,4 @@
 - tests/profiles.test.mjs 覆盖四种配置目录环境变量、默认凭据隔离、项目权限、会话分离和用量缺失。使用测试 CLI 验证连接和聊天统计。tests/ui.mjs 验证绑定及跨项目过滤。
 - 真实供应商账号联调另见发布验收。配置文件、Keychain 与实际登录身份由各 CLI 管理。同一目录内切换身份不会改变 Mochi 账号 ID。
 - tests/v2.test.mjs 验证 Pi 四类来源切换和卸载保留系统文件，托管安装失败保留旧版本，延后升级、取消、预发布版本锁定和同版本修复。延后队列仅在当前服务进程中有效，崩溃后不重放安装。
+- Q30 部分验证。docs/managed-providers.md 记录 Codex Responses、Claude Code Messages 与原生配置共存方式。tests/profiles.test.mjs 和 tests/ui.mjs 验证协议限制、项目范围、模型锁定、图片和推理选项。tests/provider-wire.mjs 使用本机 Codex 0.180.0-alpha.5.1 与 Claude Code 2.1.358，四次调用均通过回环模拟服务校验。图片能力仍依赖用户确认，真实上游模型能力未完成验收。

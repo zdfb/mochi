@@ -60,6 +60,15 @@ export function cliArgs(
       "read-only",
       "--json",
       "--skip-git-repo-check",
+      ...(member.protocol === "responses"
+        ? [
+            'model_provider="mochi"',
+            'model_providers.mochi.name="Mochi"',
+            "model_providers.mochi.base_url=" + JSON.stringify(member.endpoint),
+            'model_providers.mochi.env_key="CODEX_API_KEY"',
+            'model_providers.mochi.wire_api="responses"',
+          ].flatMap((option) => ["-c", option])
+        : []),
       ...(gateway
         ? [
             "-c",
@@ -171,6 +180,8 @@ export function cliEvents(provider, emit = () => {}) {
   };
 }
 export async function cliChat(run, cwd, bin, member, prompt, signal, chat) {
+  if (member.protocol && chat.images?.length && !member.vision)
+    throw Error("当前托管模型未启用图片输入");
   const provider = member.provider;
   const session =
     chat.session ||

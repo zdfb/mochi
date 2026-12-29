@@ -186,3 +186,51 @@ echo '{"type":"turn.completed","usage":{"input_tokens":11,"output_tokens":4}}'
   assert.equal(stats.successes, 1);
   assert.equal(stats.usd, null);
 });
+
+test("managed accounts bind protocol, endpoint, credentials and model capabilities", async (t) => {
+  const { dir, db, tools, p } = setup(t);
+  const value = {
+    name: "Gateway",
+    directory: dir,
+    model: "example",
+    protocol: "responses",
+    endpoint: "https://provider.example/v1/",
+    keychain: "studio",
+  };
+  for (const invalid of [
+    { endpoint: "http://public.example" },
+    { endpoint: "https://user:pass@host" },
+    { endpoint: "https://host/?key=value" },
+    { model: "" },
+    { keychain: "" },
+    { protocol: "messages" },
+    { protocol: "other" },
+  ])
+    await assert.rejects(
+      tools.manage({
+        key: "codex",
+        op: "addAccount",
+        value: { ...value, ...invalid },
+      }),
+    );
+  await tools.manage({ key: "codex", op: "addAccount", value });
+  const member = {
+    provider: "codex",
+    account: db.state.tools.codex.accounts[0].id,
+  };
+  const a = resolveAccount(db.state, member, p.id);
+  assert.equal(a.endpoint, "https://provider.example/v1");
+  assert.equal(a.model, "example");
+  assert.throws(() =>
+    resolveAccount(db.state, { ...member, model: "other" }, p.id),
+  );
+  assert.throws(() =>
+    resolveAccount(db.state, { ...member, effort: "high" }, p.id),
+  );
+  await assert.rejects(
+    invoke(dir, { ...a, bin: "/usr/bin/false" }, "hello", undefined, {
+      images: [{ body: Buffer.from("img") }],
+    }),
+    /图片/,
+  );
+});

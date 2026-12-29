@@ -1,3 +1,4 @@
+import { protocols } from "../shared/providers.mjs";
 import MochiUpdate from "./MochiUpdate";
 import { Attach, AttachmentList } from "./Attachments";
 import ChatInput from "./ChatInput";
@@ -1899,8 +1900,10 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
                     T{t.id} · {t.title}
                   </b>
                   <p>
-                    {team.find((a) => a.id === t.owner)?.name || t.ownerName || t.owner} ·{" "}
-                    {tr(statusText[t.status])}{" "}
+                    {team.find((a) => a.id === t.owner)?.name ||
+                      t.ownerName ||
+                      t.owner}{" "}
+                    · {tr(statusText[t.status])}{" "}
                     {t.deps.length
                       ? " ← " + t.deps.map((x) => "T" + x).join(" + ")
                       : ""}
@@ -2164,6 +2167,8 @@ function Modal({
         {q && <Results query={q} go={go} />}
       </>
     );
+  const managedAccount = (a) =>
+    db.tools?.[a.provider]?.accounts?.find((x) => x.id === a.account)?.protocol;
   async function submit(e) {
     e.preventDefault();
     wait(true);
@@ -2636,6 +2641,10 @@ function Modal({
                       value={a.account || ""}
                       onChange={(e) => {
                         a.account = e.target.value;
+                        if (managedAccount(a)) {
+                          a.model = "";
+                          a.effort = "";
+                        }
                         update({ ...cfg });
                       }}
                     >
@@ -2649,7 +2658,7 @@ function Modal({
                         ))}
                     </select>
                   </label>
-                  {a.provider !== "dsh" && (
+                  {a.provider !== "dsh" && !managedAccount(a) && (
                     <input
                       placeholder={tr("覆盖模型 ID（留空跟随账号）")}
                       value={a.model || ""}
@@ -2660,24 +2669,25 @@ function Modal({
                     />
                   )}
                   <div className="roles">
-                    {!!capabilities[a.provider].levels.length && (
-                      <label>
-                        {tr("推理强度 ")}
-                        <select
-                          aria-label={a.name + tr(" 推理强度")}
-                          value={a.effort || ""}
-                          onChange={(e) => {
-                            a.effort = e.target.value;
-                            update({ ...cfg });
-                          }}
-                        >
-                          <option value="">{tr("跟随模型")}</option>
-                          {capabilities[a.provider].levels.map((x) => (
-                            <option key={x}>{x}</option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
+                    {!managedAccount(a) &&
+                      !!capabilities[a.provider].levels.length && (
+                        <label>
+                          {tr("推理强度 ")}
+                          <select
+                            aria-label={a.name + tr(" 推理强度")}
+                            value={a.effort || ""}
+                            onChange={(e) => {
+                              a.effort = e.target.value;
+                              update({ ...cfg });
+                            }}
+                          >
+                            <option value="">{tr("跟随模型")}</option>
+                            {capabilities[a.provider].levels.map((x) => (
+                              <option key={x}>{x}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                     {capabilities[a.provider].access.length > 1 && (
                       <label>
                         {tr("工具权限 ")}
@@ -3054,6 +3064,7 @@ function AccountUsage({ provider, account }) {
   );
 }
 function Accounts({ t, db, change }) {
+  const [protocol, setProtocol] = useState("");
   const [expanded, expand] = useState(false);
   const vars = {
     codex: "CODEX_HOME",
@@ -3065,7 +3076,10 @@ function Accounts({ t, db, change }) {
     e.preventDefault();
     const form = e.currentTarget;
     const value = Object.fromEntries(new FormData(form));
-    if (await change(t.key, "addAccount", value)) form.reset();
+    if (await change(t.key, "addAccount", value)) {
+      form.reset();
+      setProtocol("");
+    }
   }
   return (
     <details onToggle={(e) => expand(e.currentTarget.open)}>
@@ -3091,6 +3105,12 @@ function Accounts({ t, db, change }) {
               {x.keychain && (
                 <small>
                   Keychain · {x.keychain} · {keyVariables[t.key]}
+                </small>
+              )}
+              {x.protocol && (
+                <small>
+                  {x.protocol} · {x.endpoint} ·{" "}
+                  {x.vision ? tr("图片与文本") : tr("仅文本")}
                 </small>
               )}
               <AccountUsage provider={t.key} account={x.id} />
@@ -3147,13 +3167,62 @@ function Accounts({ t, db, change }) {
               required
               placeholder={tr("可信配置目录的绝对路径")}
             />
+            {protocols[t.key] && (
+              <select
+                name="protocol"
+                aria-label={tr("服务协议")}
+                value={protocol}
+                onChange={(e) => setProtocol(e.target.value)}
+              >
+                <option value="">{tr("原生 CLI 配置")}</option>
+                <option value={protocols[t.key]}>
+                  Mochi · {protocols[t.key]}
+                </option>
+              </select>
+            )}
+            {protocol && (
+              <>
+                <small>
+                  {tr(
+                    "仅使用可信服务和独立空目录。请求内容和凭据将发送到此地址。",
+                  )}
+                </small>
+                <input
+                  name="endpoint"
+                  type="url"
+                  required
+                  placeholder={
+                    protocol === "responses"
+                      ? "https://api.example.com/v1"
+                      : "https://api.example.com"
+                  }
+                />
+                <label>
+                  <input type="checkbox" name="vision" />
+                  {tr("已确认模型支持图片")}
+                </label>
+              </>
+            )}
             {t.key !== "dsh" && (
-              <input name="model" placeholder={tr("默认模型 ID（可选）")} />
+              <input
+                name="model"
+                required={!!protocol}
+                placeholder={
+                  protocol ? tr("指定模型 ID") : tr("默认模型 ID（可选）")
+                }
+              />
             )}
             {keyVariables[t.key] && (
               <label>
-                {tr("钥匙串账号标识（可选，不要填写密钥）")}
-                <input name="keychain" maxLength={64} autoComplete="off" />
+                {protocol
+                  ? tr("钥匙串账号标识（必填，不要填写密钥）")
+                  : tr("钥匙串账号标识（可选，不要填写密钥）")}
+                <input
+                  name="keychain"
+                  required={!!protocol}
+                  maxLength={64}
+                  autoComplete="off"
+                />
                 <small>
                   local.mochi.desktop.{t.key} → {keyVariables[t.key]}
                 </small>
