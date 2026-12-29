@@ -6,7 +6,7 @@
 - [ ] 1.5 实现并验证 Q29 内置 Codex、Claude、DSH、Pi，扩展自定义 CLI、ACP 和插件。
 - [ ] 1.6 实现并验证 Q30 原生和托管 Provider 共存，按真实协议和模型能力过滤组合。
 - [x] 1.7 实现并验证 Q31 多账号独立配置目录，支持连接测试、使用范围和真实用量，未知明确标注。
-- [ ] 1.8 实现并验证 Q66 无市场，支持本地和指定 GitHub 来源扩展。
+- [x] 1.8 实现并验证 Q66 无市场，支持本地和指定 GitHub 来源扩展。
 ## 2. 验收
 - [x] 2.1 验证原版本和系统工具仍可用
 - [ ] 2.2 测试、构建、双轴审查，人工验收后归档
@@ -18,3 +18,4 @@
 - Q30 部分验证。docs/managed-providers.md 记录 Codex Responses、Claude Code Messages 与原生配置共存方式。tests/profiles.test.mjs 和 tests/ui.mjs 验证协议限制、项目范围、模型锁定、图片和推理选项。tests/provider-wire.mjs 使用本机 Codex 0.180.0-alpha.5.1 与 Claude Code 2.1.358，四次调用均通过回环模拟服务校验。图片能力仍依赖用户确认，真实上游模型能力未完成验收。
 - Q30 图片能力更新：取消手动勾选。托管账号默认仅文本，随机色带识别成功才启用图片。tests/profiles.test.mjs 验证伪造勾选无效、成功、关闭、复测失败和 CLI 来源切换。tests/provider-wire.mjs 通过真实 Codex、Claude Code CLI，将 PNG 发给本地模拟服务并从实际请求像素恢复答案。另在临时目录对本机原生 Codex 调用 server/vision.mjs 的 checkVision，真实模型返回正确。Claude 外部模型与托管上游账号仍未完成实测。
 - Q29 / Q66：项目扩展支持本机 CLI、ACP stdio 和声明式 JSON 适配器。tests/extensions.test.mjs 覆盖执行文件变更、项目隔离、ACP 协商、按会话流式过滤、拒绝文件请求、取消、固定提交和清单限制。tests/extensions-ui.mjs 验证浏览器本地清单预览、项目绑定、Lead 切换和进程回复。协议对端为独立测试进程。使用限制见 docs/extensions.md。
+- Q66 真实 GitHub 来源验证：previewExtension 从提交 4b94f182db44144b9ca9fbd0f7c04271a76533bc 读取 examples/extensions/codex-stdin.json，返回名称 Codex stdin、协议 cli 和全部五项参数，未执行远端代码。Q29 仍待第三方 ACP 实际联调。

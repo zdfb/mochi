@@ -2,6 +2,10 @@
 
 在 Agent 中心展开「项目扩展」。可以手动填写，也可以先预览本机清单的绝对路径或 GitHub 固定提交地址。清单只包含名称、协议和固定参数，示例见 [Codex stdin](../examples/extensions/codex-stdin.json)。GitHub 地址格式为 `https://raw.githubusercontent.com/OWNER/REPO/40位提交哈希/path/plugin.json`。仅接受不超过 32 KiB 的 JSON，不跟随重定向。
 
+可粘贴以下地址试用本仓库的只读 Codex 示例。
+
+`https://raw.githubusercontent.com/zdfb/mochi/4b94f182db44144b9ca9fbd0f7c04271a76533bc/examples/extensions/codex-stdin.json`
+
 1. 阅读参数，特别留意脚本、命令和网络地址。预览不执行程序。请勿在参数中存储凭据。
 2. 指定本机可执行文件的绝对路径和授权项目。确认框会列出项目目录、协议、程序和参数。一个项目可绑定多个扩展。
 3. 进入项目设置，将成员的执行工具切换到 CLI / ACP，在高级设置中选择已绑定的扩展。保存后可在频道中提及该成员。
