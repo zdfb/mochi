@@ -1,6 +1,13 @@
 import { options } from "../shared/capabilities.mjs";
 import { randomUUID } from "node:crypto";
-export function cliArgs(provider, prompt, session, model, member = {}) {
+export function cliArgs(
+  provider,
+  prompt,
+  session,
+  model,
+  member = {},
+  createSession = false,
+) {
   const { effort, access } = options(provider, member);
   const flags = effort
     ? [provider === "pi" ? "--thinking" : "--effort", effort]
@@ -43,7 +50,9 @@ export function cliArgs(provider, prompt, session, model, member = {}) {
       ...(access !== "default" ? ["--no-extensions"] : []),
       "--mode",
       "json",
-      ...(session ? ["--session-id", session] : ["--no-session"]),
+      ...(session
+        ? [createSession ? "--session-id" : "--session", session]
+        : ["--no-session"]),
       ...(access === "none"
         ? ["--no-tools"]
         : [
@@ -136,7 +145,7 @@ export async function cliChat(run, cwd, bin, member, prompt, signal, chat) {
     await run(
       cwd,
       bin,
-      cliArgs(provider, prompt, session, member.model, member),
+      cliArgs(provider, prompt, session, member.model, member, !chat.session),
       {
         signal,
         env: member.env,

@@ -116,3 +116,29 @@ test("restricted Pi sessions disable extension tools even when resuming", () => 
     else assert(args.includes("--no-tools"));
   }
 });
+test("Pi creates an ID once and fails closed when resuming a missing session", async () => {
+  const { cliChat } = await import("../server/cli.mjs");
+  const { routeFailure } = await import("../server/teams.mjs");
+  const args = [];
+  const run = async (_, bin, argv, opts) => {
+    args.push(argv);
+    opts.onData(
+      JSON.stringify({
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", delta: "ok" },
+      }),
+    );
+  };
+  const chat = {
+    done(id) {
+      this.session = id;
+    },
+  };
+  for (let i = 0; i < 2; i++)
+    await cliChat(run, ".", "pi", { provider: "pi" }, "hello", undefined, chat);
+  assert(args[0].includes("--session-id"));
+  assert(args[1].includes("--session"));
+  assert(!args[1].includes("--session-id"));
+  assert(args.every((a) => a.includes(chat.session)));
+  assert.equal(routeFailure(Error("No session found matching 'id'")), "上下文");
+});

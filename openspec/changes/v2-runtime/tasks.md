@@ -15,3 +15,4 @@
 - Q71 每轮 CLI 退出后，原生续接 ID 单独保存在 SQLite。节能、均衡、性能分别保留 0、1、3 个空闲标识，均衡与性能最长分别保留 5、15 分钟，自定义沿用均衡缓存。压力升高时淘汰空闲标识。tests/scheduler.test.mjs 验证压力、超时、活动保护、数据库重开后恢复和状态快照隔离。
 - Q72 同项目的多个频道共享并发限制，其他项目可利用剩余名额。全局上限受模式、可用 CPU 和每 2 GiB 内存一个并发名额约束。压力未知时只允许一个，压力高时停止新派发。tests/scheduler.test.mjs 与 tests/v2.test.mjs 使用可控硬件和压力输入验证。
 - Q22 项目、频道、成员取最严格的工具权限。tests/teams.test.mjs、tests/onboarding.test.mjs、tests/cli.test.mjs 与 tests/teams-ui.mjs 验证权限变更隔离会话和分析预览、受限 Pi 禁用扩展、无法落实的 Codex 和 DSH 在调用前拦截且不扣预算。
+- Q21 Pi 首轮用 --session-id 创建，续接用 --session 查找。真实内置 Pi 在随机缺失 ID 下返回 No session found matching，已验证归为上下文失效，避免自动创建空会话后误标原生续接。登录后多轮生成仍待验证。

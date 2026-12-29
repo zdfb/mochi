@@ -90,7 +90,7 @@ export function routeFailure(error) {
   )
     return null;
   if (
-    /context_length_exceeded|context window|too many tokens|prompt is too long|no conversation found with session|(?:thread|session) (?:not found|expired)|no rollout found for thread/i.test(
+    /context_length_exceeded|context window|too many tokens|prompt is too long|no conversation found with session|no session found matching|(?:thread|session) (?:not found|expired)|no rollout found for thread/i.test(
       msg,
     )
   )
