@@ -74,7 +74,9 @@ try {
   await codex.locator("[name=model]").fill("model-a");
   await codex.locator("[name=project]").selectOption({ index: 1 });
   await click("绑定账号");
-  await codex.getByText(/responses · http/).waitFor();
+  await codex.getByText(/responses · http.*仅文本/).waitFor();
+  await codex.getByRole("button", { name: "测试图片识别" }).waitFor();
+  assert.equal(await codex.locator("[name=vision]").count(), 0);
   await page.keyboard.press("Escape");
   await click("项目设置");
   await click("Pando · 高级设置");

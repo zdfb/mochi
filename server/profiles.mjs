@@ -104,6 +104,7 @@ export function resolveAccount(state, member, project) {
   return {
     ...member,
     ...managed,
+    vision: !!managed.protocol && profile.visionCheck?.ok === true,
     env,
     model: provider === "dsh" ? "" : model || profile.model,
   };

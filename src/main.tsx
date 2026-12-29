@@ -3108,10 +3108,47 @@ function Accounts({ t, db, change }) {
                 </small>
               )}
               {x.protocol && (
-                <small>
-                  {x.protocol} · {x.endpoint} ·{" "}
-                  {x.vision ? tr("图片与文本") : tr("仅文本")}
-                </small>
+                <>
+                  <small>
+                    {x.protocol} · {x.endpoint} ·{" "}
+                    {x.visionCheck?.ok ? tr("图片与文本") : tr("仅文本")}
+                  </small>
+                  {x.visionCheck && (
+                    <small>
+                      {tr(
+                        x.visionCheck.ok
+                          ? "图片识别通过"
+                          : x.visionCheck.error
+                            ? "图片检测调用失败，请检查账号和连接"
+                            : "图片识别结果不匹配",
+                      )}
+                      {" · "}
+                      {new Date(x.visionCheck.at).toLocaleString()}
+                    </small>
+                  )}
+                  <button
+                    disabled={!t.bin}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          tr(
+                            "向此服务发送随机色条图进行一次真实调用，可能产生费用。检测失败会关闭图片输入。",
+                          ),
+                        )
+                      )
+                        change(t.key, "vision", x.id);
+                    }}
+                  >
+                    {tr("测试图片识别")}
+                  </button>
+                  {x.visionCheck?.ok && (
+                    <button
+                      onClick={() => change(t.key, "disableVision", x.id)}
+                    >
+                      {tr("关闭图片输入")}
+                    </button>
+                  )}
+                </>
               )}
               <AccountUsage provider={t.key} account={x.id} />
               <small>
@@ -3197,10 +3234,7 @@ function Accounts({ t, db, change }) {
                       : "https://api.example.com"
                   }
                 />
-                <label>
-                  <input type="checkbox" name="vision" />
-                  {tr("已确认模型支持图片")}
-                </label>
+                <small>{tr("绑定后可测试图片识别，默认仅发送文本。")}</small>
               </>
             )}
             {t.key !== "dsh" && (

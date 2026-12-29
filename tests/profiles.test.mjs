@@ -234,3 +234,63 @@ test("managed accounts bind protocol, endpoint, credentials and model capabiliti
     /图片/,
   );
 });
+
+test("only a successful visual challenge enables images, failure and source changes revoke it", async (t) => {
+  const { dir, db, p } = setup(t);
+  const tools = registry(db, undefined, async () => "synthetic-secret");
+  const key = "codex";
+  const bin = path.join(dir, "probe");
+  const install = (answer) =>
+    fs.writeFileSync(
+      bin,
+      `#!/usr/bin/env node
+const fs = require("node:fs"), z = require("node:zlib");
+const args=process.argv, png=fs.readFileSync(args[args.indexOf("--image")+1]);
+const width=png.readUInt32BE(16);
+const raw=z.inflateSync(png.subarray(41,41+png.readUInt32BE(33)));
+const text=Array.from({length:8},(_,i)=>{
+  const x=1+3*Math.floor(width*(i+.5)/8);
+  return {"ff0000":"R","00ff00":"G","0000ff":"B","ffff00":"Y"}[raw.subarray(x,x+3).toString("hex")];
+}).join("");
+console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text:${answer}}}));
+`,
+      { mode: 0o700 },
+    );
+  install("text");
+  await tools.manage({ key, op: "source", value: bin });
+  await tools.manage({
+    key,
+    op: "addAccount",
+    value: {
+      name: "Vision",
+      model: "test",
+      protocol: "responses",
+      endpoint: "https://example.org/v1",
+      directory: dir,
+      keychain: "test",
+      vision: true,
+      visionCheck: { ok: true },
+    },
+  });
+  const profile = db.state.tools.codex.accounts[0];
+  const enabled = () =>
+    !!resolveAccount(db.state, { provider: key, account: profile.id }, p.id)
+      .vision;
+  assert(!enabled());
+  const probe = () => tools.manage({ key, op: "vision", value: profile.id });
+  await probe();
+  assert(enabled());
+  await tools.manage({ key, op: "disableVision", value: profile.id });
+  assert(!enabled());
+  await probe();
+  assert(enabled());
+  install('"wrong"');
+  await probe();
+  assert(!enabled());
+  assert.equal(profile.visionCheck.ok, false);
+  install("text");
+  await probe();
+  assert(enabled());
+  await tools.manage({ key, op: "source", value: "native" });
+  assert(!enabled());
+});

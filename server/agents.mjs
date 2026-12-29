@@ -9,7 +9,7 @@ export const packages = {
   dsh: "@deepseek-ai/dsh",
   pi: "@earendil-works/pi-coding-agent",
 };
-export function registry(db, execute = run) {
+export function registry(db, execute = run, fetchSecret) {
   const config = (db.state.tools ??= {});
   const busy = new Set();
   const deferred = new Map();
@@ -126,6 +126,32 @@ export function registry(db, execute = run) {
           "仍有成员使用此账号",
         );
         item.accounts = (item.accounts || []).filter((a) => a.id !== value);
+      } else if (op === "disableVision") {
+        const target = item.accounts?.find((a) => a.id === value);
+        check(target?.protocol, "请选择托管账号");
+        delete target.visionCheck;
+      } else if (op === "vision") {
+        const target = item.accounts?.find((a) => a.id === value);
+        check(target?.protocol, "请选择托管账号");
+        check(current.bin, "未安装");
+        delete target.visionCheck;
+        db.save();
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-vision-"));
+        try {
+          const member = await executionAccount(
+            db.state,
+            { provider: key, bin: current.bin, account: value },
+            target.project,
+            fetchSecret,
+          );
+          const { checkVision } = await import("./vision.mjs");
+          const ok = await checkVision(tmp, member);
+          target.visionCheck = { at: Date.now(), ok };
+        } catch {
+          target.visionCheck = { at: Date.now(), ok: false, error: true };
+        } finally {
+          fs.rmSync(tmp, { recursive: true, force: true });
+        }
       } else if (op === "connect") {
         const target = value
           ? item.accounts?.find((a) => a.id === value)
@@ -244,7 +270,10 @@ export function registry(db, execute = run) {
       } else throw Error("未知操作");
       if (["source", "remove", "rollback", "install"].includes(op)) {
         delete item.health;
-        for (const profile of item.accounts || []) delete profile.health;
+        for (const profile of item.accounts || []) {
+          delete profile.health;
+          delete profile.visionCheck;
+        }
       }
       db.save();
     } finally {

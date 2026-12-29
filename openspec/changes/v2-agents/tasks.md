@@ -16,3 +16,4 @@
 - 真实供应商账号联调另见发布验收。配置文件、Keychain 与实际登录身份由各 CLI 管理。同一目录内切换身份不会改变 Mochi 账号 ID。
 - tests/v2.test.mjs 验证 Pi 四类来源切换和卸载保留系统文件，托管安装失败保留旧版本，延后升级、取消、预发布版本锁定和同版本修复。延后队列仅在当前服务进程中有效，崩溃后不重放安装。
 - Q30 部分验证。docs/managed-providers.md 记录 Codex Responses、Claude Code Messages 与原生配置共存方式。tests/profiles.test.mjs 和 tests/ui.mjs 验证协议限制、项目范围、模型锁定、图片和推理选项。tests/provider-wire.mjs 使用本机 Codex 0.180.0-alpha.5.1 与 Claude Code 2.1.358，四次调用均通过回环模拟服务校验。图片能力仍依赖用户确认，真实上游模型能力未完成验收。
+- Q30 图片能力更新：取消手动勾选。托管账号默认仅文本，随机色带识别成功才启用图片。tests/profiles.test.mjs 验证伪造勾选无效、成功、关闭、复测失败和 CLI 来源切换。tests/provider-wire.mjs 通过真实 Codex、Claude Code CLI，将 PNG 发给本地模拟服务并从实际请求像素恢复答案。另在临时目录对本机原生 Codex 调用 server/vision.mjs 的 checkVision，真实模型返回正确。Claude 外部模型与托管上游账号仍未完成实测。

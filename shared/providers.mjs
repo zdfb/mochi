@@ -21,6 +21,5 @@ export function managedProvider(key, value) {
   return {
     protocol: value.protocol,
     endpoint: url.href.replace(/\/+$/, ""),
-    vision: value.vision === "on" || value.vision === true,
   };
 }

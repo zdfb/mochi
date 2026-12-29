@@ -1,4 +1,6 @@
 // Run explicitly with locally installed CLIs. Only synthetic prompts and credentials.
+import { checkVision } from "../server/vision.mjs";
+import { inflateSync } from "node:zlib";
 import http from "node:http";
 import os from "node:os";
 import fs from "node:fs";
@@ -16,9 +18,28 @@ for (const [provider, protocol] of Object.entries(protocols)) {
   const server = http.createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
-    let model;
+    let model,
+      reply = "wire-ok";
     try {
-      model = JSON.parse(body).model;
+      const data = JSON.parse(body);
+      model = data.model;
+      const image = (data.input || data.messages || [])
+        .flatMap((m) => m.content)
+        .find((c) => c?.type === "image" || c?.type === "input_image");
+      if (image) {
+        const png = Buffer.from(
+          image.source?.data || image.image_url.split(",")[1],
+          "base64",
+        );
+        const raw = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+        const width = png.readUInt32BE(16);
+        reply = Array.from({ length: 8 }, (_, i) => {
+          const x = 1 + 3 * Math.floor((width * (i + 0.5)) / 8);
+          return { ff0000: "R", "00ff00": "G", "0000ff": "B", ffff00: "Y" }[
+            raw.subarray(x, x + 3).toString("hex")
+          ];
+        }).join("");
+      }
     } catch {}
     seen.push({
       path: req.url.split("?")[0],
@@ -45,7 +66,7 @@ for (const [provider, protocol] of Object.entries(protocols)) {
         id: "msg_1",
         role: "assistant",
         status: "completed",
-        content: [{ type: "output_text", text: "wire-ok", annotations: [] }],
+        content: [{ type: "output_text", text: reply, annotations: [] }],
       };
       send("response.created", {
         response: { id: "resp_1", status: "in_progress" },
@@ -58,7 +79,7 @@ for (const [provider, protocol] of Object.entries(protocols)) {
         item_id: item.id,
         output_index: 0,
         content_index: 0,
-        delta: "wire-ok",
+        delta: reply,
       });
       send("response.output_item.done", { output_index: 0, item });
       send("response.completed", {
@@ -87,7 +108,7 @@ for (const [provider, protocol] of Object.entries(protocols)) {
       });
       send("content_block_delta", {
         index: 0,
-        delta: { type: "text_delta", text: "wire-ok" },
+        delta: { type: "text_delta", text: reply },
       });
       send("content_block_stop", { index: 0 });
       send("message_delta", {
@@ -136,6 +157,15 @@ for (const [provider, protocol] of Object.entries(protocols)) {
         ),
       );
     }
+    seen.length = 0;
+    assert(await checkVision(dir, a), provider + " image challenge");
+    assert(
+      seen.some(
+        (r) =>
+          r.path === "/v1/" + protocol && r.model === model && r.authorized,
+      ),
+    );
+    console.log(provider, "vision passed");
   } finally {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
