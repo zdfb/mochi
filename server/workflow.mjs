@@ -307,7 +307,7 @@ export function workflow(store, p, r, signal, call = invoke) {
           brief +
           "\n" +
           r.solution +
-          "\n只输出 JSON 对象，键为 proposal.md、design.md、tasks.md、specs/<英文能力名>/spec.md，值为完整 Markdown 字符串。规格使用 ## ADDED Requirements、### Requirement:、SHALL、#### Scenario:、- **WHEN**、- **THEN**。tasks.md 格式为 ## 1. 分组 然后每行 - [ ] 1.1 标题 | @Pando | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。任务为可测试的行为切片，文档随相应行为一起提交，禁止独立拆出纯文档任务。最多分配给三位成员，剩余两位独立审查。",
+          "\n只输出 JSON 对象，键为 proposal.md、design.md、tasks.md、specs/<英文能力名>/spec.md，值为完整 Markdown 字符串。每个新增 capability 的 spec.md 必须先写 ## Purpose 和具体用途，再写 ## ADDED Requirements、### Requirement:、SHALL、#### Scenario:、- **WHEN**、- **THEN**。tasks.md 格式为 ## 1. 分组 然后每行 - [ ] 1.1 标题 | @Pando | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。任务为可测试的行为切片，文档随相应行为一起提交，禁止独立拆出纯文档任务。最多分配给三位成员，剩余两位独立审查。",
       ),
     );
     for (const key of ["proposal.md", "design.md", "tasks.md"])
