@@ -397,6 +397,7 @@ export function workflow(store, p, r, signal, call = invoke) {
             a.name,
             a.prompt,
             digest(assigned(a)),
+            store.mcp?.revision(p, a),
             recall(store.state, p, r, key),
             store.state?.tools?.[a.provider]?.custom,
           ]),

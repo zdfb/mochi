@@ -1,3 +1,4 @@
+import { gateway } from "./gateway.mjs";
 import { skillCenter } from "./skills.mjs";
 import { sessionCache } from "./session-cache.mjs";
 import { rootIdentity } from "./root.mjs";
@@ -295,7 +296,9 @@ function initializeStore(db, home, legacy) {
         }
     }
   save();
+  const mcp = gateway(db);
   return {
+    mcp,
     home,
     state,
     save,
@@ -306,6 +309,7 @@ function initializeStore(db, home, legacy) {
     usage: ledger(db),
     sessions,
     close: () => {
+      mcp.close();
       sessions.close();
       db.close();
     },

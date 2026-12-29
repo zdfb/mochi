@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { options } from "../shared/capabilities.mjs";
 import { randomUUID } from "node:crypto";
 export function cliArgs(
@@ -13,6 +14,7 @@ export function cliArgs(
     ? [provider === "pi" ? "--thinking" : "--effort", effort]
     : [];
 
+  const gateway = access === "default" && member.gateway;
   const m = model ? ["--model", model] : [];
   if (provider === "claude")
     return [
@@ -24,6 +26,22 @@ export function cliArgs(
       "--tools",
       access === "none" ? "" : access === "read" ? "Read" : "Read,Grep,Glob",
       "--strict-mcp-config",
+      ...(gateway
+        ? [
+            "--mcp-config",
+            JSON.stringify({
+              mcpServers: {
+                mochi: {
+                  type: "http",
+                  url: gateway,
+                  headers: { Authorization: "Bearer ${MOCHI_MCP_TOKEN}" },
+                },
+              },
+            }),
+            "--allowedTools",
+            "mcp__mochi__*",
+          ]
+        : []),
       "--permission-mode",
       "dontAsk",
       ...flags,
@@ -39,6 +57,14 @@ export function cliArgs(
       "read-only",
       "--json",
       "--skip-git-repo-check",
+      ...(gateway
+        ? [
+            "-c",
+            "mcp_servers.mochi.url=" + JSON.stringify(gateway),
+            "-c",
+            'mcp_servers.mochi.bearer_token_env_var="MOCHI_MCP_TOKEN"',
+          ]
+        : []),
       ...flags,
       ...m,
       ...(session ? ["resume", session] : []),
@@ -48,6 +74,9 @@ export function cliArgs(
   if (provider === "pi")
     return [
       ...(access !== "default" ? ["--no-extensions"] : []),
+      ...(gateway
+        ? ["-e", fileURLToPath(new URL("./pi-gateway.mjs", import.meta.url))]
+        : ["--no-mcp"]),
       "--mode",
       "json",
       ...(session
@@ -57,9 +86,12 @@ export function cliArgs(
         ? ["--no-tools"]
         : [
             "--tools",
-            access === "read" ? "read" : "read,grep,find,ls",
-            "--exclude-tools",
-            "mcp__*",
+            access === "read"
+              ? "read"
+              : gateway
+                ? "read,grep,find,ls,mcp__mochi__*"
+                : "read,grep,find,ls",
+            ...(gateway ? [] : ["--exclude-tools", "mcp__*"]),
           ]),
       ...flags,
       ...m,

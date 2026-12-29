@@ -140,10 +140,23 @@ export async function start(
           refresh();
           let usage,
             ok = false;
+          const project = state.projects.find((item) => item.id === projectId);
+          const ticket =
+            details.phase === "chat" ? db.mcp.issue(project, a) : null;
+          const url = ticket
+            ? "http://127.0.0.1:" + server.address().port + "/mcp"
+            : undefined;
+          const env = ticket
+            ? {
+                ...(a.env || process.env),
+                MOCHI_MCP_TOKEN: ticket,
+                MOCHI_MCP_URL: url,
+              }
+            : a.env;
           try {
             const output = await invoke(
               cwd,
-              { ...a, bin: selected.bin },
+              { ...a, bin: selected.bin, env, gateway: url },
               prompt,
               signal,
               {
@@ -158,6 +171,7 @@ export async function start(
             ok = true;
             return output;
           } finally {
+            if (ticket) db.mcp.release(ticket);
             db.usage.record({ ...event, ms: Date.now() - event.at, ok }, usage);
             callRevision++;
           }
@@ -312,6 +326,11 @@ export async function start(
     }
     let p = state.projects.find((x) => x.id === data.project);
     check(p, "请先选择项目");
+    if (action === "mcp") {
+      if (data.op === "grant")
+        check(!p.rooms.some((r) => r.busy), "请先等待运行结束");
+      return db.mcp.manage(p, data);
+    }
     if (action === "skills") {
       const center = db.skillCenter;
       switch (data.op) {
@@ -941,6 +960,26 @@ export async function start(
         });
         return;
       }
+      if (req.url === "/mcp") {
+        const ticket = /^Bearer ([a-f0-9-]+)$/.exec(
+          req.headers.authorization || "",
+        )?.[1];
+        if (!ticket || !db.mcp.valid(ticket))
+          return json({ error: "Unauthorized" }, 401);
+        if (req.method !== "POST") return json({ error: "POST required" }, 405);
+        let body = "";
+        req.setEncoding("utf8");
+        for await (const chunk of req) {
+          body += chunk;
+          check(body.length <= 500000, "请求过大");
+        }
+        const result = await db.mcp.request(ticket, JSON.parse(body));
+        if (result === null) {
+          res.writeHead(202);
+          return res.end();
+        }
+        return json(result);
+      }
       if (req.url === "/api") {
         check(
           req.method === "POST" &&
@@ -998,6 +1037,7 @@ export async function start(
     clearTimeout(idleTimer);
     for (const ctl of active.values()) ctl.abort();
     for (const res of subscribers) res.end();
+    db.mcp.close();
     void code.close();
     server.close();
   }

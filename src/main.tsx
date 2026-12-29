@@ -1,3 +1,4 @@
+import Gateway from "./Gateway";
 import SkillCenter from "./SkillCenter";
 import { recommend, modes } from "../shared/delivery.mjs";
 import { useRoomDraft } from "./useRoomDraft";
@@ -459,6 +460,10 @@ function App({ resume }) {
           <button onClick={() => show("用量统计")}>
             <ChartColumn />
             {tr("用量统计 ")}
+          </button>
+          <button disabled={!p} onClick={() => show("MCP Gateway")}>
+            <Settings2 />
+            MCP Gateway
           </button>
           <button disabled={!p} onClick={() => show("技能中心")}>
             <BookOpen />
@@ -1972,6 +1977,7 @@ function Modal({
     );
   if (modal === "记忆库") return <Memory {...{ db, p, r, act }} />;
   if (modal === "用量统计") return <Usage api={api} db={db} act={act} />;
+  if (modal === "MCP Gateway") return <Gateway api={api} p={p} />;
   if (modal === "技能中心") return <SkillCenter api={api} p={p} />;
   if (modal === "Agent 中心") return <AgentCenter act={act} db={db} />;
   const a = agent(modal);

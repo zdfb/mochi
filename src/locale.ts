@@ -1,4 +1,23 @@
 const english: Record<string, string> = {
+  已拦截: "Blocked",
+  调用日志: "Call log",
+  "仅开放给默认工具权限的 Codex、Claude Code、Pi 聊天。DSH 保持 headless 配置。空闲 60 秒后自动休眠。":
+    "Chat only for Codex, Claude Code and Pi with default tool permissions. DSH retains its headless profile. Sleeps after 60 idle seconds.",
+  连接服务: "Connect server",
+  原生配置: "Native configuration",
+  "导入一个本地 stdio 服务。默认拒绝全部工具。授权仅在本次应用服务运行期间有效。":
+    "Import one local stdio server. All tools are denied by default. Grants expire when the app service stops.",
+  "将以你的本机权限运行以下程序。只连接可信服务，参数中不要填写密钥。":
+    "The program runs with your local permissions. Only use trusted servers. Keep secrets out of arguments.",
+  "请输入有效的 JSON": "Enter valid JSON",
+  断开并撤销: "Disconnect and revoke",
+  确认授权: "Confirm access",
+  "允许所选成员在聊天中调用这些工具？":
+    "Allow the selected members to call these tools in chat?",
+  允许调用的成员: "Allowed members",
+  授权工具: "Allowed tools",
+  已休眠: "Sleeping",
+  已连接: "Connected",
   取消分配: "Unassign",
   保存分配: "Save assignment",
   "只分配已保存版本。更新或回退后需重新分配，已审批变更保留原版本。":
