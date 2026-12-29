@@ -4,6 +4,23 @@ export function repairScope(tasks) {
   if (approved.some((t) => !t.scope?.length)) return [];
   return [...new Set(approved.flatMap((t) => t.scope))];
 }
+function repairOwner(room, failures) {
+  const affected = new Set();
+  for (const axis of failures) {
+    const files = room.reviews[axis].files;
+    if (Array.isArray(files))
+      for (const file of files) if (typeof file === "string") affected.add(file);
+  }
+  // Count each cited path once, attributing it to its latest writer.
+  const scores = new Map();
+  for (const task of [...room.tasks].reverse()) {
+    for (const file of Object.keys(task.files || {})) {
+      if (affected.delete(file))
+        scores.set(task.owner, (scores.get(task.owner) || 0) + 1);
+    }
+  }
+  return [...scores].sort((a, b) => b[1] - a[1])[0]?.[0] ?? room.tasks[0].owner;
+}
 export function recordReview(room) {
   const failures = ["Standards", "Spec"].filter(
     (axis) => !room.reviews[axis]?.pass,
@@ -37,7 +54,7 @@ export function recordReview(room) {
     handoff: failures
       .map((axis) => axis + "\n" + room.reviews[axis].report)
       .join("\n"),
-    owner: room.tasks[0].owner,
+    owner: repairOwner(room, failures),
     repair: true,
     status: "ready",
     scope: repairScope(room.tasks),

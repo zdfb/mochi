@@ -1152,7 +1152,7 @@ export function workflow(store, p, r, signal, call = invoke) {
               "\n" +
               "你是独立的 " +
               axis +
-              ' 审查员。只审核该轴，不要再委派。引用具体条款和文件行号，逐项检查遗漏、错误和越界。仅返回 JSON {"pass":true,"report":"中文报告","kind":"decision"}，有阻塞时 pass 为 false。只有有明确规格依据、能用回归测试复现且不涉及新增需求的纯实现缺陷，才设置 kind 为 defect，其他情况保持 decision。\n来源：' +
+              ' 审查员。只审核该轴，不要再委派。引用具体条款和文件行号，逐项检查遗漏、错误和越界。仅返回 JSON {"pass":true,"report":"中文报告","kind":"decision","files":[]}，有阻塞时 pass 为 false，files 列出缺陷涉及的仓库相对文件路径。只有有明确规格依据、能用回归测试复现且不涉及新增需求的纯实现缺陷，才设置 kind 为 defect，其他情况保持 decision。\n来源：' +
               source +
               "\n提交 " +
               r.start +

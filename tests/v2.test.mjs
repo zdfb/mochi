@@ -327,3 +327,26 @@ test("restart pauses the backlog and assigns persistent identities to legacy ite
   );
   db.close();
 });
+
+test("repair follows verified file ownership and never accepts a model-supplied assignee", () => {
+  const room = {
+    tasks: [
+      { id: 1, owner: "Pando", files: { "a.ts": "a" }, scope: ["a"] },
+      { id: 2, owner: "Dudu", files: { "b.ts": "b" }, scope: ["b"] },
+    ],
+    reviews: {
+      Standards: { pass: true },
+      Spec: {
+        pass: false,
+        report: "incorrect return value",
+        kind: "defect",
+        files: ["b.ts", "outside.ts"],
+        owner: "unapproved",
+      },
+    },
+  };
+  assert.equal(recordReview(room), "repair");
+  assert.equal(room.tasks.at(-1).owner, "Dudu");
+  assert.deepEqual(room.tasks.at(-1).scope, ["a", "b"]);
+  assert.deepEqual(room.tasks.at(-1).deps, [1, 2]);
+});
