@@ -671,51 +671,89 @@ form .primary {
   overflow: auto;
 }
 .office {
-  width: min(760px, 94vw);
+  width: min(850px, 94vw);
 }
 .office .body {
-  background: repeating-linear-gradient(
-    90deg,
-    #f5dfbc 0 52px,
-    #edd3ac 52px 54px
-  );
-  border-radius: 0 0 20px 20px;
+  padding: 0 0 14px;
 }
-.desks {
-  display: flex;
-  justify-content: center;
-  gap: 36px;
+.office .body > .row {
+  margin: 0 18px;
   flex-wrap: wrap;
-  padding: 20px;
+}
+.officeScene {
+  position: relative;
+  background: #e4f0e2;
+}
+.officeScene canvas {
+  width: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+.station {
+  position: absolute;
+  transform: translate(-50%, -80%);
+  height: 27%;
+  width: 17%;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 0;
+  background: transparent !important;
+}
+.station span {
+  color: #523f3a;
+  background: #fff7de;
+  border: 2px solid #8b6753;
+  box-shadow: 0 2px #8b6753;
+  border-radius: 8px;
+  font-size: clamp(9px, 1.35vw, 13px);
+  padding: 1px 6px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.station.chosen span,
+.station:hover span {
+  background: #c9f4ad;
+}
+.desks,
+.characters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
 }
 .desks button {
-  flex-direction: column;
-  gap: 0;
-  color: #493935;
+  min-width: 0;
+  gap: 6px;
+  text-align: left;
+  padding: 6px;
 }
 .desks small {
-  color: #695044;
-}
-.desk {
-  margin-top: -18px;
-  z-index: 1;
-  background: #bd8355;
-  border: 3px solid #533e34;
-  border-radius: 8px;
-  width: 125px;
-  height: 24px;
-  box-shadow: 0 6px #9a6444;
-  margin-bottom: 12px;
-}
-.desk i {
-  background: #627076;
-  border: 3px solid #333a3d;
-  border-radius: 6px;
-  color: white;
   display: block;
-  margin: -22px auto 0;
-  width: 61px;
-  height: 33px;
+  font-size: 11px;
+}
+.characters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+}
+.characters button {
+  justify-content: center;
+}
+.desks [aria-pressed="true"],
+.characters [aria-pressed="true"] {
+  background: var(--mint);
+  outline: 2px solid var(--green);
+}
+.pawMotion {
+  transform-origin: 22px 103px;
+  animation: wavePaw 1s ease infinite alternate;
+}
+@keyframes wavePaw {
+  to {
+    transform: translate(-5px, -14px) rotate(-35deg);
+  }
 }
 .hamb {
   display: none;

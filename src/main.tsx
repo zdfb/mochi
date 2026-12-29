@@ -55,7 +55,7 @@ import {
   BookOpen,
   Users,
 } from "lucide-react";
-import { Face, Squad, ids } from "./Faces";
+import { Face, Squad, Portraits, Customize } from "./Faces";
 import "./style.css";
 import "./appearance.css";
 const stages = {
@@ -119,6 +119,7 @@ async function api(action: string, data: any = {}) {
   if (!res.ok) throw Error(result.error);
   return result;
 }
+const Office = React.lazy(() => import("./Office"));
 const Code = React.lazy(() => import("./Code"));
 function App({ resume }) {
   const [code, showCode] = useState(resume?.mode === "code"),
@@ -391,7 +392,9 @@ function App({ resume }) {
   };
   const welcome = !db.projects.length;
   return (
-    <div
+    <Portraits
+      p={p}
+      api={api}
       style={
         {
           "--tools": settings.tools + "px",
@@ -1240,7 +1243,7 @@ function App({ resume }) {
           <X />
         </button>
       )}
-    </div>
+    </Portraits>
   );
 }
 function Questions({ m, r, act }) {
@@ -1984,7 +1987,8 @@ function Modal({
   if (a)
     return (
       <div className="center">
-        <Face who={a.id} size={100} />
+        <Face who={a.id} size={100} bust active={activity(a) !== "待命"} />
+        <Customize a={a} act={act} />
         <h2>{a.name}</h2>
         <p>{a.role}</p>
         <button className="primary" onClick={() => dm(a)}>
@@ -1999,18 +2003,9 @@ function Modal({
     );
   if (modal === "办公室")
     return (
-      <div className="desks">
-        {team.map((m) => (
-          <button key={m.id} onClick={() => show(m.id)}>
-            <Face who={m.id} size={84} active={activity(m) !== "待命"} />
-            <div className="desk">
-              <i>✦</i>
-            </div>
-            <b>{m.name}</b>
-            <small>{tr(activity(m))}</small>
-          </button>
-        ))}
-      </div>
+      <React.Suspense fallback={<progress />}>
+        <Office {...{ team, p, r, db, act, activity, show }} />
+      </React.Suspense>
     );
   if (modal === "收件箱")
     return (

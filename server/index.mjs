@@ -462,6 +462,24 @@ export async function start(
     check(!restoring.has(p.root), "正在恢复快照");
     const r = p.rooms.find((x) => x.id === data.room);
     check(r, "频道不存在");
+    if (action === "portrait") {
+      const result = db.portraits(p, r.roster?.team || p.team, data);
+      if (data.op !== "images") save();
+      return result;
+    }
+    if (action === "seats") {
+      const team = r.roster?.team || p.team;
+      check(
+        Array.isArray(data.order) &&
+          data.order.length === team.length &&
+          new Set(data.order).size === team.length &&
+          team.every((a) => data.order.includes(a.id)),
+        "工位设置无效",
+      );
+      r.seats = data.order;
+      save();
+      return true;
+    }
     if (action === "library") {
       const library = (state.library ??= []);
       if (data.op === "save") {

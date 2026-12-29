@@ -1,3 +1,4 @@
+import { portraits } from "./portraits.mjs";
 import { gateway } from "./gateway.mjs";
 import { skillCenter } from "./skills.mjs";
 import { sessionCache } from "./session-cache.mjs";
@@ -303,6 +304,7 @@ function initializeStore(db, home, legacy) {
     state,
     save,
     history,
+    portraits: portraits(db),
     skillCenter: skillCenter(db),
     analysis: analysisHistory(db),
     workspaceView: sessionView(db, state),

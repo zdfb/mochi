@@ -1,4 +1,23 @@
 const english: Record<string, string> = {
+  "场景加载失败，仍可通过成员列表互动。":
+    "Scene unavailable. The member list is still accessible.",
+  点击成员查看动态或私信: "Select a member for activity or a direct message",
+  依次选择两位成员交换工位: "Choose two members to swap desks",
+  调整工位: "Arrange seats",
+  完成调整: "Finish arranging",
+  会议中: "In a meeting",
+  像素办公室: "Pixel office",
+  "请上传不超过 5 MB 的 PNG、JPEG 或 WebP":
+    "Choose a PNG, JPEG or WebP up to 5 MB",
+  保存装扮: "Save look",
+  上传头像: "Upload portrait",
+  耳机: "Headphones",
+  蝴蝶结: "Bow",
+  星星: "Star",
+  嫩芽: "Sprout",
+  无装饰: "None",
+  装饰: "Accessory",
+  装扮角色: "Customize character",
   已拦截: "Blocked",
   调用日志: "Call log",
   "仅开放给默认工具权限的 Codex、Claude Code、Pi 聊天。DSH 保持 headless 配置。空闲 60 秒后自动休眠。":
