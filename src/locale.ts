@@ -1,4 +1,25 @@
 const english: Record<string, string> = {
+  取消分配: "Unassign",
+  保存分配: "Save assignment",
+  "只分配已保存版本。更新或回退后需重新分配，已审批变更保留原版本。":
+    "Only saved versions can be assigned. Reassign after edits or rollback. Approved changes keep their pinned versions.",
+  分配技能: "Assign skill",
+  回退到此版本: "Restore version",
+  版本历史: "Version history",
+  无依赖: "No dependencies",
+  依赖检查: "Dependencies",
+  安装技能: "Install skill",
+  保存新版本: "Save new version",
+  "预览 GitHub": "Preview GitHub",
+  "技能超过 32 KB": "Skill exceeds 32 KB",
+  "本地 SKILL.md": "Local SKILL.md",
+  已分配: "Assigned",
+  安装新技能: "New skill",
+  已安装技能: "Installed skills",
+  "安装仅保存指令。分配后生效，独立审查不加载额外技能。":
+    "Installation only saves instructions. Assign skills to activate them. Independent reviews omit additional skills.",
+  整个项目: "Whole project",
+  技能中心: "Skill Center",
   "逐轮澄清需求，生成完整方案后提交审批。":
     "Clarify requirements in rounds and submit a full plan for approval.",
   "直接分解任务，执行测试和双轴审查。":

@@ -1,3 +1,4 @@
+import { fetchSkill } from "./skills.mjs";
 import { repairScope } from "./review.mjs";
 import { coordination, setDependencies, syncBase } from "./coordination.mjs";
 import { limitAccess } from "../shared/capabilities.mjs";
@@ -311,6 +312,30 @@ export async function start(
     }
     let p = state.projects.find((x) => x.id === data.project);
     check(p, "请先选择项目");
+    if (action === "skills") {
+      const center = db.skillCenter;
+      switch (data.op) {
+        case "list":
+          return center.list(p);
+        case "get":
+          return center.get(data.id);
+        case "preview":
+          return { body: await fetchSkill(data.source) };
+        case "save":
+          return center.put(
+            data.body,
+            data.id ? "edit" : data.source === "github" ? "github" : "local",
+            data.id,
+          );
+        case "rollback":
+          return center.rollback(data.current, data.id);
+        case "assign":
+          check(!p.rooms.some((room) => room.busy), "请先等待运行结束");
+          return center.assign(p, data.id, data.targets);
+        default:
+          throw Error("未知技能操作");
+      }
+    }
     if (action === "timeline") {
       check(typeof data.member === "string", "成员不存在");
       return db.usage.timeline(p.id, data.member);
@@ -783,6 +808,7 @@ export async function start(
     if (action === "reopen") {
       check(r.approved && !r.final, "当前不允许重新审批");
       r.approved = null;
+      delete r.skillBindings;
       r.preview = r.tasks?.filter((t) => t.status !== "done");
       r.stage = "approve";
       r.reviews = {};

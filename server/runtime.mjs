@@ -1,3 +1,4 @@
+import { skillCenter } from "./skills.mjs";
 import { sessionCache } from "./session-cache.mjs";
 import { rootIdentity } from "./root.mjs";
 import { analysisHistory, sessionView } from "./session-view.mjs";
@@ -299,6 +300,7 @@ function initializeStore(db, home, legacy) {
     state,
     save,
     history,
+    skillCenter: skillCenter(db),
     analysis: analysisHistory(db),
     workspaceView: sessionView(db, state),
     usage: ledger(db),

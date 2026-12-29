@@ -32,6 +32,11 @@ test("four independent review pairs stop after three scoped repairs and retain v
   });
   p.command = "node --test";
   let round = 0;
+  const first = db.skillCenter.put(
+    "---\nname: scoped\ndescription: test\n---\nPINNED_SKILL",
+    "local",
+  );
+  db.skillCenter.assign(p, first.id, ["project"]);
   const flow = workflow(
     db,
     p,
@@ -48,6 +53,7 @@ test("four independent review pairs stop after three scoped repairs and retain v
             "## ADDED Requirements\n### Requirement: SPEC_SENTINEL\nThe system SHALL count to five.\n#### Scenario: Count\n- **WHEN** counted\n- **THEN** reach five\n",
         });
       if (q.includes("只审核该轴")) {
+        assert.doesNotMatch(q, /PINNED_SKILL|REPLACED_SKILL/);
         const standards = q.includes("独立的 Standards");
         assert.equal(q.includes("STANDARDS_SENTINEL"), standards);
         assert.equal(q.includes("SPEC_SENTINEL"), !standards);
@@ -59,6 +65,8 @@ test("four independent review pairs stop after three scoped repairs and retain v
         });
       }
       if (q.includes("失败测试")) {
+        assert.match(q, /PINNED_SKILL/);
+        assert.doesNotMatch(q, /REPLACED_SKILL/);
         round++;
         return JSON.stringify({
           files: {
@@ -77,6 +85,12 @@ test("four independent review pairs stop after three scoped repairs and retain v
   );
   await flow.init();
   await flow.approve(fingerprint(r));
+  const second = db.skillCenter.put(
+    first.body.replace("PINNED_SKILL", "REPLACED_SKILL"),
+    "edit",
+    first.id,
+  );
+  db.skillCenter.assign(p, second.id, ["project"]);
   await flow.execute();
   assert.equal(r.stage, "review");
   assert.equal(round, 4);
