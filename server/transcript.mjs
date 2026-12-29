@@ -32,7 +32,8 @@ CREATE INDEX IF NOT EXISTS transcript_questions ON transcript(room,seq) WHERE js
   }
   function save(state, persist) {
     const updates = [];
-    db.exec("BEGIN IMMEDIATE");
+    const nested = db.isTransaction;
+    if (!nested) db.exec("BEGIN IMMEDIATE");
     try {
       for (const change of changes) change();
       for (const p of state.projects)
@@ -68,9 +69,9 @@ CREATE INDEX IF NOT EXISTS transcript_questions ON transcript(room,seq) WHERE js
           })),
         }),
       );
-      db.exec("COMMIT");
+      if (!nested) db.exec("COMMIT");
     } catch (error) {
-      db.exec("ROLLBACK");
+      if (!nested) db.exec("ROLLBACK");
       throw error;
     }
     changes.length = 0;

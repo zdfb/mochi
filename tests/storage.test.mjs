@@ -110,3 +110,31 @@ test("in-flight messages survive unrelated writes and recover without replay", (
   assert.equal(db.history.count(room), 10032);
   db.close();
 });
+
+test("a failed v1 import leaves no target snapshot and can retry from a repaired read-only source", (t) => {
+  const { home: legacy, file } = fixture(t);
+  const target = path.join(legacy, "target");
+  const old = new DatabaseSync(file);
+  const original = old.prepare("SELECT body FROM snapshot").get().body;
+  const bad = JSON.parse(original);
+  bad.projects[0].rooms[0].messages[3].id = "m1";
+  const update = old.prepare("UPDATE snapshot SET body=?");
+  update.run(JSON.stringify(bad));
+  assert.throws(() => store(target, legacy), /UNIQUE/);
+  const failed = new DatabaseSync(path.join(target, "workspace.db"), {
+    readOnly: true,
+  });
+  assert.equal(failed.prepare("SELECT count(*) n FROM snapshot").get().n, 0);
+  failed.close();
+  update.run(original);
+  old.close();
+  const before = fs.readFileSync(file);
+  const repaired = store(target, legacy);
+  assert.equal(
+    snapshot(repaired.state, {}, repaired.history).projects[0].rooms[0]
+      .messageCount,
+    10000,
+  );
+  repaired.close();
+  assert.deepEqual(fs.readFileSync(file), before);
+});

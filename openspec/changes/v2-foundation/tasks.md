@@ -2,7 +2,7 @@
 - [x] 1.1 编写覆盖重复启动的回归测试
 - [x] 1.2 实现并验证 Q55 纯本地，无 Mochi 账号。
 - [x] 1.3 实现并验证 Q56 仅本机访问，无远程服务。
-- [ ] 1.4 实现并验证 Q57 全局 SQLite、可选项目配置、Keychain 分离，迁移 v1 数据。
+- [x] 1.4 实现并验证 Q57 全局 SQLite、可选项目配置、Keychain 分离，迁移 v1 数据。
 - [x] 1.5 实现并验证 Q58 依赖系统备份，不开发自动备份系统。
 - [ ] 1.6 实现并验证 Q64 仅 Apple Silicon macOS，交付 app、DMG、ZIP 和校验和。
 - [ ] 1.7 实现并验证 Q69 迁移 Tauri 2、Rust、React，Node 适配进程按需启动。
@@ -20,4 +20,6 @@
 
 ## Q57 配置与钥匙串
 - tests/project-config.test.mjs 和 tests/onboarding-ui.mjs 验证 mochi.config.json 显式读写、取消与过期预览、私有字段排除、链接保护、导入后不保存不生效。tests/v2.test.mjs 与 tests/storage.test.mjs 覆盖旧库导入、重复启动及回滚。
-- 独立账号可引用 macOS 钥匙串，执行前校验项目授权。注入式测试覆盖跨项目拒绝、模拟凭据读取、失败脱敏及 CLI 分段回显。未使用个人真实密钥，尚待真机凭据联调。详见 docs/project-settings.md。
+- 独立账号可引用 macOS 钥匙串，执行前校验项目授权。注入式测试覆盖跨项目拒绝、模拟凭据读取、失败脱敏及 CLI 分段回显。未使用个人真实密钥。详见 docs/project-settings.md。
+- tests/keychain-macos.mjs 在 macOS 系统钥匙串中用一次性非凭据标记分别验证 Claude、Codex、Pi 授权读取，跨项目拒绝、模拟 CLI 错误脱敏、SQLite 与 WAL 不含标记、清理后读取失败。仅验证本机凭据链路，未用这些标记连接模型。
+- tests/storage.test.mjs 验证从独立 v1 内联数据库迁移时，消息 ID 冲突不会留下已导入快照，修复来源后可重试并迁移 10,000 条消息，来源文件字节保持不变。导入、历史拆分和数量核对在同一事务内完成。

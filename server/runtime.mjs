@@ -269,6 +269,7 @@ export function store(home, legacy) {
   try {
     return initializeStore(db, home, legacy);
   } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
     db.close();
     throw error;
   }
@@ -278,35 +279,44 @@ function initializeStore(db, home, legacy) {
     "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS snapshot(id INTEGER PRIMARY KEY, body TEXT);",
   );
   const history = transcript(db);
+  // Commit import, normalization and transcript conversion together. A failed
+  // conversion must not leave a snapshot that masks the source on retry.
+  db.exec("BEGIN IMMEDIATE");
+  let importedMessages;
   if (legacy && !db.prepare("SELECT id FROM snapshot WHERE id=1").get()) {
     const source = path.join(legacy, "workspace.db");
     if (fs.existsSync(source)) {
       const old = new DatabaseSync(source, { readOnly: true });
       try {
+        old.exec("BEGIN");
         const row = old.prepare("SELECT body FROM snapshot WHERE id=1").get();
         if (row) {
-          check(Array.isArray(JSON.parse(row.body).projects), "旧工作空间无效");
-          db.exec("BEGIN IMMEDIATE");
-          try {
-            if (
-              old
-                .prepare(
-                  "SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcript'",
-                )
-                .get()
-            ) {
-              const insert = db.prepare(
-                "INSERT INTO transcript VALUES(?,?,?,?,?)",
-              );
-              for (const m of old.prepare("SELECT * FROM transcript").iterate())
-                insert.run(m.room, m.seq, m.id, m.thread, m.body);
-            }
-            db.prepare("INSERT INTO snapshot VALUES(1,?)").run(row.body);
-            db.exec("COMMIT");
-          } catch (error) {
-            db.exec("ROLLBACK");
-            throw error;
+          const { projects } = JSON.parse(row.body);
+          check(Array.isArray(projects), "旧工作空间无效");
+          const rooms = projects.flatMap((p) => p.rooms);
+          check(
+            new Set(rooms.map((r) => r.id)).size === rooms.length,
+            "旧工作空间频道重复",
+          );
+          importedMessages = rooms.reduce((n, r) => n + r.messages.length, 0);
+
+          if (
+            old
+              .prepare(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcript'",
+              )
+              .get()
+          ) {
+            const insert = db.prepare(
+              "INSERT INTO transcript VALUES(?,?,?,?,?)",
+            );
+            importedMessages += old
+              .prepare("SELECT count(*) n FROM transcript")
+              .get().n;
+            for (const m of old.prepare("SELECT * FROM transcript").iterate())
+              insert.run(m.room, m.seq, m.id, m.thread, m.body);
           }
+          db.prepare("INSERT INTO snapshot VALUES(1,?)").run(row.body);
         }
       } finally {
         old.close();
@@ -344,6 +354,14 @@ function initializeStore(db, home, legacy) {
         }
     }
   save();
+  if (importedMessages !== undefined) {
+    check(
+      db.prepare("SELECT count(*) n FROM transcript").get().n ===
+        importedMessages,
+      "迁移消息数量不一致",
+    );
+  }
+  db.exec("COMMIT");
   const workspaceView = sessionView(db, state);
   const media = attachments(db);
   media.prune(state);
