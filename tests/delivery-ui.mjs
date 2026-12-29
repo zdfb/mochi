@@ -55,7 +55,7 @@ try {
   const click = (label) =>
     page.getByRole("button", { name: label, exact: true }).first().click();
   await page.goto(app.url);
-  await click("导入本地 Git 项目");
+  await click("打开文件夹");
   await page.locator("[name=root]").fill(root);
   await page.locator("form .primary").click();
   await click("项目设置");

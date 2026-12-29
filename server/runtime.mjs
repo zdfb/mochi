@@ -137,7 +137,11 @@ export async function invoke(cwd, member, prompt, signal) {
   check(Object.hasOwn(providers, member.provider), "未知 Agent");
   check(Buffer.byteLength(prompt) < 250000, "上下文过大，请拆分变更");
   const [bin, ...args] = make(prompt);
-  const out = await run(cwd, bin, args, { signal });
+  if (member.model && member.provider !== "dsh") {
+    const index = member.provider === "codex" ? 1 : 0;
+    args.splice(index, 0, "--model", member.model);
+  }
+  const out = await run(cwd, member.bin || bin, args, { signal });
   check(out.trim(), "Agent 没有返回内容");
   return out;
 }
@@ -169,15 +173,38 @@ export function project(root) {
     budget: 60,
     knowledge: "",
     rooms: [room("项目大厅")],
+    lead: "Momo",
+    worker: "Pando",
+    standards: "Olli",
+    spec: "Pip",
     team: structuredClone(team),
   };
 }
-export function store(home = path.join(os.homedir(), ".mochi-dev")) {
+export function store(home, legacy) {
+  if (!home) {
+    home = path.join(os.homedir(), ".mochi/database");
+    legacy = path.join(os.homedir(), ".mochi-dev");
+  }
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path.join(home, "workspace.db"));
   db.exec(
     "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS snapshot(id INTEGER PRIMARY KEY, body TEXT);",
   );
+  if (legacy && !db.prepare("SELECT id FROM snapshot WHERE id=1").get()) {
+    const source = path.join(legacy, "workspace.db");
+    if (fs.existsSync(source)) {
+      const old = new DatabaseSync(source, { readOnly: true });
+      try {
+        const row = old.prepare("SELECT body FROM snapshot WHERE id=1").get();
+        if (row) {
+          check(Array.isArray(JSON.parse(row.body).projects), "旧工作空间无效");
+          db.prepare("INSERT INTO snapshot VALUES(1,?)").run(row.body);
+        }
+      } finally {
+        old.close();
+      }
+    }
+  }
   const state = JSON.parse(
     db.prepare("SELECT body FROM snapshot WHERE id=1").get()?.body ||
       '{"projects":[]}',

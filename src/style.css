@@ -840,3 +840,13 @@ progress {
   background: var(--mint);
   border-radius: 5px;
 }
+.roles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+fieldset {
+  border: none;
+  padding: 0;
+  min-width: 0;
+}

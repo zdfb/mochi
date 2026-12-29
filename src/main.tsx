@@ -86,6 +86,7 @@ function App() {
     [panel, open] = useState(innerWidth > 1020 ? "团队" : ""),
     [thread, reply] = useState(""),
     [text, draft] = useState(""),
+    [shown, more] = useState(80),
     [error, warn] = useState(""),
     [mobile, toggle] = useState(false),
     [dark, theme] = useState(localStorage.dark === "true");
@@ -97,6 +98,28 @@ function App() {
     r = p?.rooms.find((x) => x.id === selected) || p?.rooms[0];
   const team = p?.team || [],
     agent = (k) => team.find((x) => x.id === k);
+  const counts = React.useMemo(() => {
+    const index = new Map();
+    for (const m of r?.messages || [])
+      if (m.thread) index.set(m.thread, (index.get(m.thread) || 0) + 1);
+    return index;
+  }, [r?.messages]);
+  const visible = (r?.messages || []).filter((m) =>
+    thread ? m.id === thread || m.thread === thread : !m.thread,
+  );
+  const draftKey = r?.id && "draft-" + r.id + "-" + thread;
+  useEffect(() => {
+    more(80);
+    draft(draftKey ? localStorage.getItem(draftKey) || "" : "");
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftKey) return;
+    const timer = setTimeout(() => {
+      if (text) localStorage.setItem(draftKey, text);
+      else localStorage.removeItem(draftKey);
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [draftKey, text]);
   const pending = db.projects.flatMap((proj) =>
     proj.rooms
       .filter(
@@ -115,8 +138,19 @@ function App() {
   };
   useEffect(() => {
     refresh();
-    const h = setInterval(refresh, 1300);
-    return () => clearInterval(h);
+    const events = new EventSource("/events");
+    let timer;
+    function update() {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(refresh, 100);
+    }
+    events.onmessage = update;
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearTimeout(timer);
+      events.close();
+      document.removeEventListener("visibilitychange", update);
+    };
   }, []);
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -131,6 +165,10 @@ function App() {
         show("");
         toggle(false);
       }
+      if (e.metaKey && e.key === "o") {
+        e.preventDefault();
+        show("打开文件夹");
+      }
       if (e.metaKey && e.key === "k") {
         e.preventDefault();
         show("搜索");
@@ -140,6 +178,7 @@ function App() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   function go(id) {
+    if (draftKey && text) localStorage.setItem(draftKey, text);
     localStorage.room = id;
     select(id);
     show("");
@@ -170,7 +209,8 @@ function App() {
         x.messages.some((m) => m.pending && m.from === a.id) ||
         x.tasks?.some((t) => t.owner === a.id && t.status === "running") ||
         (x.busy === "review" && ["Olli", "Pip"].includes(a.id)) ||
-        (a.id === "Momo" && ["init", "clarify", "propose"].includes(x.busy)),
+        (a.id === (p.lead || "Momo") &&
+          ["init", "clarify", "propose"].includes(x.busy)),
     );
     return channel
       ? ops[channel.busy] || "工作中"
@@ -230,13 +270,17 @@ function App() {
           <Inbox />
           收件箱 {!!pending.length && <b className="count">{pending.length}</b>}
         </button>
+        <button onClick={() => show("Agent 中心")}>
+          <Settings2 />
+          Agent 中心
+        </button>
         <button disabled={!p} onClick={() => show("办公室")}>
           <House />
           小队办公室
         </button>
         <h4>
           我的项目
-          <button title="导入项目" onClick={() => show("导入项目")}>
+          <button title="打开文件夹" onClick={() => show("打开文件夹")}>
             <Plus />
           </button>
         </h4>
@@ -303,10 +347,10 @@ function App() {
         <main className="center">
           <Squad />
           <h1>欢迎来到 Mochi</h1>
-          <p>带上你的代码仓库，和五位 AI 同事开个小会。</p>
-          <button className="primary" onClick={() => show("导入项目")}>
+          <p>打开任意文件夹，和你的 AI 小队一起工作。</p>
+          <button className="primary" onClick={() => show("打开文件夹")}>
             <FolderGit2 />
-            导入本地 Git 项目
+            打开文件夹
           </button>
         </main>
       ) : (
@@ -383,58 +427,57 @@ function App() {
                   </div>
                 </div>
               )}
-              {r.messages
-                .filter((m) =>
-                  thread ? m.id === thread || m.thread === thread : !m.thread,
-                )
-                .map((m) => {
-                  const a = agent(m.from),
-                    n = r.messages.filter((x) => x.thread === m.id).length;
-                  return (
-                    <article key={m.id} className={m.error ? "bad" : ""}>
-                      {a ? (
-                        <button className="avatar" onClick={() => show(a.id)}>
-                          <Face who={a.id} active={m.pending} />
-                        </button>
-                      ) : (
-                        <div className={"initial " + m.from}>
-                          {m.from === "you" ? "我" : <Check />}
-                        </div>
-                      )}
-                      <div className="msg">
-                        <strong>
-                          {a?.name || (m.from === "you" ? "我" : "Mochi")}
-                        </strong>{" "}
-                        {a && <small>{a.role}</small>}
-                        <time>
-                          {new Date(m.at).toLocaleTimeString("zh-CN", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </time>
-                        <Markdown
-                          skipHtml
-                          components={{
-                            img: () => null,
-                            a: ({ children }) => <span>{children}</span>,
-                          }}
-                        >
-                          {m.text}
-                        </Markdown>
-                        {m.questions?.length > 0 && <Questions m={m} {...ff} />}
-                        {!thread && (
-                          <button
-                            className={"reply " + (n ? "visible" : "")}
-                            onClick={() => reply(m.id)}
-                          >
-                            <MessageCircle />
-                            {n || "回复"}
-                          </button>
-                        )}
+              {visible.length > shown && (
+                <button onClick={() => more(shown + 80)}>查看更早消息</button>
+              )}
+              {visible.slice(-shown).map((m) => {
+                const a = agent(m.from),
+                  n = counts.get(m.id) || 0;
+                return (
+                  <article key={m.id} className={m.error ? "bad" : ""}>
+                    {a ? (
+                      <button className="avatar" onClick={() => show(a.id)}>
+                        <Face who={a.id} active={m.pending} />
+                      </button>
+                    ) : (
+                      <div className={"initial " + m.from}>
+                        {m.from === "you" ? "我" : <Check />}
                       </div>
-                    </article>
-                  );
-                })}
+                    )}
+                    <div className="msg">
+                      <strong>
+                        {a?.name || (m.from === "you" ? "我" : "Mochi")}
+                      </strong>{" "}
+                      {a && <small>{a.role}</small>}
+                      <time>
+                        {new Date(m.at).toLocaleTimeString("zh-CN", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </time>
+                      <Markdown
+                        skipHtml
+                        components={{
+                          img: () => null,
+                          a: ({ children }) => <span>{children}</span>,
+                        }}
+                      >
+                        {m.text}
+                      </Markdown>
+                      {m.questions?.length > 0 && <Questions m={m} {...ff} />}
+                      {!thread && (
+                        <button
+                          className={"reply " + (n ? "visible" : "")}
+                          onClick={() => reply(m.id)}
+                        >
+                          <MessageCircle />
+                          {n || "回复"}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
               {thread.startsWith("task-") && (
                 <h3>
                   {r.tasks?.find((t) => "task-" + t.id === thread)?.title}
@@ -788,7 +831,10 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
               active={activity(a) !== "待命" && activity(a) !== "未安装"}
             />
             <div>
-              <b>{a.name}</b>
+              <b>
+                {a.name}
+                {a.id === (p.lead || "Momo") ? " · Lead" : ""}
+              </b>
               <small>{a.role}</small>
             </div>
             <span>{activity(a)}</span>
@@ -802,6 +848,10 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
             {r.branch || p.name}
           </b>
           <p>{r.stage ? stages[r.stage] : "自由讨论"}</p>
+          <small>
+            {p.info?.ready ? "Git 已就绪" : "普通文件夹"} ·{" "}
+            {p.info?.detected.join(" · ")}
+          </small>
           <small>
             {r.calls || 0} / {p.budget} 次调用
           </small>
@@ -1034,6 +1084,7 @@ function Modal({
     [q, query] = useState(""),
     [path, root] = useState(""),
     [busy, wait] = useState(false);
+  if (modal === "Agent 中心") return <AgentCenter act={act} db={db} />;
   const a = agent(modal);
   if (a)
     return (
@@ -1110,9 +1161,13 @@ function Modal({
     e.preventDefault();
     wait(true);
     const info = Object.fromEntries(new FormData(e.target));
+    if (modal === "发起需求" && !(await act("inspect"))?.ready) {
+      wait(false);
+      return;
+    }
     const which =
       {
-        导入项目: "project",
+        打开文件夹: "project",
         新频道: "room",
         发起需求: r === p?.rooms[0] ? "workflow" : "init",
         项目设置: "settings",
@@ -1129,9 +1184,9 @@ function Modal({
   }
   return (
     <form onSubmit={submit}>
-      {modal === "导入项目" && (
+      {modal === "打开文件夹" && (
         <>
-          <label>本地 Git 仓库根目录</label>
+          <label>本地文件夹路径</label>
           <input
             autoFocus
             required
@@ -1140,18 +1195,21 @@ function Modal({
             onChange={(e) => root(e.target.value)}
             placeholder="/Users/you/Projects/my-app"
           />
-          {(window as any).mochi && (
+          {
             <button
               type="button"
               onClick={async () =>
-                root((await (window as any).mochi.pick()) || path)
+                root(
+                  (await ((window as any).mochi?.pick() || act("pick"))) ||
+                    path,
+                )
               }
             >
               选择文件夹
             </button>
-          )}
+          }
           <p>
-            请选择已有提交的可信仓库。启动任务后，代码上下文会交给你配置的
+            无需 Git。打开只执行本地扫描。启动任务后，代码上下文会交给你配置的
             Agent，验证命令会在本机执行。
           </p>
         </>
@@ -1161,6 +1219,27 @@ function Modal({
       )}
       {modal === "发起需求" && (
         <>
+          {!p.info?.ready && (
+            <div className="card">
+              聊天和浏览无需 Git。执行变更需要已提交的仓库。
+              <button type="button" onClick={() => act("inspect")}>
+                重新检测
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    confirm(
+                      "在所选文件夹初始化 Git 并创建空提交？已有文件不会自动加入，请自行检查并提交源码。",
+                    )
+                  )
+                    act("initialize");
+                }}
+              >
+                初始化 Git
+              </button>
+            </div>
+          )}
           <label>OpenSpec 变更 ID</label>
           <input
             required
@@ -1198,29 +1277,103 @@ function Modal({
             <br />
             团队 · 名字 / 职责 / CLI
           </label>
+          <div className="roles">
+            {Object.entries({
+              lead: "Lead · 负责人",
+              worker: "默认执行者",
+              standards: "规范审查",
+              spec: "规格审查",
+            }).map(([k, v]) => (
+              <label key={k}>
+                {v}
+                <select
+                  value={
+                    cfg[k] ||
+                    {
+                      lead: "Momo",
+                      worker: "Pando",
+                      standards: "Olli",
+                      spec: "Pip",
+                    }[k]
+                  }
+                  onChange={(e) => update({ ...cfg, [k]: e.target.value })}
+                >
+                  {cfg.team.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name} · {labels[x.provider]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
           {cfg.team.map((a, i) => (
-            <div className="config" key={a.id}>
-              <Face who={a.id} size={32} />
-              {["name", "role", "provider"].map((k) => {
-                const onChange = (e) => {
-                  a[k] = e.target.value;
-                  update({ ...cfg });
-                };
-                return k === "provider" ? (
-                  <select key={k} value={a[k]} onChange={onChange}>
-                    {Object.keys(labels).map((id) => (
-                      <option value={id} key={id}>
-                        {labels[id]}
-                        {db.available[id] ? "" : " · 未安装"}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input key={k} value={a[k]} required onChange={onChange} />
-                );
-              })}
+            <div key={a.id}>
+              <div className="config" key={a.id}>
+                <Face who={a.id} size={32} />
+                {["name", "role", "provider"].map((k) => {
+                  const onChange = (e) => {
+                    a[k] = e.target.value;
+                    if (k === "provider") a.model = "";
+                    update({ ...cfg });
+                  };
+                  return k === "provider" ? (
+                    <select key={k} value={a[k]} onChange={onChange}>
+                      {Object.keys(labels).map((id) => (
+                        <option value={id} key={id}>
+                          {labels[id]}
+                          {db.available[id] ? "" : " · 未安装"}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input key={k} value={a[k]} required onChange={onChange} />
+                  );
+                })}
+              </div>
+              <details>
+                <summary>{a.name} · 高级设置</summary>
+                {a.provider !== "dsh" && (
+                  <input
+                    placeholder="模型 ID（留空跟随 CLI）"
+                    value={a.model || ""}
+                    onChange={(e) => {
+                      a.model = e.target.value;
+                      update({ ...cfg });
+                    }}
+                  />
+                )}
+                <textarea
+                  placeholder="人格、职责与偏好"
+                  value={a.prompt || ""}
+                  onChange={(e) => {
+                    a.prompt = e.target.value;
+                    update({ ...cfg });
+                  }}
+                />
+              </details>
             </div>
           ))}
+          <button
+            type="button"
+            className="pill"
+            onClick={() =>
+              update({
+                ...cfg,
+                team: [
+                  ...cfg.team,
+                  {
+                    id: "member-" + crypto.randomUUID(),
+                    name: "Worker" + cfg.team.length,
+                    role: "工程师",
+                    provider: "codex",
+                  },
+                ],
+              })
+            }
+          >
+            ＋ 添加成员
+          </button>
           {Object.entries({
             setup: "工作树初始化命令（可选）",
             command: "验证命令 · 例如 npm test",
@@ -1257,11 +1410,137 @@ function Modal({
       <button className="primary" disabled={busy}>
         {modal === "项目设置"
           ? "保存设置"
-          : modal === "导入项目"
-            ? "导入项目"
+          : modal === "打开文件夹"
+            ? "打开文件夹"
             : "确认"}
       </button>
     </form>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
+function AgentCenter({ act, db }) {
+  const [busy, set] = useState("");
+  async function change(key, op, value = "") {
+    set(key);
+    try {
+      await act("manage", { key, op, value });
+    } finally {
+      set("");
+    }
+  }
+  return (
+    <>
+      <label>
+        资源策略
+        <select
+          value={db.resourceMode || "balanced"}
+          onChange={(e) =>
+            act("resources", {
+              mode: e.target.value,
+              limit:
+                e.target.value === "custom"
+                  ? prompt("最大并发数 1–16", "4")
+                  : undefined,
+            })
+          }
+        >
+          <option value="eco">节能 · 2</option>
+          <option value="balanced">均衡 · 4</option>
+          <option value="performance">性能 · 8</option>
+          <option value="custom">自定义</option>
+        </select>
+      </label>
+      <p>
+        服务 RSS {Math.round(db.resources.rss / 1048576)} MB · 并发上限{" "}
+        {db.resources.capacity} · 排队 {db.resources.queued}
+      </p>
+      <small>
+        安装与升级使用独立 npm 目录。不会替换系统安装。版本检测不代表已登录。
+      </small>
+      {db.catalog.map((t) => (
+        <div className="card" key={t.key}>
+          <b>
+            {labels[t.key]} · {t.source}
+          </b>
+          <small>{t.bin === "pi" ? "随应用提供" : t.bin}</small>
+          <p>
+            {busy === t.key ? "执行中…" : t.version || "版本未检测"}{" "}
+            {t.pin && "锁定 " + t.pin}
+          </p>
+          {t.health && (
+            <small>
+              {t.health.text} · {new Date(t.health.at).toLocaleString()}
+            </small>
+          )}
+          <fieldset disabled={!!busy || t.busy}>
+            <button
+              disabled={!t.bin}
+              onClick={() => {
+                if (
+                  confirm(
+                    "将在临时目录调用默认模型读取测试文件，消耗一次真实调用。",
+                  )
+                )
+                  change(t.key, "connect");
+              }}
+            >
+              测试连接
+            </button>
+            <button
+              className="primary"
+              onClick={() => change(t.key, "install")}
+            >
+              {t.versions?.length ? (t.pin ? "修复" : "升级") : "安装托管版"}
+            </button>
+            <button disabled={!t.bin} onClick={() => change(t.key, "probe")}>
+              检测版本
+            </button>
+            <button
+              onClick={() => {
+                const v = prompt("指定版本号，留空解除锁定", t.pin || "");
+                if (v !== null) change(t.key, "pin", v);
+              }}
+            >
+              锁定版本
+            </button>
+            <details>
+              <summary>来源与维护</summary>
+              <button onClick={() => change(t.key, "source", "native")}>
+                系统优先
+              </button>
+              <button
+                onClick={() => {
+                  const v = prompt("输入可信 CLI 的绝对路径");
+                  if (v) change(t.key, "source", v);
+                }}
+              >
+                自定义路径
+              </button>
+              {!!t.versions?.length && (
+                <>
+                  <button onClick={() => change(t.key, "source", "managed")}>
+                    使用托管
+                  </button>
+                  <button
+                    disabled={t.versions.length < 2}
+                    onClick={() => change(t.key, "rollback")}
+                  >
+                    回退
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (confirm("卸载此工具的全部 Mochi 托管版本？"))
+                        change(t.key, "remove");
+                    }}
+                  >
+                    卸载托管版
+                  </button>
+                </>
+              )}
+            </details>
+          </fieldset>
+        </div>
+      ))}
+    </>
+  );
+}

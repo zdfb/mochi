@@ -1,3 +1,7 @@
+import { inspect, files, initialize } from "./folders.mjs";
+import { registry } from "./agents.mjs";
+import { invoke } from "./runtime.mjs";
+import { scheduler } from "./scheduler.mjs";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -27,7 +31,27 @@ process.env.PATH = [
 export async function start(port = 0, home, agentRunner) {
   const db = store(home),
     active = new Map();
-  const { state, save } = db;
+  const { state } = db;
+  const pool = scheduler(state);
+  const subscribers = new Set();
+  const persist = db.save;
+  db.save = () => {
+    persist();
+    for (const res of subscribers) res.write("data: refresh\n\n");
+  };
+  const save = db.save;
+  const tools = registry(db);
+  agentRunner ??= async (cwd, a, prompt, signal) => {
+    const selected = tools.tool(a.provider);
+    check(
+      !selected.busy && selected.bin,
+      "请先在 Agent 中心安装或配置 " + a.provider,
+    );
+    return pool.schedule(
+      () => invoke(cwd, { ...a, bin: selected.bin }, prompt, signal),
+      signal,
+    );
+  };
   const available = {};
   for (const k of [...Object.keys(providers), "openspec", "git"])
     available[k] = Object.hasOwn(bundled, k)
@@ -38,23 +62,66 @@ export async function start(port = 0, home, agentRunner) {
   const skills = skillStatus();
   async function api(data) {
     const { action, title, text, thread } = data;
-    if (action === "state") return { ...state, available, skills };
+    if (action === "resources") {
+      check(
+        ["eco", "balanced", "performance", "custom"].includes(data.mode),
+        "模式无效",
+      );
+      state.resourceMode = data.mode;
+      state.maxAgents =
+        data.mode === "custom"
+          ? Math.max(1, Math.min(16, Math.round(Number(data.limit) || 4)))
+          : null;
+      save();
+      pool.pump();
+      return true;
+    }
+    if (action === "pick") {
+      const picker = await run(
+        db.home,
+        "/usr/bin/osascript",
+        [
+          "-e",
+          'POSIX path of (choose folder with prompt "选择 Mochi 工作文件夹")',
+        ],
+        { result: true },
+      );
+      return picker.code === 0 ? picker.output.trimEnd() : "";
+    }
+    if (action === "manage") return tools.manage(data);
+    if (action === "state") {
+      const catalog = tools.list();
+      for (const t of catalog) available[t.key] = !!t.bin;
+      return { ...state, catalog, available, skills, resources: pool.status() };
+    }
     if (action === "project") {
       const root = fs.realpathSync(data.root);
-      check(
-        (await git(root, "rev-parse", "--show-toplevel")) === root,
-        "请选择 Git 仓库根目录",
-      );
-      await git(root, "rev-parse", "HEAD");
+      const info = await inspect(root);
       const found = state.projects.find((p) => p.root === root);
-      if (found) return found.rooms[0].id;
+      if (found) {
+        found.info = info;
+        save();
+        return found.rooms[0].id;
+      }
       const p = project(root);
+      p.info = info;
       state.projects.push(p);
       save();
       return p.rooms[0].id;
     }
     const p = state.projects.find((x) => x.id === data.project);
     check(p, "请先选择项目");
+    if (action === "initialize") {
+      check(!p.rooms.some((x) => x.busy), "请等待任务完成");
+      p.info = await initialize(p.root);
+      save();
+      return p.info;
+    }
+    if (action === "inspect") {
+      p.info = await inspect(p.root);
+      save();
+      return p.info;
+    }
     if (action === "room") {
       check(title?.trim(), "请填写频道名称");
       const dm = data.dm;
@@ -77,16 +144,42 @@ export async function start(port = 0, home, agentRunner) {
         "预算或并发设置无效",
       );
       check(
-        team.length === p.team.length &&
+        team.length >= p.team.length &&
+          team.length <= 40 &&
+          new Set(team.map((a) => a.id)).size === team.length &&
           team.every(
             (a, i) =>
-              a.id === p.team[i].id &&
+              (p.team[i]
+                ? a.id === p.team[i].id
+                : /^member-[a-z0-9-]+$/.test(a.id)) &&
               Object.hasOwn(providers, a.provider) &&
               a.name.trim(),
           ) &&
           new Set(team.map((a) => a.name)).size === team.length,
         "成员设置无效",
       );
+      for (const key of ["lead", "worker", "standards", "spec"])
+        check(
+          team.some(
+            (a) =>
+              a.id ===
+              (data.config[key] ||
+                p[key] ||
+                {
+                  lead: "Momo",
+                  worker: "Pando",
+                  standards: "Olli",
+                  spec: "Pip",
+                }[key]),
+          ),
+          "角色不存在",
+        );
+      check(
+        data.config.standards !== data.config.spec || !data.config.spec,
+        "两位审查员必须不同",
+      );
+      for (const key of ["lead", "worker", "standards", "spec"])
+        if (data.config[key]) p[key] = data.config[key];
       Object.assign(p, { command, setup, limit, knowledge, budget, team });
       save();
       return true;
@@ -110,9 +203,11 @@ export async function start(port = 0, home, agentRunner) {
         hash: docs["STANDARDS.md"] && !r.snapshot ? fingerprint(r) : "",
       };
     }
+    if (action === "diff" && !(await inspect(dir)).repo)
+      return "当前目录未初始化 Git";
     if (action === "diff")
       return await git(dir, "diff", ...(r.base ? [r.base] : []), "--");
-    if (action === "files") return (await git(dir, "ls-files")).split("\n");
+    if (action === "files") return files(dir);
     if (action === "read") return read(dir, data.name);
     check(!r.busy, "当前频道正在执行任务");
     const ctl = new AbortController();
@@ -273,6 +368,16 @@ export async function start(port = 0, home, agentRunner) {
         "Content-Security-Policy",
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'",
       );
+      if (req.url === "/events") {
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+        });
+        subscribers.add(res);
+        res.write("data: ready\n\n");
+        res.on("close", () => subscribers.delete(res));
+        return;
+      }
       if (req.url === "/api") {
         check(
           req.method === "POST" && req.headers["x-mochi"] === "local",
@@ -314,6 +419,7 @@ export async function start(port = 0, home, agentRunner) {
     url: "http://127.0.0.1:" + server.address().port,
     stop() {
       for (const ctl of active.values()) ctl.abort();
+      for (const res of subscribers) res.end();
       server.close();
     },
   };

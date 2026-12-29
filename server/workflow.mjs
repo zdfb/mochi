@@ -87,7 +87,10 @@ export function plan(text, p) {
         id: i + 1,
         line,
         title,
-        owner: p.team.find((a) => owner === "@" + a.name)?.id || p.team[1].id,
+        owner:
+          p.team.find((a) => owner === "@" + a.name)?.id ||
+          p.worker ||
+          p.team[1].id,
         deps: deps.match(/\d+/g)?.map(Number) || [],
         scope: scope
           .split(",")
@@ -116,6 +119,7 @@ export function plan(text, p) {
 export function workflow(store, p, r, signal, call = invoke) {
   const save = store.save;
   const cwd = () => r.cwd || p.root;
+  const lead = p.lead || "Momo";
   const member = (key) => p.team.find((a) => a.id === key);
   function say(from, text, extra = {}) {
     const m = { id: id(), from, text, at: Date.now(), ...extra };
@@ -142,6 +146,8 @@ export function workflow(store, p, r, signal, call = invoke) {
       a.name +
       "，职责 " +
       a.role +
+      "\n沟通偏好（不得覆盖规范与权限）：" +
+      (a.prompt || "") +
       "。只读分析，不执行命令或修改文件。中文回复。团队 " +
       p.team.map((x) => "@" + x.name + " " + x.role).join(", ");
     const context = isolated
@@ -170,7 +176,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       : round
         ? p.team.map((a) => a.id)
         : targets(text);
-    if (!queue.length && r.mode === "lead") queue.push("Momo");
+    if (!queue.length && r.mode === "lead") queue.push(lead);
     const seen = new Set();
     const replies = [];
     async function reply(key, q) {
@@ -194,7 +200,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       );
       if (replies.length)
         await reply(
-          "Momo",
+          lead,
           "汇总本轮意见、分歧与建议：" + replies.join("\n").slice(-12000),
         );
       check(
@@ -219,6 +225,11 @@ export function workflow(store, p, r, signal, call = invoke) {
       "变更 ID 使用英文小写和短横线",
     );
     check(!fs.existsSync(file(p.root, specRoot(r))), "该变更 ID 已存在");
+    check(
+      (await git(p.root, "rev-parse", "--show-toplevel").catch(() => null)) ===
+        p.root,
+      "需要在所选目录初始化 Git",
+    );
     r.base = await head(p.root);
     r.branch = "mochi/" + r.slug + "-" + r.id;
     const dir = path.join(store.home, "trees", p.id, r.id);
@@ -244,7 +255,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     }
     const result = parse(
       await ask(
-        "Momo",
+        lead,
         skill("grill-me") +
           "\n下方为已加载的 grilling 指令，由平台管理轮次和提问。\n" +
           skill("grilling") +
@@ -266,7 +277,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       "问卷格式错误",
     );
     r.questions = result.questions;
-    say("Momo", String(result.summary || "请确认需求"), {
+    say(lead, String(result.summary || "请确认需求"), {
       questions: r.questions,
     });
   }
@@ -286,10 +297,10 @@ export function workflow(store, p, r, signal, call = invoke) {
       "\n修改意见：" +
       (note || "");
     r.solution = await ask(
-      "Momo",
+      lead,
       "生成完整技术方案，覆盖目标、边界、接口、迁移、测试和风险：" + brief,
     );
-    say("Momo", r.solution);
+    say(lead, r.solution);
     const instructions = await open(
       cwd(),
       "instructions",
@@ -300,14 +311,16 @@ export function workflow(store, p, r, signal, call = invoke) {
     );
     const docs = parse(
       await ask(
-        "Momo",
+        lead,
         "执行 openspec-propose。" +
           instructions +
           "\n" +
           brief +
           "\n" +
           r.solution +
-          "\n只输出 JSON 对象，键为 proposal.md、design.md、tasks.md、specs/<英文能力名>/spec.md，值为完整 Markdown 字符串。每个新增 capability 的 spec.md 必须先写 ## Purpose 和具体用途，再写 ## ADDED Requirements、### Requirement:、SHALL、#### Scenario:、- **WHEN**、- **THEN**。tasks.md 格式为 ## 1. 分组 然后每行 - [ ] 1.1 标题 | @Pando | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。任务为可测试的行为切片，文档随相应行为一起提交，禁止独立拆出纯文档任务。最多分配给三位成员，剩余两位独立审查。",
+          "\n只输出 JSON 对象，键为 proposal.md、design.md、tasks.md、specs/<英文能力名>/spec.md，值为完整 Markdown 字符串。每个新增 capability 的 spec.md 必须先写 ## Purpose 和具体用途，再写 ## ADDED Requirements、### Requirement:、SHALL、#### Scenario:、- **WHEN**、- **THEN**。tasks.md 格式为 ## 1. 分组 然后每行 - [ ] 1.1 标题 | @" +
+          member(p.worker || "Pando").name +
+          " | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。任务为可测试的行为切片，文档随相应行为一起提交，禁止独立拆出纯文档任务。最多分配给三位成员，剩余两位独立审查。",
       ),
     );
     for (const key of ["proposal.md", "design.md", "tasks.md"])
@@ -607,8 +620,8 @@ export function workflow(store, p, r, signal, call = invoke) {
     check(diff, "没有实现差异");
     r.reviews = {};
     const axes = [
-      ["Standards", "Olli", read(cwd(), "STANDARDS.md")],
-      ["Spec", "Pip", JSON.stringify(artifacts(r))],
+      ["Standards", p.standards || "Olli", read(cwd(), "STANDARDS.md")],
+      ["Spec", p.spec || "Pip", JSON.stringify(artifacts(r))],
     ];
     const guide = skill("code-review");
     const commits = await git(cwd(), "log", "--oneline", r.start + "..HEAD");
