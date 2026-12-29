@@ -1,4 +1,15 @@
 const english: Record<string, string> = {
+  "Git 快照": "Git snapshots",
+  快照: "Snapshot",
+  消息快照: "Message snapshot",
+  变更开始: "Change start",
+  确认恢复: "Confirm restore",
+  预览恢复差异: "Preview restore diff",
+  与当前提交一致: "Matches the current commit",
+  "快照仅记录 Git 提交。恢复只修改所选工作区文件，保留暂存区、提交和消息。":
+    "Snapshots record Git commits only. Restore changes selected working files and preserves the index, commits and messages.",
+  "确认将所选文件恢复到快照版本？这可能删除快照后新增的文件。":
+    "Restore selected files? This can delete files created after the snapshot.",
   "确认后会将下方内容发送到新任务频道，项目大厅团队将参与讨论。原消息和代码保持不变。":
     "Confirm to share the text below with the lobby team in a new task channel. The original message and code are preserved.",
   查看任务来源: "View task source",

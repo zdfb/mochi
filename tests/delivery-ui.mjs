@@ -148,12 +148,43 @@ try {
     .first()
     .waitFor();
   assert.equal(read(root, "number.cjs"), "module.exports=1");
+  await page.getByTitle("Git 快照", { exact: true }).click();
+  const levels = page.getByLabel("快照", { exact: true });
+  await levels.selectOption("1");
+  await page.locator(".checkpoints select:enabled").waitFor();
+  assert.match(await levels.innerText(), /T1/);
+  assert.equal(
+    await page
+      .locator(".fileChoices")
+      .getByText("number.cjs", { exact: true })
+      .count(),
+    0,
+  );
+  await page.keyboard.press("Escape");
   await click("查看任务来源");
   await page
     .locator("article.located")
     .filter({ hasText: "生成数字方案" })
     .waitFor();
   assert.equal(read(root, "number.cjs"), "module.exports=1");
+  const source = page.locator("article.located");
+  await source.locator("summary").click();
+  await source.getByRole("button", { name: "消息快照" }).click();
+  await page.getByLabel("number.cjs", { exact: true }).check();
+  await click("预览恢复差异");
+  await page
+    .locator(".checkpoints pre")
+    .getByText(/deleted file mode/)
+    .waitFor();
+  assert.equal(read(root, "number.cjs"), "module.exports=1");
+  page.once("dialog", (d) => d.dismiss());
+  await click("确认恢复");
+  assert.equal(read(root, "number.cjs"), "module.exports=1");
+  page.once("dialog", (d) => d.accept());
+  await click("确认恢复");
+  await page.locator(".checkpoints").waitFor({ state: "hidden" });
+  assert.equal(fs.existsSync(path.join(root, "number.cjs")), false);
+  assert.ok(fs.existsSync(path.join(root, "number.test.cjs")));
   assert.deepEqual(errors, []);
   console.log("Change UI passed");
 } catch (e) {

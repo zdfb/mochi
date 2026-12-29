@@ -265,7 +265,17 @@ export function workflow(store, p, r, signal, call = invoke) {
     check(text?.trim(), "消息不能为空");
     if (target)
       check(member(target) && (!r.dm || target === r.dm), "成员不属于当前会话");
-    const question = say("you", text, { thread, correction, target, source });
+    const checkpoint = fs.existsSync(path.join(cwd(), ".git"))
+      ? await head(cwd()).catch(() => undefined)
+      : undefined;
+    signal.throwIfAborted();
+    const question = say("you", text, {
+      thread,
+      correction,
+      target,
+      source,
+      checkpoint,
+    });
     const mentions = (s, name) =>
       s
         .split("@")
@@ -304,6 +314,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         pending: true,
         thread,
         questionId: question.id,
+        checkpoint,
       });
       try {
         const a = member(key);
@@ -794,8 +805,10 @@ export function workflow(store, p, r, signal, call = invoke) {
       await git(cwd(), "add", name);
       await git(cwd(), "commit", "-m", "docs: complete T" + t.id);
     }
+    t.integrated = await head(cwd());
     say(t.owner, "T" + t.id + " 已集成 · " + t.commit.slice(0, 8), {
       task: t.id,
+      checkpoint: t.integrated,
     });
   }
   async function execute(only) {

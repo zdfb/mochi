@@ -65,7 +65,7 @@ export function run(cwd, bin, args = [], opts = {}) {
     const child = spawn(bin, args, {
       cwd,
       detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [opts.input ? "pipe" : "ignore", "pipe", "pipe"],
       env: {
         ...(opts.env || process.env),
         NODE_TEST_CONTEXT: undefined,
@@ -73,6 +73,12 @@ export function run(cwd, bin, args = [], opts = {}) {
         GIT_TERMINAL_PROMPT: "0",
       },
     });
+    if (opts.input) {
+      child.stdin.on("error", (e) => {
+        if (e.code !== "EPIPE") reject(e);
+      });
+      child.stdin.end(opts.input);
+    }
     let out = "",
       err = "",
       reason = "";
@@ -108,7 +114,7 @@ export function run(cwd, bin, args = [], opts = {}) {
         return reject(
           Error(bin + " " + (err || out || code).toString().slice(-1800)),
         );
-      resolve(out.trimEnd());
+      resolve(opts.raw ? out : out.trimEnd());
     });
   });
 }

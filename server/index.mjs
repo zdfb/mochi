@@ -1,3 +1,4 @@
+import { changes, preview, restore } from "./checkpoints.mjs";
 import { preferences } from "../shared/layout.mjs";
 import { snapshot, search } from "./history.mjs";
 import { roster, template, staffing } from "./teams.mjs";
@@ -70,6 +71,7 @@ export async function start(
   };
   const save = db.save;
   const tools = registry(db);
+  const restoring = new Set();
   const calls = new Set();
   let callRevision = 0;
   agentRunner ??= async (
@@ -335,6 +337,7 @@ export async function start(
       save();
       return true;
     }
+    check(!restoring.has(p.root), "正在恢复快照");
     const r = p.rooms.find((x) => x.id === data.room);
     check(r, "频道不存在");
     if (action === "library") {
@@ -385,6 +388,33 @@ export async function start(
       return note;
     }
     const dir = r.cwd || p.root;
+    if (action === "checkpoint") {
+      const root = r.stage === "merged" ? p.root : dir;
+      const target =
+        data.kind === "message"
+          ? db.history.find(r, data.message)?.message?.checkpoint
+          : data.kind === "task"
+            ? r.tasks?.find((t) => t.id === data.task)?.integrated
+            : data.kind === "change"
+              ? r.base
+              : undefined;
+      check(target, "快照不存在");
+      if (data.op === "files") return changes(root, target);
+      if (data.op === "preview") return preview(root, target, data.names);
+      check(data.op === "restore", "无效操作");
+      check(
+        !restoring.has(p.root) && !p.rooms.some((x) => x.busy),
+        "请等待当前项目操作完成",
+      );
+      restoring.add(p.root);
+      try {
+        const result = await restore(root, target, data);
+        save();
+        return result;
+      } finally {
+        restoring.delete(p.root);
+      }
+    }
     if (action === "pin" || action === "fork") {
       if (action === "pin") {
         db.history.pin(r, data.message);

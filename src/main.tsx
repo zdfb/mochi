@@ -1,3 +1,4 @@
+import Checkpoints from "./Checkpoints";
 import { Timeline } from "./Timeline";
 import { connection, work } from "../shared/activity.mjs";
 import { Appearance, Splitter, useAppearance } from "./Appearance";
@@ -33,6 +34,7 @@ import {
   ChevronDown,
   ChevronRight,
   Menu,
+  History,
   FolderGit2,
   Palette,
   PanelLeft,
@@ -113,6 +115,7 @@ function App() {
     [board, setBoard] = useState(false),
     [selected, select] = useState(localStorage.room || ""),
     [modal, show] = useState(""),
+    [snapshotMessage, setSnapshotMessage] = useState<any>(null),
     [taskSource, setTaskSource] = useState<any>(null),
     [panel, open] = useState(innerWidth > 1020 ? "团队" : ""),
     [thread, setThread] = useState(""),
@@ -597,6 +600,17 @@ function App() {
                   {tr("发起需求 ")}
                 </button>
               )}
+              {r.base && (
+                <button
+                  title={tr("Git 快照")}
+                  onClick={() => {
+                    setSnapshotMessage(null);
+                    show("Git 快照");
+                  }}
+                >
+                  <History />
+                </button>
+              )}
               {r.stage && (
                 <button className="tag" onClick={() => workspace("任务")}>
                   {tr(stages[r.stage])}
@@ -767,6 +781,16 @@ function App() {
                           >
                             {tr("保存为候选记忆 ")}
                           </button>
+                          {m.checkpoint && (
+                            <button
+                              onClick={() => {
+                                setSnapshotMessage(m);
+                                show("Git 快照");
+                              }}
+                            >
+                              {tr("消息快照")}
+                            </button>
+                          )}
                           <button onClick={() => act("pin", { message: m.id })}>
                             {m.pinned ? tr("取消固定") : tr("固定")}
                           </button>
@@ -1094,6 +1118,7 @@ function App() {
             </header>
             <div className="body">
               <Modal
+                snapshotMessage={snapshotMessage}
                 taskSource={taskSource}
                 key={modal}
                 {...ff}
@@ -1603,6 +1628,7 @@ function Logs({ logs }) {
   ));
 }
 function Modal({
+  snapshotMessage,
   taskSource,
   modal,
   p,
@@ -1624,6 +1650,16 @@ function Modal({
     [q, query] = useState(""),
     [path, root] = useState(""),
     [busy, wait] = useState(false);
+  if (modal === "Git 快照")
+    return (
+      <Checkpoints
+        p={p}
+        r={r}
+        message={snapshotMessage}
+        api={api}
+        close={() => show("")}
+      />
+    );
   if (modal === "外观设置")
     return (
       <Appearance

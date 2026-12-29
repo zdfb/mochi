@@ -955,3 +955,27 @@ footer details[open] {
   overflow: auto;
   overflow-wrap: anywhere;
 }
+.checkpoints select {
+  width: 100%;
+}
+.checkpoints code,
+.fileChoices label {
+  overflow-wrap: anywhere;
+}
+.fileChoices {
+  max-height: 24vh;
+  overflow: auto;
+  margin: 12px 0;
+}
+.fileChoices label {
+  display: flex;
+  gap: 8px;
+  padding: 4px;
+}
+.fileChoices input {
+  width: auto;
+}
+.checkpoints pre {
+  max-height: 28vh;
+  overflow: auto;
+}
