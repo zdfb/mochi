@@ -8,7 +8,7 @@ import { Appearance, Splitter, useAppearance } from "./Appearance";
 import { defaults } from "../shared/layout.mjs";
 import { tr } from "./locale";
 import Usage from "./Usage";
-import { capabilities } from "../shared/capabilities.mjs";
+import { capabilities, limitAccess } from "../shared/capabilities.mjs";
 import Memory from "./Memory";
 import Board from "./Board";
 import Graph, { statusText } from "./Graph";
@@ -2094,6 +2094,39 @@ function Modal({
             </button>
           )}
           <fieldset disabled={scoped && !!r.approved}>
+            <label>
+              {tr(scoped ? "频道工具上限" : "项目工具上限")}
+              <select
+                value={cfg[scoped ? "roomLimit" : "toolLimit"] || "default"}
+                onChange={(e) =>
+                  update({
+                    ...cfg,
+                    [scoped ? "roomLimit" : "toolLimit"]: e.target.value,
+                  })
+                }
+              >
+                <option value="default">{tr("按成员设置")}</option>
+                <option value="read">{tr("仅读文件")}</option>
+                <option value="none">{tr("禁用工具")}</option>
+              </select>
+            </label>
+            <small>
+              {tr(
+                "项目、频道与成员中最严格的限制生效。无法执行限制的 CLI 会被拦截。",
+              )}
+            </small>
+            {cfg.team.map((a) => {
+              const access = limitAccess(
+                cfg.toolLimit,
+                scoped ? cfg.roomLimit : undefined,
+                a.access,
+              );
+              return capabilities[a.provider].access.includes(access) ? null : (
+                <p key={a.id} className="bad">
+                  {a.name} · {labels[a.provider]} · {tr("当前限制下不可调用")}
+                </p>
+              );
+            })}
             <details>
               <summary>
                 {tr("全局成员库 · ")}

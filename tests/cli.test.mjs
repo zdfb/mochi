@@ -107,3 +107,12 @@ test("CLI nonzero exit preserves structured errors without exposing unrelated st
     );
   }
 });
+test("restricted Pi sessions disable extension tools even when resuming", () => {
+  for (const access of ["read", "none"]) {
+    const args = cliArgs("pi", "hello", "thread", undefined, { access });
+    assert(args.includes("--no-extensions"));
+    if (access === "read")
+      assert.equal(args[args.indexOf("--tools") + 1], "read");
+    else assert(args.includes("--no-tools"));
+  }
+});

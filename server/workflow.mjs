@@ -1,6 +1,10 @@
 import { planRelease } from "./publish.mjs";
 import { allocate } from "./workers.mjs";
-import { options } from "../shared/capabilities.mjs";
+import {
+  options,
+  effectiveMember,
+  limitAccess,
+} from "../shared/capabilities.mjs";
 import { routeFailure, roster, staffing } from "./teams.mjs";
 import { remember, recall } from "./memory.mjs";
 import { recordReview } from "./review.mjs";
@@ -156,8 +160,8 @@ export function workflow(store, p, r, signal, call = invoke) {
     chat,
     retry = false,
   ) {
-    const a = member(key);
-    check(a, "成员不存在");
+    check(member(key), "成员不存在");
+    const a = effectiveMember(member(key), p);
     check((r.calls || 0) < p.budget, "已达频道调用上限，请调整项目预算");
     r.calls = (r.calls || 0) + 1;
     const intro = isolated
@@ -253,11 +257,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         account: backup.account,
         model: backup.model,
         effort: backup.effort,
-        access: [a.access, backup.access].includes("none")
-          ? "none"
-          : [a.access, backup.access].includes("read")
-            ? "read"
-            : "default",
+        access: limitAccess(a.access, backup.access),
       };
       options(target.provider, target);
       check(
@@ -355,7 +355,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         checkpoint,
       });
       try {
-        const a = member(key);
+        const a = effectiveMember(member(key), p);
         if (!store.sessions) r.sessions ??= {};
         const sid = digest(
           JSON.stringify([

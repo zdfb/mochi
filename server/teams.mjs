@@ -1,4 +1,4 @@
-import { options } from "../shared/capabilities.mjs";
+import { options, limitAccess } from "../shared/capabilities.mjs";
 import { check, providers } from "./runtime.mjs";
 import { resolveAccount } from "./profiles.mjs";
 export function template(member) {
@@ -65,7 +65,7 @@ export function roster(state, base, config) {
     new Set(leads.map((a) => a.group)).size === leads.length,
     "每组只能有一名组长",
   );
-  const result = { team: members };
+  const result = { team: members, roomLimit: limitAccess(config.roomLimit) };
   for (const [key, defaultId] of Object.entries({
     lead: "Momo",
     worker: "Pando",

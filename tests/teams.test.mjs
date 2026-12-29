@@ -180,3 +180,33 @@ test("context recovery respects budget and cannot cascade into a fallback", asyn
     assert.deepEqual(Object.keys(r.sessions), []);
   }
 });
+test("project and channel ceilings apply before dispatch, including native session reuse", async () => {
+  const p = project("/test"),
+    r = p.rooms[0],
+    calls = [];
+  r.roster = roster({}, p, { ...p, roomLimit: "read" });
+  const flow = () =>
+    workflow(
+      { save() {}, state: {} },
+      p,
+      r,
+      new AbortController().signal,
+      async (_, a, q, signal, chat) => {
+        calls.push([a.access, chat.session]);
+        chat.done("session");
+        return "ok";
+      },
+    );
+  await flow().chat("first");
+  p.toolLimit = "none";
+  await flow().chat("restricted");
+  assert.deepEqual(calls, [
+    ["read", undefined],
+    ["none", undefined],
+  ]);
+  await assert.rejects(flow().chat("@Pando query"), /无法落实/);
+  await assert.rejects(flow().chat("@Dudu query"), /无法落实/);
+  assert.equal(calls.length, 2);
+  assert.equal(r.calls, 2);
+  assert.throws(() => roster({}, p, { ...p, roomLimit: "write" }));
+});

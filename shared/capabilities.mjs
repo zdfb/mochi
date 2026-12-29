@@ -31,3 +31,22 @@ export function options(provider, { effort = "", access = "default" } = {}) {
     throw Error("CLI 无法落实所选工具或推理设置");
   return { effort, access };
 }
+export function limitAccess(...limits) {
+  for (const limit of limits)
+    if (limit !== undefined && !["default", "read", "none"].includes(limit))
+      throw Error("无效工具权限");
+  return limits.includes("none")
+    ? "none"
+    : limits.includes("read")
+      ? "read"
+      : "default";
+}
+export function effectiveMember(member, project) {
+  const access = limitAccess(
+    project.toolLimit,
+    project.roomLimit,
+    member.access,
+  );
+  options(member.provider, { ...member, access });
+  return { ...member, access };
+}

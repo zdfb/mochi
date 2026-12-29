@@ -40,6 +40,7 @@ export function cliArgs(provider, prompt, session, model, member = {}) {
     ];
   if (provider === "pi")
     return [
+      ...(access !== "default" ? ["--no-extensions"] : []),
       "--mode",
       "json",
       ...(session ? ["--session-id", session] : ["--no-session"]),

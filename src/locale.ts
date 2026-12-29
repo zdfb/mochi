@@ -1,4 +1,10 @@
 const english: Record<string, string> = {
+  频道工具上限: "Channel tool limit",
+  项目工具上限: "Project tool limit",
+  按成员设置: "Use member settings",
+  当前限制下不可调用: "Unavailable under this policy",
+  "项目、频道与成员中最严格的限制生效。无法执行限制的 CLI 会被拦截。":
+    "The strictest project, channel or member limit applies. CLIs that cannot enforce it are blocked.",
   "· 硬件上限": "· Hardware limit",
   "· 压力未知，仅允许单任务": "· Pressure unknown, one task at a time",
   "未读取到标签记录，已暂停保存标签。":

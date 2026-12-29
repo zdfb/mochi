@@ -177,3 +177,18 @@ test("at the scan cap only confirmed deletions are reported", async (t) => {
     delta.changes.some((x) => x.kind === "removed" && x.name === "gone.ts"),
   );
 });
+test("analysis preview expires on permission changes and incompatible leads are blocked", async (t) => {
+  const { send, root, calls } = await fixture(t);
+  fs.writeFileSync(path.join(root, "main.ts"), "initial");
+  const preview = await send("scanProject");
+  const config = (await send("state")).projects[0];
+  await send("settings", { config: { ...config, toolLimit: "none" } });
+  await assert.rejects(
+    send("analyze", { confirmed: true, hash: preview.hash }),
+  );
+  await send("settings", {
+    config: { ...config, toolLimit: "none", lead: "Pando" },
+  });
+  await assert.rejects(send("scanProject"), /无法落实/);
+  assert.equal(calls.length, 0);
+});

@@ -1,3 +1,4 @@
+import { effectiveMember } from "../shared/capabilities.mjs";
 import { requireRoot } from "./root.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -44,8 +45,9 @@ const allowed =
   /\.(?:[cm]?[jt]sx?|vue|svelte|html|css|scss|rs|go|py|rb|swift|java|kt|c|cpp|h|cs|php|md|toml|yaml|yml|sql|sh)$|(?:^|\/)(?:package.json|go.mod|Dockerfile|Makefile)$/i;
 export async function scanProject(db, p, r) {
   const lead = r.dm || r.roster?.lead || p.lead;
-  const agent = (r.roster?.team || p.team).find((a) => a.id === lead);
-  check(agent, "成员不存在");
+  const selected = (r.roster?.team || p.team).find((a) => a.id === lead);
+  check(selected, "成员不存在");
+  const agent = effectiveMember(selected, { ...p, ...r.roster });
   const root = p.root;
   const previous = db.analysis.get(r.id),
     index = new Map(previous);
@@ -118,6 +120,7 @@ export async function scanProject(db, p, r) {
       r.id,
       agent.id,
       agent.provider,
+      agent.access,
       agent.account,
       agent.model,
       db.state.tools?.[agent.provider]?.model,

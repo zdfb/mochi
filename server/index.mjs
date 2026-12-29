@@ -1,3 +1,4 @@
+import { limitAccess } from "../shared/capabilities.mjs";
 import { rootIdentity, requireRoot } from "./root.mjs";
 import { setupPlan, setupFiles, scanProject, analyze } from "./onboarding.mjs";
 import { arrange } from "./groups.mjs";
@@ -372,7 +373,13 @@ export async function start(
         Number.isInteger(tempLimit) && tempLimit >= 0 && tempLimit <= 16,
         "临时成员上限为 0–16",
       );
-      const members = roster(state, p, data.config);
+      const {
+        team: configuredTeam,
+        lead,
+        worker,
+        standards,
+        spec,
+      } = roster(state, p, data.config);
       Object.assign(p, {
         gitPolicy: policy(data.config.gitPolicy ?? p.gitPolicy),
         previewCommand: String(data.config.previewCommand || ""),
@@ -381,7 +388,12 @@ export async function start(
         limit,
         knowledge,
         budget,
-        ...members,
+        team: configuredTeam,
+        lead,
+        worker,
+        standards,
+        spec,
+        toolLimit: limitAccess(data.config.toolLimit ?? p.toolLimit),
         tempLimit,
         handoff,
       });

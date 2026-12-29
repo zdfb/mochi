@@ -49,6 +49,8 @@ try {
   await page.locator("input[name=root]").fill(process.cwd());
   await page.locator("section form .primary").click();
   await click("自定义频道团队");
+  await page.getByLabel("频道工具上限").selectOption("read");
+  await page.getByText(/Dudu .*当前限制下不可调用/).waitFor();
   await click("Momo · 高级设置");
   await page.getByLabel("Momo 推理强度").selectOption("high");
   await page.getByLabel("Momo 工具权限").selectOption("none");
@@ -74,9 +76,13 @@ try {
   await page.locator("input[name=title]").fill("Clean");
   await click("确认");
   await page.getByText("Momo · Lead", { exact: true }).waitFor();
+  await click("项目设置");
+  await page.getByLabel("项目工具上限").selectOption("read");
+  await click("保存设置");
   await send("again");
   await page.getByText("收到 Momo", { exact: true }).waitFor();
   assert.equal(calls[1].id, "Momo");
+  assert.equal(calls[1].access, "read");
   await click("用量统计");
   await click("English");
   const group = page.getByLabel("usage-group");
