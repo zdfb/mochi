@@ -84,3 +84,23 @@ test("group mentions include only exact groups, captain first, and stop after tw
   await flow.chat("@组:API 讨论");
   assert.deepEqual(calls, ["Dudu", "Pando", "Momo", "Pip"]);
 });
+test("fallback cannot silently widen the original tool policy", async () => {
+  const p = project("/test"),
+    r = p.rooms[0],
+    calls = [];
+  p.team[0].access = "none";
+  p.team[0].backup = "Pando";
+  p.handoff = ["codex"];
+  const flow = workflow(
+    { save() {}, state: {} },
+    p,
+    r,
+    new AbortController().signal,
+    async (_, a) => {
+      calls.push(a.provider);
+      throw Error("insufficient_quota");
+    },
+  );
+  await assert.rejects(flow.chat("test"), /无法落实/);
+  assert.deepEqual(calls, ["claude"]);
+});

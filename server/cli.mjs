@@ -1,5 +1,11 @@
+import { options } from "../shared/capabilities.mjs";
 import { randomUUID } from "node:crypto";
-export function cliArgs(provider, prompt, session, model) {
+export function cliArgs(provider, prompt, session, model, member = {}) {
+  const { effort, access } = options(provider, member);
+  const flags = effort
+    ? [provider === "pi" ? "--thinking" : "--effort", effort]
+    : [];
+
   const m = model ? ["--model", model] : [];
   if (provider === "claude")
     return [
@@ -9,9 +15,11 @@ export function cliArgs(provider, prompt, session, model) {
       "stream-json",
       "--include-partial-messages",
       "--tools",
-      "Read,Grep,Glob",
+      access === "none" ? "" : access === "read" ? "Read" : "Read,Grep,Glob",
+      "--strict-mcp-config",
       "--permission-mode",
       "dontAsk",
+      ...flags,
       ...m,
       ...(session ? ["--resume", session] : []),
       "--",
@@ -24,6 +32,7 @@ export function cliArgs(provider, prompt, session, model) {
       "read-only",
       "--json",
       "--skip-git-repo-check",
+      ...flags,
       ...m,
       ...(session ? ["resume", session] : []),
       "--",
@@ -34,8 +43,15 @@ export function cliArgs(provider, prompt, session, model) {
       "--mode",
       "json",
       ...(session ? ["--session-id", session] : ["--no-session"]),
-      "--tools",
-      "read,grep,find,ls",
+      ...(access === "none"
+        ? ["--no-tools"]
+        : [
+            "--tools",
+            access === "read" ? "read" : "read,grep,find,ls",
+            "--exclude-tools",
+            "mcp__*",
+          ]),
+      ...flags,
       ...m,
       "-p",
       prompt,
@@ -115,11 +131,16 @@ export async function cliChat(run, cwd, bin, member, prompt, signal, chat) {
     chat.session ||
     (provider === "pi" && !chat.ephemeral ? randomUUID() : undefined);
   const events = cliEvents(provider, chat.emit);
-  await run(cwd, bin, cliArgs(provider, prompt, session, member.model), {
-    signal,
-    env: member.env,
-    onData: events.feed,
-  });
+  await run(
+    cwd,
+    bin,
+    cliArgs(provider, prompt, session, member.model, member),
+    {
+      signal,
+      env: member.env,
+      onData: events.feed,
+    },
+  );
   const result = events.end();
   if (!result.text.trim()) throw Error("CLI 未返回可展示的消息");
   chat.done(result.session || session, result.usage);

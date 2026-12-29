@@ -1,3 +1,4 @@
+import { options } from "../shared/capabilities.mjs";
 import { check, providers } from "./runtime.mjs";
 import { resolveAccount } from "./profiles.mjs";
 export function template(member) {
@@ -10,7 +11,15 @@ export function template(member) {
       prompt.length <= 8000,
     "成员配置无效",
   );
-  return { name: name.trim(), role, provider, prompt, model, icon };
+  return {
+    name: name.trim(),
+    role,
+    provider,
+    prompt,
+    model,
+    icon,
+    ...options(provider, member),
+  };
 }
 export function roster(state, base, config) {
   const team = config.team;

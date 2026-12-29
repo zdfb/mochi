@@ -31,6 +31,8 @@ try {
   await page.locator("section form .primary").click();
   await click("自定义频道团队");
   await click("Momo · 高级设置");
+  await page.getByLabel("Momo 推理强度").selectOption("high");
+  await page.getByLabel("Momo 工具权限").selectOption("none");
   await click("存为全局成员模板");
   await click("全局成员库 · 1");
   await click("添加到团队");
@@ -46,6 +48,8 @@ try {
   };
   await send("hello");
   await page.getByText("收到 Momo-2", { exact: true }).waitFor();
+  assert.equal(calls[0].effort, "high");
+  assert.equal(calls[0].access, "none");
   assert.match(calls[0].id, /^member-/);
   await click("新建频道");
   await page.locator("input[name=title]").fill("Clean");

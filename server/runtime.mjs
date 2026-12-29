@@ -1,3 +1,4 @@
+import { options } from "../shared/capabilities.mjs";
 import { ledger } from "./usage.mjs";
 import { cliChat } from "./cli.mjs";
 import { spawn } from "node:child_process";
@@ -139,7 +140,8 @@ export async function invoke(cwd, member, prompt, signal, chat) {
   const make = providers[member.provider];
   check(Object.hasOwn(providers, member.provider), "未知 Agent");
   check(Buffer.byteLength(prompt) < 250000, "上下文过大，请拆分变更");
-  if (chat && member.provider !== "dsh")
+  const { access, effort } = options(member.provider, member);
+  if ((chat || effort || access !== "default") && member.provider !== "dsh")
     return cliChat(
       run,
       cwd,
@@ -147,7 +149,7 @@ export async function invoke(cwd, member, prompt, signal, chat) {
       member,
       prompt,
       signal,
-      chat,
+      chat || { ephemeral: true, done() {} },
     );
   const [bin, ...args] = make(prompt);
   if (member.model && member.provider !== "dsh") {

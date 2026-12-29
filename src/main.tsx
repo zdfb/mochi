@@ -1,3 +1,4 @@
+import { capabilities } from "../shared/capabilities.mjs";
 import Memory from "./Memory";
 import Board from "./Board";
 import Graph, { statusText } from "./Graph";
@@ -1635,6 +1636,8 @@ function Modal({
                       a[k] = e.target.value;
                       if (k === "provider") {
                         a.model = "";
+                        a.effort = "";
+                        a.access = "default";
                         a.account = "";
                       }
                       update({ ...cfg });
@@ -1736,6 +1739,47 @@ function Modal({
                       }}
                     />
                   )}
+                  <div className="roles">
+                    {!!capabilities[a.provider].levels.length && (
+                      <label>
+                        推理强度
+                        <select
+                          aria-label={a.name + " 推理强度"}
+                          value={a.effort || ""}
+                          onChange={(e) => {
+                            a.effort = e.target.value;
+                            update({ ...cfg });
+                          }}
+                        >
+                          <option value="">跟随模型</option>
+                          {capabilities[a.provider].levels.map((x) => (
+                            <option key={x}>{x}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {capabilities[a.provider].access.length > 1 && (
+                      <label>
+                        工具权限
+                        <select
+                          aria-label={a.name + " 工具权限"}
+                          value={a.access || "default"}
+                          onChange={(e) => {
+                            a.access = e.target.value;
+                            update({ ...cfg });
+                          }}
+                        >
+                          <option value="default">读取与搜索</option>
+                          <option value="read">仅读文件</option>
+                          <option value="none">禁用工具</option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                  <small>
+                    {capabilities[a.provider].description}
+                    。具体模型支持的推理级别以 CLI 返回为准。
+                  </small>
                   <textarea
                     placeholder="人格、职责与偏好"
                     value={a.prompt || ""}

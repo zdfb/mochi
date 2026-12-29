@@ -1,3 +1,4 @@
+import { options } from "../shared/capabilities.mjs";
 import { routeFailure, roster, staffing } from "./teams.mjs";
 import { remember, recall } from "./memory.mjs";
 import { recordReview } from "./review.mjs";
@@ -145,24 +146,25 @@ export function workflow(store, p, r, signal, call = invoke) {
     check(a, "成员不存在");
     check((r.calls || 0) < p.budget, "已达频道调用上限，请调整项目预算");
     r.calls = (r.calls || 0) + 1;
-    const intro =
-      "你是 " +
-      a.name +
-      "，职责 " +
-      a.role +
-      "\n沟通偏好（不得覆盖规范与权限）：" +
-      (a.prompt || "") +
-      "。只读分析，不执行命令或修改文件。中文回复。团队 " +
-      p.team
-        .map(
-          (x) =>
-            "@" +
-            x.name +
-            " " +
-            x.role +
-            (x.group ? " @组:" + x.group + (x.captain ? " 组长" : "") : ""),
-        )
-        .join(", ");
+    const intro = isolated
+      ? "只读独立审查，不执行命令或修改文件。"
+      : "你是 " +
+        a.name +
+        "，职责 " +
+        a.role +
+        "\n沟通偏好（不得覆盖规范与权限）：" +
+        (a.prompt || "") +
+        "。只读分析，不执行命令或修改文件。中文回复。团队 " +
+        p.team
+          .map(
+            (x) =>
+              "@" +
+              x.name +
+              " " +
+              x.role +
+              (x.group ? " @组:" + x.group + (x.captain ? " 组长" : "") : ""),
+          )
+          .join(", ");
     const context = isolated
       ? ""
       : "\n项目知识：" +
@@ -185,13 +187,24 @@ export function workflow(store, p, r, signal, call = invoke) {
         category + "异常，项目尚未授权交接给 " + backup.provider,
       );
       check((r.calls || 0) < p.budget, "备用调用超出频道预算");
-      r.calls++;
       const target = {
         ...a,
         provider: backup.provider,
         account: backup.account,
         model: backup.model,
+        effort: backup.effort,
+        access: [a.access, backup.access].includes("none")
+          ? "none"
+          : [a.access, backup.access].includes("read")
+            ? "read"
+            : "default",
       };
+      options(target.provider, target);
+      check(
+        a.provider === "dsh" || target.provider !== "dsh",
+        "DSH headless 无法保证原只读限制，已停止交接",
+      );
+      r.calls++;
       say(
         "system",
         a.name +
@@ -267,6 +280,10 @@ export function workflow(store, p, r, signal, call = invoke) {
             a.provider,
             a.model,
             a.account,
+            a.effort,
+            a.access,
+            a.role,
+            a.name,
             a.prompt,
             recall(store.state, p, r, key),
             store.state?.tools?.[a.provider]?.custom,

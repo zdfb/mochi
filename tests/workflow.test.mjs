@@ -77,8 +77,12 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   r.slug = "add-sum";
   r.requirement = "sum numbers";
   p.command = "node --test";
+  for (const member of p.team) member.prompt = "PERSONA_SENTINEL";
+  p.knowledge = "PROJECT_SENTINEL";
   let pass = false;
   const mock = async (dir, a, q) => {
+    if (q.includes("只审核该轴"))
+      assert.doesNotMatch(q, /PERSONA_SENTINEL|PROJECT_SENTINEL/);
     if (q.includes("只审核该轴"))
       return JSON.stringify({
         pass: pass || q.includes("Standards"),

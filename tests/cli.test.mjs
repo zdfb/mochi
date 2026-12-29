@@ -50,3 +50,25 @@ test("Codex returns final answer separately from progress", () => {
     );
   assert.equal(e.end().text, "result");
 });
+test("expert options are provider specific and cannot enable writes", () => {
+  for (const provider of ["claude", "pi", "codex"]) {
+    const args = cliArgs(provider, "hello", "thread", undefined, {
+      effort: "high",
+    });
+    assert.equal(
+      args[args.indexOf(provider === "pi" ? "--thinking" : "--effort") + 1],
+      "high",
+    );
+    assert.throws(() =>
+      cliArgs(provider, "x", null, null, { access: "write" }),
+    );
+  }
+  const claude = cliArgs("claude", "x", null, null, { access: "none" });
+  assert.equal(claude[claude.indexOf("--tools") + 1], "");
+  assert(claude.includes("--strict-mcp-config"));
+  assert(
+    cliArgs("pi", "x", null, null, { access: "none" }).includes("--no-tools"),
+  );
+  assert.throws(() => cliArgs("codex", "x", null, null, { access: "none" }));
+  assert.throws(() => cliArgs("dsh", "x", null, null, { effort: "high" }));
+});
