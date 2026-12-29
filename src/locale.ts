@@ -1,4 +1,8 @@
 const english: Record<string, string> = {
+  "未读取到标签记录，已暂停保存标签。":
+    "Could not load tabs. Saving tab state is paused.",
+  暂时无法打开: "Unavailable files",
+  移除恢复记录: "Remove from recovery",
   "已达到扫描上限，列表可能不完整。":
     "Scan limit reached. Results may be incomplete.",
   "其他窗口已更新草稿，已保留另一窗口的修改。":

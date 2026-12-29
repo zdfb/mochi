@@ -203,13 +203,16 @@ export default function Code({ act, r, back, dirty, dark, p, api }) {
     editor = useRef<any>(null);
   const call = (op, args = {}) => act("code", { op, ...args });
   const [restored, ready] = useState(false);
+  const [unavailable, retain] = useState<string[]>([]);
+  const [loadError, setError] = useState(false);
   const room = r.id;
   useEffect(() => {
     let live = true;
     async function restore() {
       const saved = await api("workspaceView", { kind: "tabs", room });
       if (!saved?.names.length) return;
-      const loaded: any[] = [];
+      const loaded: any[] = [],
+        missing: string[] = [];
       for (const name of saved.names) {
         if (!live) return;
         const data = await api("code", {
@@ -219,8 +222,10 @@ export default function Code({ act, r, back, dirty, dark, p, api }) {
           name,
         }).catch(() => null);
         if (data) loaded.push({ ...data, base: data.text, line: 1 });
+        else missing.push(name);
       }
       if (!live) return;
+      retain(missing);
       tabsSet((old) => [
         ...loaded.filter((item) => !old.some((t) => t.name === item.name)),
         ...old,
@@ -234,29 +239,31 @@ export default function Code({ act, r, back, dirty, dark, p, api }) {
       );
     }
     restore()
-      .catch(console.error)
-      .finally(() => {
+      .then(() => {
         if (live) ready(true);
+      })
+      .catch(() => {
+        if (live) setError(true);
       });
     return () => {
       live = false;
     };
   }, [room]);
-  const persisted = useRef(false);
-  const names = JSON.stringify(tabs.map((t) => t.name));
+  const names = JSON.stringify([
+    ...new Set([...tabs.map((t) => t.name), ...unavailable]),
+  ]);
   useEffect(() => {
     if (!restored) return;
-    if (!persisted.current) {
-      persisted.current = true;
-      return;
-    }
+
     const list = JSON.parse(names);
     const keep =
       list.length <= restoredTabLimit
         ? list
         : [
-            current,
-            ...list.filter((n) => n !== current).slice(1 - restoredTabLimit),
+            ...(current ? [current] : []),
+            ...list
+              .filter((n) => n !== current)
+              .slice((current ? 1 : 0) - restoredTabLimit),
           ];
     api("workspaceView", {
       kind: "tabs",
@@ -274,6 +281,7 @@ export default function Code({ act, r, back, dirty, dark, p, api }) {
       if (!data) return;
       tabsSet((prev) => [...prev, { ...data, base: data.text, line }]);
     } else update(name, { line });
+    retain((old) => old.filter((n) => n !== name));
     pick(name);
     view("编辑");
   }
@@ -404,6 +412,33 @@ export default function Code({ act, r, back, dirty, dark, p, api }) {
             }}
           />
           <button onClick={refresh}>{tr("刷新目录")}</button>
+          {loadError && (
+            <small role="alert">
+              {tr("未读取到标签记录，已暂停保存标签。")}
+            </small>
+          )}
+          {!!unavailable.length && (
+            <details>
+              <summary>
+                {tr("暂时无法打开")} · {unavailable.length}
+              </summary>
+              {unavailable.map((name) => (
+                <div key={name}>
+                  <button title={tr("重试")} onClick={() => choose(name)}>
+                    {name}
+                  </button>
+                  <button
+                    title={tr("移除恢复记录")}
+                    onClick={() =>
+                      retain((old) => old.filter((n) => n !== name))
+                    }
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </details>
+          )}
           {results ? (
             <>
               <small>

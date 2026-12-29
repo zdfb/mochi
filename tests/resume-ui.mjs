@@ -11,6 +11,7 @@ for (const name of ["first", "second"]) {
   const root = path.join(home, name);
   fs.mkdirSync(root);
   fs.writeFileSync(path.join(root, "open.txt"), name);
+  fs.writeFileSync(path.join(root, "extra.txt"), name);
   fs.writeFileSync(path.join(root, "removed.txt"), name);
   const p = project(root);
   p.rooms[0].title = name + " room";
@@ -48,6 +49,13 @@ try {
   await page.locator(".codeTabs .on").filter({ hasText: "open.txt" }).waitFor();
   assert.equal(await page.locator(".codeTabs span").count(), 1);
   await page.locator(".view-lines").getByText("fresh").first().waitFor();
+  await click("extra.txt");
+  await page
+    .locator(".codeTabs .on")
+    .filter({ hasText: "extra.txt" })
+    .waitFor();
+  await page.locator(".codeTabs").getByText("open.txt").click();
+  await page.locator(".codeTabs .on").filter({ hasText: "open.txt" }).waitFor();
   fs.writeFileSync(path.join(home, "second", "removed.txt"), "available again");
   await page.reload();
   await page.locator(".codeTabs").getByText("removed.txt").waitFor();
