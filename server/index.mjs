@@ -68,7 +68,13 @@ export async function start(
       "\n\n";
     for (const res of subscribers) if (!res.writableNeedDrain) res.write(event);
   };
-  const pool = scheduler(state, measurePressure, refresh);
+  const pool = scheduler(state, measurePressure, () => {
+    db.sessions.trim(pool.status().level);
+    refresh();
+  });
+  const idlePressure = setInterval(() => {
+    if (db.sessions.size() && !pool.status().queued) void pool.pump(true);
+  }, 30000).unref();
   const persist = db.save;
   db.save = () => {
     persist();
@@ -110,34 +116,38 @@ export async function start(
     };
     calls.add(event);
     try {
-      return await pool.schedule(async () => {
-        event.status = "running";
-        event.at = Date.now();
-        refresh();
-        let usage,
-          ok = false;
-        try {
-          const output = await invoke(
-            cwd,
-            { ...a, bin: selected.bin },
-            prompt,
-            signal,
-            {
-              ...chat,
-              ephemeral: !chat,
-              done(session, metrics) {
-                usage = metrics;
-                chat?.done(session, metrics);
+      return await pool.schedule(
+        async () => {
+          event.status = "running";
+          event.at = Date.now();
+          refresh();
+          let usage,
+            ok = false;
+          try {
+            const output = await invoke(
+              cwd,
+              { ...a, bin: selected.bin },
+              prompt,
+              signal,
+              {
+                ...chat,
+                ephemeral: !chat,
+                done(session, metrics) {
+                  usage = metrics;
+                  chat?.done(session, metrics);
+                },
               },
-            },
-          );
-          ok = true;
-          return output;
-        } finally {
-          db.usage.record({ ...event, ms: Date.now() - event.at, ok }, usage);
-          callRevision++;
-        }
-      }, signal);
+            );
+            ok = true;
+            return output;
+          } finally {
+            db.usage.record({ ...event, ms: Date.now() - event.at, ok }, usage);
+            callRevision++;
+          }
+        },
+        signal,
+        projectId,
+      );
     } finally {
       calls.delete(event);
       refresh();
@@ -191,6 +201,7 @@ export async function start(
     if (action === "shutdown" && token) {
       check(requests === 1 && !busy(), "仍有任务运行中");
       closing = true;
+      clearInterval(idlePressure);
       setImmediate(stop);
       return true;
     }
@@ -199,12 +210,20 @@ export async function start(
         ["eco", "balanced", "performance", "custom"].includes(data.mode),
         "模式无效",
       );
+      if (data.mode === "custom")
+        check(
+          Number.isInteger(Number(data.limit)) &&
+            Number(data.limit) >= 1 &&
+            Number(data.limit) <= 16,
+          "并发上限应为 1 到 16 的整数",
+        );
       state.resourceMode = data.mode;
       state.maxAgents =
         data.mode === "custom"
           ? Math.max(1, Math.min(16, Math.round(Number(data.limit) || 4)))
           : null;
       save();
+      db.sessions.trim();
       pool.pump();
       return true;
     }
@@ -397,7 +416,7 @@ export async function start(
         );
         delete r.roster;
       } else r.roster = roster(state, { ...p, ...r.roster }, data.config);
-      r.sessions = {};
+      db.sessions.clear(r);
       save();
       return true;
     }
@@ -767,6 +786,7 @@ export async function start(
       })
       .finally(() => {
         delete r.busy;
+        db.sessions.trim();
         active.delete(r.id);
         if (r.error && r.queue?.length) r.paused = true;
         if (token && !closing) notify(state, r);
@@ -867,6 +887,7 @@ export async function start(
   };
   function stop() {
     closing = true;
+    clearInterval(idlePressure);
     clearTimeout(idleTimer);
     for (const ctl of active.values()) ctl.abort();
     for (const res of subscribers) res.end();

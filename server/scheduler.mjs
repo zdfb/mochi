@@ -18,8 +18,23 @@ export async function pressure() {
     return null;
   }
 }
-export function scheduler(state, measure = pressure, changed = () => {}) {
+export function scheduler(
+  state,
+  measure = pressure,
+  changed = () => {},
+  hardware = { cores: os.availableParallelism(), memory: os.totalmem() },
+) {
   const queue = [];
+  const counts = new Map();
+  const hardwareLimit = Math.max(
+    1,
+    Math.min(hardware.cores, Math.floor(hardware.memory / 2 ** 31)),
+  );
+  let measured = false;
+  function eligible(item) {
+    const limit = state.projects?.find((p) => p.id === item.project)?.limit;
+    return !limit || (counts.get(item.project) || 0) < limit;
+  }
   let running = 0,
     pumping = false,
     timer,
@@ -27,29 +42,43 @@ export function scheduler(state, measure = pressure, changed = () => {}) {
   const capacity = () =>
     Math.min(
       state.maxAgents || presets[state.resourceMode] || 4,
-      Math.max(1, Math.floor(os.totalmem() / 2 ** 31)),
+      hardwareLimit,
+      measured && level === null ? 1 : Infinity,
+      level >= 2 ? 0 : Infinity,
     );
   const status = () => ({
     running,
     queued: queue.length,
+    hardwareLimit,
+    measured,
     level,
     capacity: capacity(),
     rss: process.memoryUsage().rss,
   });
-  async function pump() {
-    if (pumping || !queue.length) return;
+  async function pump(sampleIdle = false) {
+    if (pumping || (!queue.length && !sampleIdle)) return;
     pumping = true;
     clearTimeout(timer);
     try {
       const previous = level;
-      level = await measure();
-      if (previous !== level) changed();
+      try {
+        const sample = await measure();
+        level = Number.isFinite(sample) ? sample : null;
+      } catch {
+        level = null;
+      }
+      const first = !measured;
+      measured = true;
+      if (first || previous !== level) changed();
       if (level >= 2) {
-        timer = setTimeout(pump, 3000);
+        if (queue.length) timer = setTimeout(pump, 3000);
         return;
       }
       while (queue.length && running < capacity()) {
-        const item = queue.shift();
+        const index = queue.findIndex(eligible);
+        if (index < 0) break;
+        const [item] = queue.splice(index, 1);
+        counts.set(item.project, (counts.get(item.project) || 0) + 1);
         item.signal.removeEventListener("abort", item.abort);
         running++;
         changed();
@@ -58,6 +87,9 @@ export function scheduler(state, measure = pressure, changed = () => {}) {
           .then(item.ok, item.fail)
           .finally(() => {
             running--;
+            const n = counts.get(item.project) - 1;
+            if (n) counts.set(item.project, n);
+            else counts.delete(item.project);
             changed();
             pump();
           });
@@ -66,11 +98,12 @@ export function scheduler(state, measure = pressure, changed = () => {}) {
       pumping = false;
     }
   }
-  function schedule(work, signal) {
+  function schedule(work, signal, project) {
     return new Promise((ok, fail) => {
       signal.throwIfAborted();
       const item = {
         work,
+        project,
         signal,
         ok,
         fail,

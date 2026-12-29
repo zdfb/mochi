@@ -1,3 +1,4 @@
+import { sessionCache } from "./session-cache.mjs";
 import { rootIdentity } from "./root.mjs";
 import { analysisHistory, sessionView } from "./session-view.mjs";
 import { transcript } from "./transcript.mjs";
@@ -272,6 +273,7 @@ function initializeStore(db, home, legacy) {
       project.rootIdentity = rootIdentity(project.root);
   }
   history.initialize(state);
+  const sessions = sessionCache(db, state);
   function save() {
     history.save(state, persist);
   }
@@ -300,6 +302,10 @@ function initializeStore(db, home, legacy) {
     analysis: analysisHistory(db),
     workspaceView: sessionView(db, state),
     usage: ledger(db),
-    close: () => db.close(),
+    sessions,
+    close: () => {
+      sessions.close();
+      db.close();
+    },
   };
 }

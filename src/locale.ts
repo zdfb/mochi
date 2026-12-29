@@ -1,4 +1,6 @@
 const english: Record<string, string> = {
+  "· 硬件上限": "· Hardware limit",
+  "· 压力未知，仅允许单任务": "· Pressure unknown, one task at a time",
   "未读取到标签记录，已暂停保存标签。":
     "Could not load tabs. Saving tab state is paused.",
   暂时无法打开: "Unavailable files",

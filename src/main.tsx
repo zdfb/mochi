@@ -2508,15 +2508,14 @@ function AgentCenter({ act, db }) {
         {tr("资源策略 ")}
         <select
           value={db.resourceMode || "balanced"}
-          onChange={(e) =>
-            act("resources", {
-              mode: e.target.value,
-              limit:
-                e.target.value === "custom"
-                  ? prompt(tr("最大并发数 1–16"), "4")
-                  : undefined,
-            })
-          }
+          onChange={(e) => {
+            const mode = e.target.value;
+            const limit =
+              mode === "custom"
+                ? prompt(tr("最大并发数 1–16"), String(db.maxAgents || 4))
+                : undefined;
+            if (limit !== null) act("resources", { mode, limit });
+          }}
         >
           <option value="eco">{tr("节能 · 2")}</option>
           <option value="balanced">{tr("均衡 · 4")}</option>
@@ -2530,6 +2529,11 @@ function AgentCenter({ act, db }) {
         {tr(" MB · 并发上限")} {db.resources.capacity}
         {tr(" · 排队 ")}
         {db.resources.queued}
+        {tr(" · 硬件上限 ")}
+        {db.resources.hardwareLimit}
+        {db.resources.measured &&
+          db.resources.level === null &&
+          tr(" · 压力未知，仅允许单任务")}
       </p>
       <small>
         {tr(

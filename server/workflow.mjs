@@ -356,7 +356,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       });
       try {
         const a = member(key);
-        r.sessions ??= {};
+        if (!store.sessions) r.sessions ??= {};
         const sid = digest(
           JSON.stringify([
             key,
@@ -374,7 +374,14 @@ export function workflow(store, p, r, signal, call = invoke) {
             store.state?.tools?.[a.provider]?.custom,
           ]),
         );
-        const session = r.sessions[sid];
+        const session = store.sessions
+          ? store.sessions.get(r, sid)
+          : r.sessions[sid];
+        function rememberSession(value) {
+          if (store.sessions) store.sessions.put(r, sid, value);
+          else if (value) r.sessions[sid] = value;
+          else delete r.sessions[sid];
+        }
         m.context = session ? "原生续接" : "上下文重建";
         m.provider = a.provider;
         m.account = a.account;
@@ -391,7 +398,7 @@ export function workflow(store, p, r, signal, call = invoke) {
             questionId: question.id,
             question: text,
             rebuild() {
-              delete r.sessions[sid];
+              rememberSession(null);
               partial = "";
               last = 0;
               delete m.firstAt;
@@ -407,7 +414,7 @@ export function workflow(store, p, r, signal, call = invoke) {
               m.account = target.account;
               m.context = "备用交接";
               m.text = "正在交接…";
-              delete r.sessions[sid];
+              rememberSession(null);
               save();
             },
             emit(delta) {
@@ -423,7 +430,7 @@ export function workflow(store, p, r, signal, call = invoke) {
               }
             },
             done(next, usage) {
-              if (next && /^[a-zA-Z0-9_-]+$/.test(next)) r.sessions[sid] = next;
+              if (next && /^[a-zA-Z0-9_-]+$/.test(next)) rememberSession(next);
               if (usage)
                 m.usage = {
                   input: usage.input_tokens ?? usage.input,
