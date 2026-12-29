@@ -166,6 +166,8 @@ export function workflow(store, p, r, signal, call = invoke) {
       intro + context + "\n当前任务：" + prompt,
       signal,
       chat,
+      p.id,
+      r.id,
     );
     signal.throwIfAborted();
     return answer;
@@ -196,6 +198,7 @@ export function workflow(store, p, r, signal, call = invoke) {
             cwd(),
             a.provider,
             a.model,
+            a.account,
             a.prompt,
             recall(store.state, p, r, key),
             store.state?.tools?.[a.provider]?.custom,
@@ -204,6 +207,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         const session = r.sessions[sid];
         m.context = session ? "原生续接" : "上下文重建";
         m.provider = a.provider;
+        m.account = a.account;
         let partial = "",
           last = 0;
         m.text = await ask(key, q, cwd(), thread, false, {

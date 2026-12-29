@@ -1,3 +1,4 @@
+import { addAccount, resolveAccount } from "./profiles.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -63,7 +64,25 @@ export function registry(db, execute = run) {
     const item = (config[key] ??= { versions: [] });
     const root = path.join(db.home, "agents", key);
     try {
-      if (op === "connect") {
+      if (op === "addAccount") addAccount(db.state, key, item, value);
+      else if (op === "removeAccount") {
+        check(
+          !db.state.projects.some((p) =>
+            p.team.some((a) => a.provider === key && a.account === value),
+          ),
+          "仍有成员使用此账号",
+        );
+        item.accounts = (item.accounts || []).filter((a) => a.id !== value);
+      } else if (op === "connect") {
+        const target = value
+          ? item.accounts?.find((a) => a.id === value)
+          : item;
+        check(target, "账号不存在");
+        const member = resolveAccount(
+          db.state,
+          { provider: key, bin: current.bin, account: value },
+          target.project,
+        );
         check(current.bin, "未安装");
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-check-"));
         try {
@@ -72,12 +91,12 @@ export function registry(db, execute = run) {
           fs.writeFileSync(path.join(tmp, "sample.txt"), marker);
           const result = await invoke(
             tmp,
-            { provider: key, bin: current.bin },
+            member,
             "请只读当前目录下的 sample.txt，原样输出文件内容，不访问网络，不改文件。",
             AbortSignal.timeout(90000),
           );
           check(result.trim() === marker, "回复内容与测试文件不一致");
-          item.health = { at: Date.now(), text: "文件读取测试通过" };
+          target.health = { at: Date.now(), text: "文件读取测试通过" };
         } catch (e) {
           const reason = /login|sign in|API key/i.test(e.message)
             ? "请先登录或配置凭据"
@@ -86,7 +105,7 @@ export function registry(db, execute = run) {
               : /超时/.test(e.message)
                 ? "连接超时"
                 : "连接或读取测试失败";
-          item.health = { at: Date.now(), text: reason };
+          target.health = { at: Date.now(), text: reason };
         } finally {
           fs.rmSync(tmp, { recursive: true, force: true });
         }
@@ -155,8 +174,10 @@ export function registry(db, execute = run) {
         }
         item.version = "";
       } else throw Error("未知操作");
-      if (["source", "remove", "rollback", "install"].includes(op))
+      if (["source", "remove", "rollback", "install"].includes(op)) {
         delete item.health;
+        for (const profile of item.accounts || []) delete profile.health;
+      }
       db.save();
     } finally {
       busy.delete(key);

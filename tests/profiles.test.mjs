@@ -1,0 +1,188 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { store, project, invoke } from "../server/runtime.mjs";
+import { registry } from "../server/agents.mjs";
+import { resolveAccount } from "../server/profiles.mjs";
+import { workflow } from "../server/workflow.mjs";
+
+function setup(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-account-"));
+  const db = store(dir),
+    p = project(dir);
+  db.state.projects.push(p);
+  t.after(() => {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return { db, p, dir, tools: registry(db) };
+}
+test("all four CLI processes use scoped directories without ambient keys or member env overrides", async (t) => {
+  const { dir, db, p, tools } = setup(t);
+  const bin = path.join(dir, "cli");
+  fs.writeFileSync(
+    bin,
+    '#!/bin/sh\nprintf "%s" "$CODEX_HOME$CLAUDE_CONFIG_DIR$DSH_HOME$PI_CODING_AGENT_DIR:$OPENAI_API_KEY:$*"',
+    { mode: 0o700 },
+  );
+  const old = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "test-value";
+  t.after(() => {
+    if (old === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = old;
+  });
+  for (const key of ["codex", "claude", "dsh", "pi"]) {
+    const folder = path.join(dir, key);
+    fs.mkdirSync(folder);
+    await tools.manage({
+      key,
+      op: "addAccount",
+      value: {
+        name: "Work",
+        directory: folder,
+        project: p.id,
+        model: key === "dsh" ? "" : "example",
+      },
+    });
+    const profile = db.state.tools[key].accounts[0];
+    const a = {
+      provider: key,
+      account: profile.id,
+      env: { OPENAI_API_KEY: "invalid" },
+    };
+    assert.throws(() => resolveAccount(db.state, a, "other"), /项目/);
+    assert.throws(() =>
+      resolveAccount(db.state, { ...a, provider: "other" }, p.id),
+    );
+    const out = await invoke(
+      dir,
+      { ...resolveAccount(db.state, a, p.id), bin },
+      "hello",
+    );
+    assert(out.startsWith(fs.realpathSync(folder) + "::"));
+    assert(
+      out.includes(key === "dsh" ? "--profile headless" : "--model example"),
+    );
+    p.team[0] = { ...p.team[0], ...a };
+    await assert.rejects(
+      tools.manage({ key, op: "removeAccount", value: profile.id }),
+      /成员/,
+    );
+  }
+});
+test("switching accounts separates native session IDs even with identical models", async (t) => {
+  const { db, p } = setup(t);
+  const r = p.rooms[0],
+    sessions = [];
+  const flow = workflow(
+    db,
+    p,
+    r,
+    new AbortController().signal,
+    async (_, a, q, s, chat) => {
+      sessions.push(chat.session);
+      chat.done(a.account);
+      return "ok";
+    },
+  );
+  for (const account of ["first", "second", "first"]) {
+    p.team[0].account = account;
+    await flow.chat("hello");
+  }
+  assert.deepEqual(sessions, [undefined, undefined, "first"]);
+});
+test("usage records only measured values across model and account scopes", (t) => {
+  const { db } = setup(t);
+  const sample = {
+    project: "p",
+    room: "r",
+    member: "a",
+    provider: "pi",
+    account: "one",
+    model: "demo",
+    at: 123,
+    ms: 200,
+    ok: true,
+  };
+  db.usage.record(sample, { input: 5, output: 3, cost: { total: 0.001 } });
+  db.usage.record({ ...sample, account: "two", ok: false });
+  assert.equal(db.usage.summary({ account: "one" }).tokens, 8);
+  assert.equal(db.usage.summary({ account: "two" }).tokens, null);
+  assert.equal(db.usage.summary({}).tokens, null);
+  assert.equal(db.usage.summary({}).calls, 2);
+  assert.equal(db.usage.summary({ since: 124 }).calls, 0);
+  assert.equal(db.usage.summary({ account: "one" }).usd, 0.001);
+  assert.equal(db.usage.summary({ account: "two" }).successes, 0);
+});
+test("scoped profile connects and attributes streaming chat usage to the selected account", async (t) => {
+  const { start } = await import("../server/index.mjs");
+  const { setTimeout: wait } = await import("node:timers/promises");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-profile-"));
+  const root = path.join(home, "project"),
+    directory = path.join(home, "cfg"),
+    bin = path.join(home, "codex");
+  fs.mkdirSync(root);
+  fs.mkdirSync(directory);
+  fs.writeFileSync(
+    bin,
+    `#!/bin/sh
+test "$CODEX_HOME" = "${fs.realpathSync(directory)}" || exit 2
+case "$*" in *"--model fixture"*) ;; *) exit 3;; esac
+if test -f sample.txt; then cat sample.txt;exit;fi
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":11,"output_tokens":4}}'
+`,
+    { mode: 0o700 },
+  );
+  const app = await start(0, home);
+  t.after(() => {
+    app.stop();
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const api = async (action, data = {}) => {
+    const res = await fetch(app.url + "/api", {
+      method: "POST",
+      headers: { "x-mochi": "local" },
+      body: JSON.stringify({ action, ...data }),
+    });
+    const body = await res.json();
+    assert(res.ok, body.error);
+    return body;
+  };
+  const room = await api("project", { root });
+  const p = (await api("state")).projects[0],
+    project = p.id;
+  const manage = (op, value) => api("manage", { key: "codex", op, value });
+  await manage("source", bin);
+  await manage("addAccount", {
+    name: "work",
+    project,
+    directory,
+    model: "fixture",
+  });
+  const account = (await api("state")).tools.codex.accounts[0].id;
+  await manage("connect", account);
+  assert.match(
+    (await api("state")).tools.codex.accounts[0].health.text,
+    /通过/,
+  );
+  p.team[0].provider = "codex";
+  p.team[0].account = account;
+  await api("settings", { project, config: p });
+  await api("chat", { project, room, text: "hello" });
+  let channel;
+  for (let i = 0; i < 80; i++) {
+    channel = (await api("state")).projects[0].rooms[0];
+    if (!channel.busy) break;
+    await wait(50);
+  }
+  assert.equal(channel.messages.at(-1).text, "ok");
+  const stats = await api("usage", {
+    filters: { project, room, account, model: "fixture" },
+  });
+  assert.equal(stats.tokens, 15);
+  assert.equal(stats.successes, 1);
+  assert.equal(stats.usd, null);
+});

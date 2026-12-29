@@ -1,0 +1,54 @@
+const number = (n) => (Number.isFinite(n) && n >= 0 ? n : null);
+export function ledger(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS calls(
+at INTEGER,project TEXT,room TEXT,member TEXT,provider TEXT,account TEXT,model TEXT,ms INTEGER,ok INTEGER,tokens INTEGER,usd REAL);
+CREATE INDEX IF NOT EXISTS calls_account ON calls(provider,account,at)`);
+  const insert = db.prepare("INSERT INTO calls VALUES(?,?,?,?,?,?,?,?,?,?,?)");
+  function record(event, usage) {
+    const { at, project, room, member, provider, account, model, ms, ok } =
+      event;
+    const input = number(usage?.input_tokens ?? usage?.input),
+      output = number(usage?.output_tokens ?? usage?.output);
+    insert.run(
+      at,
+      project,
+      room,
+      member,
+      provider,
+      account || "",
+      model || "",
+      ms,
+      Number(ok),
+      input === null || output === null ? null : input + output,
+      number(usage?.usd ?? usage?.cost?.total),
+    );
+  }
+  function summary(filters) {
+    const where = ["at>=?", "at<=?"],
+      args = [
+        number(filters.since) ?? 0,
+        number(filters.until) ?? Number.MAX_SAFE_INTEGER,
+      ];
+    for (const key of [
+      "project",
+      "room",
+      "member",
+      "provider",
+      "account",
+      "model",
+    ])
+      if (typeof filters[key] === "string") {
+        where.push(key + "=?");
+        args.push(filters[key]);
+      }
+    return db
+      .prepare(
+        `SELECT count(*) calls,coalesce(sum(ok),0) successes,sum(ms) ms,
+CASE WHEN count(tokens)=count(*) THEN sum(tokens) END tokens,
+CASE WHEN count(usd)=count(*) THEN sum(usd) END usd,
+count(tokens) measured,sum(tokens) knownTokens FROM calls WHERE ${where.join(" AND ")}`,
+      )
+      .get(...args);
+  }
+  return { record, summary };
+}

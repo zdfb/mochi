@@ -1518,7 +1518,10 @@ function Modal({
                 {["name", "role", "provider"].map((k) => {
                   const onChange = (e) => {
                     a[k] = e.target.value;
-                    if (k === "provider") a.model = "";
+                    if (k === "provider") {
+                      a.model = "";
+                      a.account = "";
+                    }
                     update({ ...cfg });
                   };
                   return k === "provider" ? (
@@ -1537,9 +1540,29 @@ function Modal({
               </div>
               <details>
                 <summary>{a.name} · 高级设置</summary>
+                <label>
+                  CLI 账号
+                  <select
+                    aria-label={a.name + " 的 CLI 账号"}
+                    value={a.account || ""}
+                    onChange={(e) => {
+                      a.account = e.target.value;
+                      update({ ...cfg });
+                    }}
+                  >
+                    <option value="">默认 · 继承本机 CLI 配置</option>
+                    {db.tools?.[a.provider]?.accounts
+                      ?.filter((x) => !x.project || x.project === cfg.id)
+                      .map((x) => (
+                        <option value={x.id} key={x.id}>
+                          {x.name} · {x.model || "跟随 CLI"}
+                        </option>
+                      ))}
+                  </select>
+                </label>
                 {a.provider !== "dsh" && (
                   <input
-                    placeholder="模型 ID（留空跟随 CLI）"
+                    placeholder="覆盖模型 ID（留空跟随账号）"
                     value={a.model || ""}
                     onChange={(e) => {
                       a.model = e.target.value;
@@ -1626,10 +1649,10 @@ function Modal({
 createRoot(document.getElementById("root")!).render(<App />);
 function AgentCenter({ act, db }) {
   const [busy, set] = useState("");
-  async function change(key, op, value = "") {
+  async function change(key, op, value: any = "") {
     set(key);
     try {
-      await act("manage", { key, op, value });
+      return await act("manage", { key, op, value });
     } finally {
       set("");
     }
@@ -1709,6 +1732,7 @@ function AgentCenter({ act, db }) {
             >
               锁定版本
             </button>
+            <Accounts {...{ t, db, change }} />
             <details>
               <summary>来源与维护</summary>
               <button onClick={() => change(t.key, "source", "native")}>
@@ -1748,5 +1772,121 @@ function AgentCenter({ act, db }) {
         </div>
       ))}
     </>
+  );
+}
+
+function AccountUsage({ provider, account }) {
+  const [usage, set] = useState<any>(null);
+  useEffect(() => {
+    let live = true;
+    api("usage", { filters: { provider, account } })
+      .then((value) => {
+        if (live) set(value);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [provider, account]);
+  if (!usage) return <small>用量未知</small>;
+  return (
+    <small>
+      {usage.calls} 次调用 · 成功 {usage.successes} 次 · Token{" "}
+      {usage.tokens ?? "未知"} · 费用{" "}
+      {usage.usd == null ? "未知" : "约 $" + usage.usd.toFixed(4)}
+    </small>
+  );
+}
+function Accounts({ t, db, change }) {
+  const [expanded, expand] = useState(false);
+  const vars = {
+    codex: "CODEX_HOME",
+    claude: "CLAUDE_CONFIG_DIR",
+    pi: "PI_CODING_AGENT_DIR",
+    dsh: "DSH_HOME",
+  };
+  async function submit(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const value = Object.fromEntries(new FormData(form));
+    if (await change(t.key, "addAccount", value)) form.reset();
+  }
+  return (
+    <details onToggle={(e) => expand(e.currentTarget.open)}>
+      <summary>CLI 账号与用量 · {1 + (t.accounts?.length || 0)}</summary>
+      {expanded && (
+        <>
+          <p>默认账号 · 跟随本机环境</p>
+          <AccountUsage provider={t.key} account="" />
+          {t.accounts?.map((x) => (
+            <div className="account" key={x.id}>
+              <b>
+                {x.name} · {x.model || "跟随 CLI"}
+              </b>
+              <small>
+                {x.project
+                  ? db.projects.find((p) => p.id === x.project)?.name
+                  : "所有项目"}{" "}
+                · {x.directory}
+              </small>
+              <AccountUsage provider={t.key} account={x.id} />
+              <small>
+                {x.health
+                  ? x.health.text +
+                    " · " +
+                    new Date(x.health.at).toLocaleString()
+                  : "连接未测试"}
+              </small>
+              <button
+                disabled={!t.bin}
+                onClick={() => {
+                  if (
+                    confirm(
+                      "使用该账号在临时目录读取测试文件，将消耗一次真实调用。",
+                    )
+                  )
+                    change(t.key, "connect", x.id);
+                }}
+              >
+                测试此账号
+              </button>
+              <button
+                onClick={() => {
+                  if (confirm("解除绑定？原配置文件会保留。"))
+                    change(t.key, "removeAccount", x.id);
+                }}
+              >
+                解除绑定
+              </button>
+            </div>
+          ))}
+          <form onSubmit={submit}>
+            <p>绑定已有配置目录 · {vars[t.key]}</p>
+            <small>
+              请先在 CLI 中登录。独立配置不继承环境中的 API 密钥。账号实际身份由
+              CLI 决定。
+            </small>
+            <input name="name" required maxLength={60} placeholder="账号名称" />
+            <input
+              name="directory"
+              required
+              placeholder="可信配置目录的绝对路径"
+            />
+            {t.key !== "dsh" && (
+              <input name="model" placeholder="默认模型 ID（可选）" />
+            )}
+            <select name="project" aria-label="账号适用范围">
+              <option value="">所有项目</option>
+              {db.projects.map((p) => (
+                <option value={p.id} key={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <button type="submit">绑定账号</button>
+          </form>
+        </>
+      )}
+    </details>
   );
 }

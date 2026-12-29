@@ -68,7 +68,7 @@ export function cliEvents(provider, emit = () => {}) {
           if (!text) emit(e.result);
           text = e.result;
         }
-        usage = e.usage;
+        usage = { ...e.usage, usd: e.total_cost_usd };
       }
     } else if (provider === "codex") {
       if (e.type === "thread.started") session = e.thread_id;
@@ -112,10 +112,12 @@ export function cliEvents(provider, emit = () => {}) {
 export async function cliChat(run, cwd, bin, member, prompt, signal, chat) {
   const provider = member.provider;
   const session =
-    chat.session || (provider === "pi" ? randomUUID() : undefined);
+    chat.session ||
+    (provider === "pi" && !chat.ephemeral ? randomUUID() : undefined);
   const events = cliEvents(provider, chat.emit);
   await run(cwd, bin, cliArgs(provider, prompt, session, member.model), {
     signal,
+    env: member.env,
     onData: events.feed,
   });
   const result = events.end();

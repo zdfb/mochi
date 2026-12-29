@@ -1,3 +1,4 @@
+import { resolveAccount } from "./profiles.mjs";
 import { notify } from "./alerts.mjs";
 import { createHmac } from "node:crypto";
 import { workbench } from "./code.mjs";
@@ -48,16 +49,51 @@ export async function start(port = 0, home, agentRunner, token) {
   };
   const save = db.save;
   const tools = registry(db);
-  agentRunner ??= async (cwd, a, prompt, signal, chat) => {
+  agentRunner ??= async (cwd, a, prompt, signal, chat, projectId, roomId) => {
+    a = resolveAccount(state, a, projectId);
     const selected = tools.tool(a.provider);
     check(
       !selected.busy && selected.bin,
       "请先在 Agent 中心安装或配置 " + a.provider,
     );
-    return pool.schedule(
-      () => invoke(cwd, { ...a, bin: selected.bin }, prompt, signal, chat),
-      signal,
-    );
+    return pool.schedule(async () => {
+      const at = Date.now();
+      let usage,
+        ok = false;
+      try {
+        const output = await invoke(
+          cwd,
+          { ...a, bin: selected.bin },
+          prompt,
+          signal,
+          {
+            ...chat,
+            ephemeral: !chat,
+            done(session, metrics) {
+              usage = metrics;
+              chat?.done(session, metrics);
+            },
+          },
+        );
+        ok = true;
+        return output;
+      } finally {
+        db.usage.record(
+          {
+            at,
+            project: projectId,
+            room: roomId,
+            member: a.id,
+            provider: a.provider,
+            account: a.account,
+            model: a.model,
+            ms: Date.now() - at,
+            ok,
+          },
+          usage,
+        );
+      }
+    }, signal);
   };
   const available = {};
   for (const k of [...Object.keys(providers), "openspec", "git"])
@@ -137,6 +173,7 @@ export async function start(port = 0, home, agentRunner, token) {
       return picker.code === 0 ? picker.output.trimEnd() : "";
     }
     if (action === "manage") return tools.manage(data);
+    if (action === "usage") return db.usage.summary(data.filters || {});
     if (action === "state") {
       const catalog = tools.list();
       for (const t of catalog) available[t.key] = !!t.bin;
@@ -206,6 +243,10 @@ export async function start(port = 0, home, agentRunner, token) {
           new Set(team.map((a) => a.name)).size === team.length,
         "成员设置无效",
       );
+      for (const member of team) {
+        check(!member.env && !member.bin, "成员不能指定执行环境");
+        resolveAccount(state, member, p.id);
+      }
       for (const key of ["lead", "worker", "standards", "spec"])
         check(
           team.some(

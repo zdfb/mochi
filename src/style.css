@@ -850,3 +850,13 @@ fieldset {
   padding: 0;
   min-width: 0;
 }
+.account {
+  margin: 12px 0;
+  padding: 10px;
+  border-left: 3px solid var(--green);
+  overflow-wrap: anywhere;
+}
+.account small {
+  display: block;
+  margin: 5px 0;
+}

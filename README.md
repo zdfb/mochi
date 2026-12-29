@@ -79,3 +79,16 @@ npx --no-install openspec validate --all --strict
 ```
 
 浏览器测试需要 Google Chrome。桌面测试使用 macOS arm64 输出目录。自动化测试用临时仓库和固定模型回复，真实执行 HTTP、SQLite、Git、OpenSpec、测试命令、Chromium 和 Electron。它们不验证任何供应商账号、真实模型表现或费用。
+
+### 2.0 独立 CLI 账号
+
+Agent 中心里展开「CLI 账号与用量」，绑定已经登录的可信配置目录，可限制到一个项目。再从「项目设置 → 成员高级设置」选择账号，成员模型覆盖账号默认模型。默认账号沿用本机环境。独立账号使用精简环境，不继承 API 密钥。CLI 仍可按自身规则访问系统钥匙串和项目配置。请为不同身份使用不同目录。
+
+| CLI | 配置目录变量 |
+| --- | --- |
+| Codex | CODEX_HOME |
+| Claude Code | CLAUDE_CONFIG_DIR |
+| Pi | PI_CODING_AGENT_DIR |
+| DSH | DSH_HOME，模型由 headless 配置决定 |
+
+测试连接会在临时目录执行一次真实文件读取，可能计费。账号用量仅统计 Mochi 工作流和聊天调用，按 CLI 报告的输入和输出计数，不含单独报告的缓存项。缺少完整计数或费用时显示未知。解除绑定会保留原始文件。

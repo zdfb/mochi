@@ -1,3 +1,4 @@
+import { ledger } from "./usage.mjs";
 import { cliChat } from "./cli.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -64,7 +65,7 @@ export function run(cwd, bin, args = [], opts = {}) {
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: {
-        ...process.env,
+        ...(opts.env || process.env),
         NODE_TEST_CONTEXT: undefined,
         OPENSPEC_TELEMETRY: "0",
         GIT_TERMINAL_PROMPT: "0",
@@ -153,7 +154,10 @@ export async function invoke(cwd, member, prompt, signal, chat) {
     const index = member.provider === "codex" ? 1 : 0;
     args.splice(index, 0, "--model", member.model);
   }
-  const out = await run(cwd, member.bin || bin, args, { signal });
+  const out = await run(cwd, member.bin || bin, args, {
+    signal,
+    env: member.env,
+  });
   check(out.trim(), "Agent 没有返回内容");
   return out;
 }
@@ -240,5 +244,5 @@ export function store(home, legacy) {
         }
     }
   save();
-  return { home, state, save, close: () => db.close() };
+  return { home, state, save, usage: ledger(db), close: () => db.close() };
 }
