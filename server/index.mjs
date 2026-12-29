@@ -52,6 +52,7 @@ export async function start(
   const { state } = db;
 
   const code = workbench();
+  db.previewing = code.previewing;
   const subscribers = new Set();
   const refresh = () => {
     for (const res of subscribers) res.write("data: refresh\n\n");

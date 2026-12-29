@@ -1,3 +1,4 @@
+import { allocate } from "./workers.mjs";
 import { options } from "../shared/capabilities.mjs";
 import { routeFailure, roster, staffing } from "./teams.mjs";
 import { remember, recall } from "./memory.mjs";
@@ -647,25 +648,35 @@ export function workflow(store, p, r, signal, call = invoke) {
   }
   async function develop(t) {
     const restarted = t.status === "failed";
+    if (restarted && t.cwd) {
+      (t.failures ??= []).push({
+        cwd: t.cwd,
+        error: t.error,
+        at: t.finishedAt,
+        commit: t.commit,
+      });
+    }
+    delete t.cwd;
+    delete t.commit;
     t.status = "running";
     t.startedAt = Date.now();
     delete t.finishedAt;
     t.error = "";
     t.logs = [];
     t.files = Object.create(null);
-    t.cwd = path.join(
-      store.home,
-      "trees",
-      p.id,
-      r.id + "-" + t.id + "-" + id(),
-    );
-    const dir = t.cwd;
     say(t.owner, "开始 T" + t.id + " · " + t.title, {
       task: t.id,
       progress: true,
     });
     try {
-      await git(cwd(), "worktree", "add", "--detach", dir, "HEAD");
+      const dir = await allocate(
+        path.join(store.home, "trees", p.id),
+        r,
+        t,
+        store.previewing,
+      );
+      save();
+      signal.throwIfAborted();
       if (p.setup)
         check(
           (await shell(dir, p.setup, t.logs, "Setup")).code === 0,

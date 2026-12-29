@@ -213,10 +213,19 @@ test("parallel tasks, isolated failure, retry and dependent integration", async 
   );
   assert.equal(started.size, 2);
   const firstCommit = r.tasks[0].commit;
+  const reusable = r.tasks[0].cwd,
+    failed = r.tasks[1].cwd;
+  assert.notEqual(reusable, failed);
+  write(failed, "diagnosis", "do not touch");
   fail = false;
   await f.execute();
   assert.equal(r.tasks[0].commit, firstCommit);
-  assert.equal(new Set(r.tasks.map((t) => t.cwd)).size, 3);
+  assert.equal(r.tasks[2].cwd, reusable);
+  assert.equal(r.tasks[0].cwd, undefined);
+  assert.equal(r.tasks[1].failures[0].cwd, failed);
+  assert.match(r.tasks[1].failures[0].error, /interrupted/);
+  assert.equal(read(failed, "diagnosis"), "do not touch");
+  assert.notEqual(r.cwd, reusable);
   assert.equal(r.stage, "accept");
   assert.notEqual(r.reviews.Standards.reviewer, r.reviews.Spec.reviewer);
   write(r.cwd, "a.cjs", "changed");

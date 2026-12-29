@@ -1553,7 +1553,19 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
                       ? " ← " + t.deps.map((x) => "T" + x).join(" + ")
                       : ""}
                   </p>
-                  <small>{t.cwd}</small>
+                  <small>
+                    {t.cwd ||
+                      (t.reusedBy && tr("工作树已复用于 T") + t.reusedBy)}
+                  </small>
+                  {t.failures?.map((failure, i) => (
+                    <details key={i}>
+                      <summary>
+                        {tr("失败现场")} · {i + 1}
+                      </summary>
+                      <p>{failure.error}</p>
+                      <code>{failure.cwd}</code>
+                    </details>
+                  ))}
                   {t.error && <p className="bad">{t.error}</p>}
                   <Logs logs={t.logs} />
                   <div className="row">

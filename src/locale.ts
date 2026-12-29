@@ -1,4 +1,6 @@
 const english: Record<string, string> = {
+  "工作树已复用于 T": "Worktree reused for T",
+  失败现场: "Failed attempt",
   "Git 快照": "Git snapshots",
   快照: "Snapshot",
   消息快照: "Message snapshot",

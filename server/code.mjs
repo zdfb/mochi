@@ -1,3 +1,4 @@
+import { allocating } from "./workers.mjs";
 import { spawn as launch } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import fs from "node:fs";
@@ -206,7 +207,9 @@ export function workbench() {
           });
           return { token: s.token };
         }
-        const root = d.task ? r.tasks?.find((t) => t.id === d.task)?.cwd : dir;
+        const task = r.tasks?.find((t) => t.id === d.task);
+        check(!task || !allocating(task), "工作树正在重新分配");
+        const root = d.task ? task?.cwd : dir;
         check(root, "工作树不存在");
         if (command) await development(s, root, command);
         else {
@@ -305,6 +308,10 @@ export function workbench() {
   }
   return {
     handle,
+    previewing: (room, task) =>
+      Array.from(sessions.values()).some(
+        (s) => s.room === room && s.task === task,
+      ),
     busy: () => sessions.size > 0,
     close: () => Promise.all([...sessions.keys()].map(stop)),
   };
