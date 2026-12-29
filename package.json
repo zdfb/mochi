@@ -9,7 +9,7 @@
     "start": "node server/daemon.mjs web",
     "desktop": "node scripts/native.mjs",
     "package": "npm run build && electron-packager . Mochi --no-asar --out=release --overwrite --ignore=\"^/(src|tests|openspec|release|.git)/\"",
-    "test:ui": "node tests/ui.mjs && node tests/delivery-ui.mjs && node tests/teams-ui.mjs && node tests/language-ui.mjs && node tests/history-ui.mjs",
+    "test:ui": "node tests/ui.mjs && node tests/delivery-ui.mjs && node tests/teams-ui.mjs && node tests/language-ui.mjs && node tests/history-ui.mjs && node tests/layout-ui.mjs",
     "test:desktop": "node tests/desktop.mjs",
     "postinstall": "node scripts/pty-permissions.mjs",
     "mochi": "node server/daemon.mjs",

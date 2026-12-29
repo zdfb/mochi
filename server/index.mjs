@@ -1,3 +1,4 @@
+import { preferences } from "../shared/layout.mjs";
 import { snapshot, search } from "./history.mjs";
 import { roster, template, staffing } from "./teams.mjs";
 import { resolveAccount } from "./profiles.mjs";
@@ -205,6 +206,11 @@ export async function start(
     if (action === "report")
       return db.usage.report(data.filters || {}, data.group);
     if (action === "usage") return db.usage.summary(data.filters || {});
+    if (action === "appearance") {
+      state.appearance = preferences(state.appearance, data.patch);
+      save();
+      return true;
+    }
     if (action === "language") {
       check(["zh-CN", "en"].includes(data.language), "无效语言");
       state.language = data.language;

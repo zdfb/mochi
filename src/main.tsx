@@ -1,3 +1,5 @@
+import { Appearance, Splitter, useAppearance } from "./Appearance";
+import { defaults } from "../shared/layout.mjs";
 import { tr } from "./locale";
 import Usage from "./Usage";
 import { capabilities } from "../shared/capabilities.mjs";
@@ -30,8 +32,11 @@ import {
   ChevronRight,
   Menu,
   FolderGit2,
-  Sun,
-  Moon,
+  Palette,
+  PanelLeft,
+  Columns2,
+  Maximize2,
+  Minimize2,
   MessagesSquare,
   Search,
   Flower2,
@@ -41,6 +46,7 @@ import {
 } from "lucide-react";
 import { Face, Squad, ids } from "./Faces";
 import "./style.css";
+import "./appearance.css";
 const stages = {
   clarify: "需求澄清",
   approve: "规格审批",
@@ -111,7 +117,32 @@ function App() {
     [cursor, page] = useState<any>({}),
     [error, warn] = useState(""),
     [mobile, toggle] = useState(false),
-    [dark, theme] = useState(localStorage.dark === "true");
+    [focusMode, focus] = useState(false);
+  const settings = db.appearance || defaults;
+  const dark = useAppearance(settings);
+  const change = (patch) => act("appearance", { patch });
+  const layout = !!db.projects.length && !board && !code;
+  const right = panel === "团队" ? "inspector" : "wide";
+  const [desktop, setDesktop] = useState(innerWidth > 1020);
+  useEffect(() => {
+    const resize = () => {
+      const wide = innerWidth > 1020;
+      if (wide === desktop) return;
+      setDesktop(wide);
+      open(wide ? "团队" : "");
+      if (!wide) focus(false);
+    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [desktop]);
+  const hidden = desktop && (settings.hidePanel || focusMode);
+  function workspace(name) {
+    open(desktop ? name || "团队" : name);
+    if (desktop) {
+      focus(false);
+      change({ hidePanel: !name });
+    }
+  }
   const bottom = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null);
   const p =
@@ -223,10 +254,6 @@ function App() {
     else bottom.current?.scrollIntoView({ block: "end" });
   }, [r?.id, visible.at(-1)?.id, visible[0]?.id, r?.busy, thread, cursor]);
   useEffect(() => {
-    document.body.classList.toggle("dark", dark);
-    localStorage.dark = dark;
-  }, [dark]);
-  useEffect(() => {
     function key(e) {
       if (e.key === "Escape") {
         show("");
@@ -308,7 +335,7 @@ function App() {
     p,
     r,
     act,
-    open,
+    open: workspace,
     show,
     team,
     agent,
@@ -321,151 +348,176 @@ function App() {
   const welcome = !db.projects.length;
   return (
     <div
+      style={
+        {
+          "--tools": settings.tools + "px",
+          "--sidebar": settings.sidebar + "px",
+          "--inspector": settings.inspector + "px",
+          "--wide": settings.wide + "px",
+        } as React.CSSProperties
+      }
       className={
         "app " +
+        (layout ? "chatLayout " : "") +
+        (layout && focusMode ? "focusMode " : "") +
+        (layout && settings.hideTools ? "hideTools " : "") +
+        (layout && settings.hideRooms ? "hideRooms " : "") +
         (mobile ? "mobile " : "") +
         (panel ? "" : "closed ") +
         (panel && panel !== "团队" ? "wide" : "")
       }
     >
+      {layout && (
+        <>
+          <Splitter field="tools" {...{ settings, change }} />
+          <Splitter field="sidebar" {...{ settings, change }} />
+          {panel && !hidden && (
+            <Splitter field={right} {...{ settings, change }} />
+          )}
+        </>
+      )}
       <nav>
-        <div className="logo">
-          <span className="mochi">
-            <i />
-            <i />
-          </span>
-          Mochi
-          <button
-            style={{ fontSize: 12 }}
-            title={db.language === "en" ? "简体中文" : "English"}
-            onClick={() =>
-              act("language", {
-                language: db.language === "en" ? "zh-CN" : "en",
-              })
-            }
-          >
-            {db.language === "en" ? "中" : "EN"}
+        <div className="toolsPane">
+          <div className="logo">
+            <span className="mochi">
+              <i />
+              <i />
+            </span>
+            Mochi
+            <button
+              style={{ fontSize: 12 }}
+              title={db.language === "en" ? "简体中文" : "English"}
+              onClick={() =>
+                act("language", {
+                  language: db.language === "en" ? "zh-CN" : "en",
+                })
+              }
+            >
+              {db.language === "en" ? "中" : "EN"}
+            </button>
+            <button title={tr("外观设置")} onClick={() => show("外观设置")}>
+              <Palette />
+            </button>
+          </div>
+          <button onClick={() => show("搜索")}>
+            <Search />
+            {tr("搜索消息 ")}
+            <kbd>⌘ K</kbd>
           </button>
-          <button title={tr("切换主题")} onClick={() => theme(!dark)}>
-            {dark ? <Sun /> : <Moon />}
+          <button onClick={() => show("收件箱")}>
+            <Inbox />
+            {tr("收件箱 ")}
+            {!!pending.length && <b className="count">{pending.length}</b>}
+          </button>
+          <button disabled={!p} onClick={() => show("记忆库")}>
+            <BookOpen />
+            {tr("记忆库 ")}
+          </button>
+          <button onClick={() => show("用量统计")}>
+            <ChartColumn />
+            {tr("用量统计 ")}
+          </button>
+          <button onClick={() => show("Agent 中心")}>
+            <Settings2 />
+            {tr("Agent 中心 ")}
+          </button>
+          <button
+            disabled={!p}
+            className={board ? "selected" : ""}
+            onClick={() => {
+              if (!leave()) return;
+              setBoard(!board);
+              toggle(false);
+            }}
+          >
+            <ListChecks />
+            {board ? tr("返回聊天") : tr("任务看板")}
+          </button>
+          <button
+            disabled={!p}
+            className={code ? "selected" : ""}
+            onClick={() => {
+              if (code) leave();
+              else {
+                showCode(true);
+                setBoard(false);
+                toggle(false);
+              }
+            }}
+          >
+            <FileCode2 />
+            {tr("代码工作台 ")}
+          </button>
+          <button disabled={!p} onClick={() => show("办公室")}>
+            <House />
+            {tr("小队办公室 ")}
           </button>
         </div>
-        <button onClick={() => show("搜索")}>
-          <Search />
-          {tr("搜索消息 ")}
-          <kbd>⌘ K</kbd>
-        </button>
-        <button onClick={() => show("收件箱")}>
-          <Inbox />
-          {tr("收件箱 ")}
-          {!!pending.length && <b className="count">{pending.length}</b>}
-        </button>
-        <button disabled={!p} onClick={() => show("记忆库")}>
-          <BookOpen />
-          {tr("记忆库 ")}
-        </button>
-        <button onClick={() => show("用量统计")}>
-          <ChartColumn />
-          {tr("用量统计 ")}
-        </button>
-        <button onClick={() => show("Agent 中心")}>
-          <Settings2 />
-          {tr("Agent 中心 ")}
-        </button>
-        <button
-          disabled={!p}
-          className={board ? "selected" : ""}
-          onClick={() => {
-            if (!leave()) return;
-            setBoard(!board);
-            toggle(false);
-          }}
-        >
-          <ListChecks />
-          {board ? tr("返回聊天") : tr("任务看板")}
-        </button>
-        <button
-          disabled={!p}
-          className={code ? "selected" : ""}
-          onClick={() => {
-            if (code) leave();
-            else {
-              showCode(true);
-              setBoard(false);
-              toggle(false);
-            }
-          }}
-        >
-          <FileCode2 />
-          {tr("代码工作台 ")}
-        </button>
-        <button disabled={!p} onClick={() => show("办公室")}>
-          <House />
-          {tr("小队办公室 ")}
-        </button>
-        <h4>
-          {tr("我的项目 ")}
-          <button title={tr("打开文件夹")} onClick={() => show("打开文件夹")}>
-            <Plus />
-          </button>
-        </h4>
-        {db.projects.map((q) => (
-          <div key={q.id}>
-            <button className="project" onClick={() => go(q.rooms[0].id)}>
-              <FolderGit2 />
-              {q.name}
-              {p === q ? <ChevronDown /> : <ChevronRight />}
+        <div className="roomsPane">
+          <h4>
+            {tr("我的项目 ")}
+            <button title={tr("打开文件夹")} onClick={() => show("打开文件夹")}>
+              <Plus />
             </button>
-            {p === q && (
-              <>
-                {q.rooms
-                  .filter((x) => !x.dm)
-                  .map((x) => (
-                    <button
-                      className={"channel " + (x === r ? "selected" : "")}
-                      key={x.id}
-                      onClick={() => go(x.id)}
-                    >
-                      <Hash />
-                      {x.title}
-                      {x.busy && <i className="dot pulse" />}
-                    </button>
-                  ))}
-                <button
-                  className="channel muted"
-                  onClick={() => show("新频道")}
-                >
-                  <Plus />
-                  {tr("新建频道 ")}
-                </button>
-              </>
-            )}
-          </div>
-        ))}
-        {p && (
-          <>
-            <h4>{tr("私信")}</h4>
-            {team.map((a) => (
-              <button
-                className={r.dm === a.id ? "selected" : ""}
-                key={a.id}
-                onClick={() => dm(a)}
-              >
-                <Face who={a.id} size={27} />
-                {a.name}
-                {busy(a) && <i className="dot pulse" />}
+          </h4>
+          {db.projects.map((q) => (
+            <div key={q.id}>
+              <button className="project" onClick={() => go(q.rooms[0].id)}>
+                <FolderGit2 />
+                {q.name}
+                {p === q ? <ChevronDown /> : <ChevronRight />}
               </button>
-            ))}
-          </>
-        )}
-        <div className="spacer" />
-        <button disabled={!p} onClick={() => show("项目设置")}>
-          <Settings2 />
-          {tr("项目设置 ")}
-        </button>
-        <div className="local">
-          <i className="dot" />
-          {tr(" 本地工作空间 ")}
+              {p === q && (
+                <>
+                  {q.rooms
+                    .filter((x) => !x.dm)
+                    .map((x) => (
+                      <button
+                        className={"channel " + (x === r ? "selected" : "")}
+                        key={x.id}
+                        onClick={() => go(x.id)}
+                      >
+                        <Hash />
+                        {x.title}
+                        {x.busy && <i className="dot pulse" />}
+                      </button>
+                    ))}
+                  <button
+                    className="channel muted"
+                    onClick={() => show("新频道")}
+                  >
+                    <Plus />
+                    {tr("新建频道 ")}
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+          {p && (
+            <>
+              <h4>{tr("私信")}</h4>
+              {team.map((a) => (
+                <button
+                  className={r.dm === a.id ? "selected" : ""}
+                  key={a.id}
+                  onClick={() => dm(a)}
+                >
+                  <Face who={a.id} size={27} />
+                  {a.name}
+                  {busy(a) && <i className="dot pulse" />}
+                </button>
+              ))}
+            </>
+          )}
+          <div className="spacer" />
+          <button disabled={!p} onClick={() => show("项目设置")}>
+            <Settings2 />
+            {tr("项目设置 ")}
+          </button>
+          <div className="local">
+            <i className="dot" />
+            {tr(" 本地工作空间 ")}
+          </div>
         </div>
       </nav>
       {mobile && <div className="shade" onClick={() => toggle(false)} />}
@@ -482,7 +534,7 @@ function App() {
           close={() => setBoard(false)}
           select={(id, task) => {
             go(id);
-            open("任务");
+            workspace("任务");
             requestAnimationFrame(() =>
               document
                 .getElementById("task-" + task)
@@ -507,6 +559,34 @@ function App() {
               <button className="hamb" onClick={() => toggle(true)}>
                 <Menu />
               </button>
+              <div className="layoutActions">
+                {!focusMode && (
+                  <>
+                    <button
+                      className="toolSwitch"
+                      title={tr("工具栏")}
+                      aria-pressed={!settings.hideTools}
+                      onClick={() => change({ hideTools: !settings.hideTools })}
+                    >
+                      <PanelLeft />
+                    </button>
+                    <button
+                      className="roomSwitch"
+                      title={tr("频道栏")}
+                      aria-pressed={!settings.hideRooms}
+                      onClick={() => change({ hideRooms: !settings.hideRooms })}
+                    >
+                      <Columns2 />
+                    </button>
+                  </>
+                )}
+                <button
+                  title={focusMode ? tr("退出专注") : tr("专注模式")}
+                  onClick={() => focus(!focusMode)}
+                >
+                  {focusMode ? <Minimize2 /> : <Maximize2 />}
+                </button>
+              </div>
               {r.dm ? <Face who={r.dm} size={30} /> : <Hash />}
               <strong>{r.dm ? agent(r.dm).name : r.title}</strong>
               <div className="spacer" />
@@ -517,13 +597,13 @@ function App() {
                 </button>
               )}
               {r.stage && (
-                <button className="tag" onClick={() => open("任务")}>
+                <button className="tag" onClick={() => workspace("任务")}>
                   {tr(stages[r.stage])}
                 </button>
               )}
               <button
                 title={tr("工作区")}
-                onClick={() => open(panel ? "" : "团队")}
+                onClick={() => workspace(panel && !hidden ? "" : "团队")}
               >
                 <PanelRight />
               </button>
@@ -843,7 +923,7 @@ function App() {
               </div>
             </footer>
           </main>
-          {panel && (
+          {panel && !hidden && (
             <aside key={r.id}>
               <header>
                 <button
@@ -864,7 +944,7 @@ function App() {
                   </button>
                 ))}
                 <div className="spacer" />
-                <button onClick={() => open("")}>
+                <button onClick={() => workspace("")}>
                   <X />
                 </button>
               </header>
@@ -1431,6 +1511,13 @@ function Modal({
     [q, query] = useState(""),
     [path, root] = useState(""),
     [busy, wait] = useState(false);
+  if (modal === "外观设置")
+    return (
+      <Appearance
+        settings={db.appearance || defaults}
+        change={(patch) => act("appearance", { patch })}
+      />
+    );
   if (modal === "记忆库") return <Memory {...{ db, p, r, act }} />;
   if (modal === "用量统计") return <Usage api={api} db={db} act={act} />;
   if (modal === "Agent 中心") return <AgentCenter act={act} db={db} />;
