@@ -234,3 +234,39 @@ test("parallel tasks, isolated failure, retry and dependent integration", async 
   write(r.cwd, "a.cjs", "changed");
   await assert.rejects(f.archive(), /变化/);
 });
+test("concurrent changes reject reserved IDs before creating a room or starting work", async (t) => {
+  const home = temp(t),
+    repo = temp(t),
+    db = store(home),
+    p = project(repo);
+  p.rooms.push({
+    ...project(repo).rooms[0],
+    slug: "shared-api",
+    cwd: repo,
+    stage: "implement",
+  });
+  db.state.projects.push(p);
+  db.save();
+  db.close();
+  const app = await start(0, home);
+  t.after(() => app.stop());
+  const post = (action, slug) =>
+    fetch(app.url + "/api", {
+      method: "POST",
+      headers: { "x-mochi": "local" },
+      body: JSON.stringify({
+        action,
+        slug,
+        text: "request",
+        project: p.id,
+        room: p.rooms[0].id,
+      }),
+    }).then((r) => r.json());
+  for (const action of ["workflow", "init"]) {
+    assert.match((await post(action, "shared-api")).error, /变更 ID/);
+    assert.match((await post(action, "../bad")).error, /变更 ID/);
+  }
+  const rooms = (await post("state")).projects[0].rooms;
+  assert.equal(rooms.length, 2);
+  assert.equal(rooms[0].slug, undefined);
+});

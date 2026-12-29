@@ -13,7 +13,7 @@ import { createHmac } from "node:crypto";
 import { workbench } from "./code.mjs";
 import { remember } from "./memory.mjs";
 import { allowDrop } from "../shared/board.mjs";
-import { plan } from "./workflow.mjs";
+import { plan, checkChangeId } from "./workflow.mjs";
 import { inspect, files, initialize } from "./folders.mjs";
 import { registry } from "./agents.mjs";
 import { invoke } from "./runtime.mjs";
@@ -622,6 +622,8 @@ export async function start(
     const ctl = new AbortController();
     const flow = workflow(db, p, r, ctl.signal, agentRunner);
     if (action === "releasePlan") return planRelease(p, r, data.op);
+    if (action === "workflow" || action === "init")
+      checkChangeId(p, r, data.slug);
     if (action === "workflow") {
       check(!r.dm && !r.cwd && data.slug && text.trim(), "需求信息不完整");
       const change = room(data.slug, { roster: structuredClone(r.roster) });

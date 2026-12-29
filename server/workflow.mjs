@@ -65,6 +65,22 @@ export const skillStatus = () =>
       Boolean(skill(name)),
     ]),
   );
+export function checkChangeId(p, r, slug) {
+  check(
+    typeof slug === "string" && /^[a-z][a-z0-9-]{1,55}$/.test(slug),
+    "变更 ID 使用英文小写和短横线",
+  );
+  check(
+    !p.rooms.some(
+      (other) =>
+        other.id !== r.id &&
+        other.slug === slug &&
+        (other.cwd || other.busy === "init"),
+    ),
+    "该变更 ID 已被其他频道占用",
+  );
+  check(!fs.existsSync(file(p.root, specRoot({ slug }))), "该变更 ID 已存在");
+}
 const specRoot = (r) => "openspec/changes/" + r.slug;
 const open = (cwd, ...args) => run(cwd, "openspec", args);
 export function artifacts(r) {
@@ -485,11 +501,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       }
   }
   async function init() {
-    check(
-      /^[a-z][a-z0-9-]{1,55}$/.test(r.slug),
-      "变更 ID 使用英文小写和短横线",
-    );
-    check(!fs.existsSync(file(p.root, specRoot(r))), "该变更 ID 已存在");
+    checkChangeId(p, r, r.slug);
     check(
       (await git(p.root, "rev-parse", "--show-toplevel").catch(() => null)) ===
         p.root,
