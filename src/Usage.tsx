@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import "./usage.css";
-export default function Usage({ api, db }) {
-  const [en, english] = useState(false),
+export default function Usage({ api, db, act }) {
+  const en = db.language === "en",
     [group, setGroup] = useState("day"),
     [filters, filter] = useState<any>({}),
     [result, set] = useState<any>(),
@@ -100,7 +100,9 @@ export default function Usage({ api, db }) {
       <div className="row">
         <b>{t("按调用开始时间统计", "By call start time")}</b>
         <div className="spacer" />
-        <button onClick={() => english(!en)}>
+        <button
+          onClick={() => act("language", { language: en ? "zh-CN" : "en" })}
+        >
           {en ? "简体中文" : "English"}
         </button>
       </div>

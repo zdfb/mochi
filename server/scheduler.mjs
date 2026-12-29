@@ -18,7 +18,7 @@ export async function pressure() {
     return null;
   }
 }
-export function scheduler(state, measure = pressure) {
+export function scheduler(state, measure = pressure, changed = () => {}) {
   const queue = [];
   let running = 0,
     pumping = false,
@@ -41,7 +41,9 @@ export function scheduler(state, measure = pressure) {
     pumping = true;
     clearTimeout(timer);
     try {
+      const previous = level;
       level = await measure();
+      if (previous !== level) changed();
       if (level >= 2) {
         timer = setTimeout(pump, 3000);
         return;
@@ -50,11 +52,13 @@ export function scheduler(state, measure = pressure) {
         const item = queue.shift();
         item.signal.removeEventListener("abort", item.abort);
         running++;
+        changed();
         Promise.resolve()
           .then(item.work)
           .then(item.ok, item.fail)
           .finally(() => {
             running--;
+            changed();
             pump();
           });
       }
@@ -74,11 +78,13 @@ export function scheduler(state, measure = pressure) {
           const i = queue.indexOf(item);
           if (i >= 0) queue.splice(i, 1);
           if (!queue.length) clearTimeout(timer);
+          changed();
           fail(Error("排队已取消"));
         },
       };
       signal.addEventListener("abort", item.abort, { once: true });
       queue.push(item);
+      changed();
       pump();
     });
   }

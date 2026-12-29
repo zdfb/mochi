@@ -55,6 +55,10 @@ test("concurrent clients reconnect during a task and crash recovery never replay
 test("critical alerts omit user data, respect do not disturb and ignore ordinary chat", async () => {
   const { alertText } = await import("../server/alerts.mjs");
   assert.equal(alertText({}, {}), undefined);
+  assert.equal(
+    alertText({ language: "en" }, { error: "private log" }),
+    "Task needs attention",
+  );
   assert.equal(alertText({}, { stage: "approve" }), "方案等待审批");
   assert.equal(alertText({}, { stage: "accept" }), "变更等待验收");
   assert.equal(alertText({}, { error: "secret" }), "任务需要处理");

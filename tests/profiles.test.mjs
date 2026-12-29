@@ -136,7 +136,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":11,"output_tokens":4}}'
 `,
     { mode: 0o700 },
   );
-  const app = await start(0, home);
+  const app = await start(0, home, undefined, undefined, async () => 1);
   t.after(() => {
     app.stop();
     fs.rmSync(home, { recursive: true, force: true });

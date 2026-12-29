@@ -1,3 +1,4 @@
+import { tr } from "./locale";
 import Usage from "./Usage";
 import { capabilities } from "../shared/capabilities.mjs";
 import Memory from "./Memory";
@@ -95,7 +96,7 @@ function App() {
   const [code, showCode] = useState(false),
     dirty = useRef(false);
   function leave() {
-    if (dirty.current && !confirm("离开会放弃尚未保存的代码修改，继续？"))
+    if (dirty.current && !confirm(tr("离开会放弃尚未保存的代码修改，继续？")))
       return false;
     showCode(false);
     return true;
@@ -152,7 +153,10 @@ function App() {
   );
   const refresh = async () => {
     try {
-      setDB(await api("state"));
+      const next = await api("state");
+      document.documentElement.lang = next.language || "zh-CN";
+      document.title = tr("Mochi · 研发小队");
+      setDB(next);
     } catch (e: any) {
       warn(e.message);
     }
@@ -285,29 +289,42 @@ function App() {
             <i />
           </span>
           Mochi
-          <button title="切换主题" onClick={() => theme(!dark)}>
+          <button
+            style={{ fontSize: 12 }}
+            title={db.language === "en" ? "简体中文" : "English"}
+            onClick={() =>
+              act("language", {
+                language: db.language === "en" ? "zh-CN" : "en",
+              })
+            }
+          >
+            {db.language === "en" ? "中" : "EN"}
+          </button>
+          <button title={tr("切换主题")} onClick={() => theme(!dark)}>
             {dark ? <Sun /> : <Moon />}
           </button>
         </div>
         <button onClick={() => show("搜索")}>
           <Search />
-          搜索消息 <kbd>⌘ K</kbd>
+          {tr("搜索消息 ")}
+          <kbd>⌘ K</kbd>
         </button>
         <button onClick={() => show("收件箱")}>
           <Inbox />
-          收件箱 {!!pending.length && <b className="count">{pending.length}</b>}
+          {tr("收件箱 ")}
+          {!!pending.length && <b className="count">{pending.length}</b>}
         </button>
         <button disabled={!p} onClick={() => show("记忆库")}>
           <BookOpen />
-          记忆库
+          {tr("记忆库 ")}
         </button>
         <button onClick={() => show("用量统计")}>
           <ChartColumn />
-          用量统计
+          {tr("用量统计 ")}
         </button>
         <button onClick={() => show("Agent 中心")}>
           <Settings2 />
-          Agent 中心
+          {tr("Agent 中心 ")}
         </button>
         <button
           disabled={!p}
@@ -319,7 +336,7 @@ function App() {
           }}
         >
           <ListChecks />
-          {board ? "返回聊天" : "任务看板"}
+          {board ? tr("返回聊天") : tr("任务看板")}
         </button>
         <button
           disabled={!p}
@@ -334,15 +351,15 @@ function App() {
           }}
         >
           <FileCode2 />
-          代码工作台
+          {tr("代码工作台 ")}
         </button>
         <button disabled={!p} onClick={() => show("办公室")}>
           <House />
-          小队办公室
+          {tr("小队办公室 ")}
         </button>
         <h4>
-          我的项目
-          <button title="打开文件夹" onClick={() => show("打开文件夹")}>
+          {tr("我的项目 ")}
+          <button title={tr("打开文件夹")} onClick={() => show("打开文件夹")}>
             <Plus />
           </button>
         </h4>
@@ -373,7 +390,7 @@ function App() {
                   onClick={() => show("新频道")}
                 >
                   <Plus />
-                  新建频道
+                  {tr("新建频道 ")}
                 </button>
               </>
             )}
@@ -381,7 +398,7 @@ function App() {
         ))}
         {p && (
           <>
-            <h4>私信</h4>
+            <h4>{tr("私信")}</h4>
             {team.map((a) => (
               <button
                 className={r.dm === a.id ? "selected" : ""}
@@ -398,15 +415,18 @@ function App() {
         <div className="spacer" />
         <button disabled={!p} onClick={() => show("项目设置")}>
           <Settings2 />
-          项目设置
+          {tr("项目设置 ")}
         </button>
         <div className="local">
-          <i className="dot" /> 本地工作空间
+          <i className="dot" />
+          {tr(" 本地工作空间 ")}
         </div>
       </nav>
       {mobile && <div className="shade" onClick={() => toggle(false)} />}
       {code && p ? (
-        <React.Suspense fallback={<main className="center">加载编辑器…</main>}>
+        <React.Suspense
+          fallback={<main className="center">{tr("加载编辑器…")}</main>}
+        >
           <Code {...{ act, r, dirty, dark, p }} back={leave} />
         </React.Suspense>
       ) : board && p ? (
@@ -427,11 +447,11 @@ function App() {
       ) : welcome ? (
         <main className="center">
           <Squad />
-          <h1>欢迎来到 Mochi</h1>
-          <p>打开任意文件夹，和你的 AI 小队一起工作。</p>
+          <h1>{tr("欢迎来到 Mochi")}</h1>
+          <p>{tr("打开任意文件夹，和你的 AI 小队一起工作。")}</p>
           <button className="primary" onClick={() => show("打开文件夹")}>
             <FolderGit2 />
-            打开文件夹
+            {tr("打开文件夹 ")}
           </button>
         </main>
       ) : (
@@ -447,15 +467,18 @@ function App() {
               {!r.dm && !r.stage && (
                 <button className="primary" onClick={() => show("发起需求")}>
                   <Plus />
-                  发起需求
+                  {tr("发起需求 ")}
                 </button>
               )}
               {r.stage && (
                 <button className="tag" onClick={() => open("任务")}>
-                  {stages[r.stage]}
+                  {tr(stages[r.stage])}
                 </button>
               )}
-              <button title="工作区" onClick={() => open(panel ? "" : "团队")}>
+              <button
+                title={tr("工作区")}
+                onClick={() => open(panel ? "" : "团队")}
+              >
                 <PanelRight />
               </button>
             </header>
@@ -463,9 +486,9 @@ function App() {
               <div className="bar">
                 <button onClick={() => reply("")}>
                   <ArrowLeft />
-                  返回频道
+                  {tr("返回频道 ")}
                 </button>
-                子讨论
+                {tr("子讨论 ")}
               </div>
             )}
             <div className="feed">
@@ -474,42 +497,44 @@ function App() {
                   {r.dm ? <Face who={r.dm} size={90} /> : <Squad />}
                   <h2>
                     {r.dm
-                      ? "和 " + agent(r.dm).name + " 聊聊"
-                      : "欢迎来到 " + r.title}
+                      ? tr("和 ") + agent(r.dm).name + tr(" 聊聊")
+                      : tr("欢迎来到 ") + r.title}
                   </h2>
                   <p>
                     {r.dm
                       ? agent(r.dm).role + " · " + labels[agent(r.dm).provider]
-                      : "在这里讨论想法、分配任务，一起把需求变成代码。"}
+                      : tr("在这里讨论想法、分配任务，一起把需求变成代码。")}
                   </p>
                   <div className="row">
                     {!r.dm && (
                       <button className="pill" onClick={() => show("发起需求")}>
                         <Flower2 />
-                        发起新需求
+                        {tr("发起新需求 ")}
                       </button>
                     )}
                     <button
                       className="pill"
                       onClick={() => {
-                        draft("请介绍一下当前项目的目录结构和主要功能。");
+                        draft(tr("请介绍一下当前项目的目录结构和主要功能。"));
                         input.current?.focus();
                       }}
                     >
                       <FolderGit2 />
-                      了解项目
+                      {tr("了解项目 ")}
                     </button>
                     {!r.dm && (
                       <button className="pill" onClick={() => mention("all")}>
                         <Users />
-                        圆桌讨论
+                        {tr("圆桌讨论 ")}
                       </button>
                     )}
                   </div>
                 </div>
               )}
               {visible.length > shown && (
-                <button onClick={() => more(shown + 80)}>查看更早消息</button>
+                <button onClick={() => more(shown + 80)}>
+                  {tr("查看更早消息")}
+                </button>
               )}
               {visible.slice(-shown).map((m) => {
                 const a = agent(m.from),
@@ -522,23 +547,23 @@ function App() {
                       </button>
                     ) : (
                       <div className={"initial " + m.from}>
-                        {m.from === "you" ? "我" : <Check />}
+                        {m.from === "you" ? tr("我") : <Check />}
                       </div>
                     )}
                     <div className="msg">
                       <strong>
-                        {a?.name || (m.from === "you" ? "我" : "Mochi")}
+                        {a?.name || (m.from === "you" ? tr("我") : "Mochi")}
                       </strong>{" "}
                       {a && <small>{a.role}</small>}{" "}
                       {m.context && (
                         <small>
-                          {m.provider} · {m.context}
+                          {m.provider} · {tr(m.context)}
                           {m.usage?.input != null
                             ? " · " +
                               m.usage.input +
-                              " 输入 / " +
+                              tr(" 输入 / ") +
                               (m.usage.output ?? "—") +
-                              " 输出"
+                              tr(" 输出")
                             : ""}
                         </small>
                       )}
@@ -560,7 +585,8 @@ function App() {
                       {!m.pending && (
                         <details className="message-tools">
                           <summary>
-                            {m.pinned ? "已固定 · " : ""}消息操作
+                            {m.pinned ? tr("已固定 · ") : ""}
+                            {tr("消息操作 ")}
                           </summary>
                           <button
                             onClick={async () => {
@@ -575,15 +601,15 @@ function App() {
                                 show("记忆库");
                             }}
                           >
-                            保存为候选记忆
+                            {tr("保存为候选记忆 ")}
                           </button>
                           <button onClick={() => act("pin", { message: m.id })}>
-                            {m.pinned ? "取消固定" : "固定"}
+                            {m.pinned ? tr("取消固定") : tr("固定")}
                           </button>
                           <button
                             onClick={() => act("fork", { message: m.id })}
                           >
-                            从这里分叉
+                            {tr("从这里分叉 ")}
                           </button>
                           <button
                             onClick={() => {
@@ -591,7 +617,7 @@ function App() {
                               input.current?.focus();
                             }}
                           >
-                            编辑重发
+                            {tr("编辑重发 ")}
                           </button>
                           <button
                             onClick={() => {
@@ -601,7 +627,7 @@ function App() {
                               input.current?.focus();
                             }}
                           >
-                            引用
+                            {tr("引用 ")}
                           </button>
                           {m.from === "you" && (
                             <button
@@ -609,7 +635,7 @@ function App() {
                                 act("chat", { text: m.text, thread })
                               }
                             >
-                              重新发送
+                              {tr("重新发送 ")}
                             </button>
                           )}
                         </details>
@@ -621,7 +647,7 @@ function App() {
                           onClick={() => reply(m.id)}
                         >
                           <MessageCircle />
-                          {n || "回复"}
+                          {n || tr("回复")}
                         </button>
                       )}
                     </div>
@@ -641,26 +667,33 @@ function App() {
               {r.busy && (
                 <div className="bar">
                   <i className="dot pulse" />
-                  {ops[r.busy]}
+                  {tr(ops[r.busy])}
+                  {db.resources.level >= 2 && db.resources.queued > 0 && (
+                    <small role="status">
+                      {tr("内存压力较高，新任务暂缓启动")} ·{" "}
+                      {db.resources.queued}
+                    </small>
+                  )}
                   <button onClick={() => act("stop")}>
                     <Square />
-                    停止
+                    {tr("停止 ")}
                   </button>
                 </div>
               )}
               {!!r.queue?.length && (
                 <details>
                   <summary>
-                    等待发送 · {r.queue.length} {r.paused ? "已暂停" : ""}
+                    {tr("等待发送 · ")}
+                    {r.queue.length} {r.paused ? tr("已暂停") : ""}
                   </summary>
                   <button onClick={() => act("pauseQueue")}>
-                    {r.paused ? "继续发送" : "暂停队列"}
+                    {r.paused ? tr("继续发送") : tr("暂停队列")}
                   </button>
                   {r.queue.map((item, i) => (
                     <div key={i}>
                       {item.text.slice(0, 80)}
                       <button onClick={() => act("drop", { index: i })}>
-                        移除
+                        {tr("移除 ")}
                       </button>
                     </div>
                   ))}
@@ -683,10 +716,10 @@ function App() {
                   }}
                   placeholder={
                     thread
-                      ? "回复子讨论…"
+                      ? tr("回复子讨论…")
                       : r.dm
-                        ? "发消息给 " + agent(r.dm).name
-                        : "给小队发消息，输入 @ 提及成员…"
+                        ? tr("发消息给 ") + agent(r.dm).name
+                        : tr("给小队发消息，输入 @ 提及成员…")
                   }
                 />
                 {/@[^\s]*$/.test(text) && !r.dm && (
@@ -731,9 +764,9 @@ function App() {
                         value={r.mode}
                         onChange={(e) => act("mode", { mode: e.target.value })}
                       >
-                        <option value="lead">负责人协调</option>
-                        <option value="mention">仅提及</option>
-                        <option value="round">圆桌讨论</option>
+                        <option value="lead">{tr("负责人协调")}</option>
+                        <option value="mention">{tr("仅提及")}</option>
+                        <option value="round">{tr("圆桌讨论")}</option>
                       </select>
                     </>
                   )}
@@ -741,7 +774,7 @@ function App() {
                   <button
                     className="primary send"
                     disabled={!text.trim()}
-                    title={r.busy ? "排队发送" : "发送"}
+                    title={r.busy ? tr("排队发送") : tr("发送")}
                     onClick={send}
                   >
                     <ArrowUp />
@@ -754,7 +787,7 @@ function App() {
             <aside key={r.id}>
               <header>
                 <button
-                  title="团队"
+                  title={tr("团队")}
                   className={panel === "团队" ? "on" : ""}
                   onClick={() => open("团队")}
                 >
@@ -763,7 +796,7 @@ function App() {
                 {panels.map(([label, Icon]) => (
                   <button
                     key={label}
-                    title={label}
+                    title={tr(label)}
                     className={panel === label ? "on" : ""}
                     onClick={() => open(label)}
                   >
@@ -800,7 +833,12 @@ function App() {
             }
           >
             <header>
-              <strong>{agent(modal)?.name || modal}</strong>
+              <strong>
+                {agent(modal)?.name ||
+                  (modal.startsWith("交接 T")
+                    ? modal.replace("交接", tr("交接"))
+                    : tr(modal))}
+              </strong>
               <div className="spacer" />
               <button onClick={() => show("")}>
                 <X />
@@ -828,7 +866,7 @@ function Questions({ m, r, act }) {
     r.messages.filter((x) => x.questions).at(-1).id === m.id;
   return (
     <div className="card">
-      <b>需求确认</b>
+      <b>{tr("需求确认")}</b>
       {m.questions.map((q, i) => (
         <div key={i}>
           <p>
@@ -843,13 +881,13 @@ function Questions({ m, r, act }) {
                 onClick={() => set({ ...answers, [i]: v })}
               >
                 {v}
-                {!j ? " · 推荐" : ""}
+                {!j ? tr(" · 推荐") : ""}
               </button>
             ))}
           </div>
           {enabled && (
             <input
-              placeholder="或输入你的答案"
+              placeholder={tr("或输入你的答案")}
               value={answers[i] || ""}
               onChange={(e) => set({ ...answers, [i]: e.target.value })}
             />
@@ -868,7 +906,7 @@ function Questions({ m, r, act }) {
             })
           }
         >
-          提交本轮回答
+          {tr("提交本轮回答 ")}
         </button>
       )}
     </div>
@@ -885,7 +923,7 @@ function Progress({ p, r, act, open, show }) {
       <div className="trail">
         {Object.entries(stages).map(([k, label]) => (
           <span key={k} className={s === k ? "here" : ""}>
-            {label}
+            {tr(label)}
           </span>
         ))}
       </div>
@@ -896,13 +934,13 @@ function Progress({ p, r, act, open, show }) {
         />
       )}
       <p>
-        {stages[s]}{" "}
+        {tr(stages[s])}{" "}
         {r.tasks?.length > 0 &&
           " · " +
             r.tasks.filter((t) => t.status === "done").length +
             "/" +
             r.tasks.length +
-            " 项已完成"}
+            tr(" 项已完成")}
       </p>
       <div className="row">
         {s === "clarify" && (
@@ -912,7 +950,7 @@ function Progress({ p, r, act, open, show }) {
               disabled={r.busy}
               onClick={() => act("clarify", {})}
             >
-              继续澄清
+              {tr("继续澄清 ")}
             </button>
             <button
               className="primary"
@@ -921,17 +959,17 @@ function Progress({ p, r, act, open, show }) {
               }
               onClick={() => act("propose")}
             >
-              确认需求并生成方案
+              {tr("确认需求并生成方案 ")}
             </button>
           </>
         )}
         {s === "approve" && (
           <>
             <button className="primary" onClick={() => open("规格")}>
-              审核规格
+              {tr("审核规格 ")}
             </button>
             <button disabled={r.busy} onClick={() => show("修改方案")}>
-              要求修改
+              {tr("要求修改 ")}
             </button>
           </>
         )}
@@ -941,17 +979,17 @@ function Progress({ p, r, act, open, show }) {
             disabled={r.busy}
             onClick={() => (p.command ? act("execute") : show("项目设置"))}
           >
-            {p.command ? "执行任务并审查" : "设置验证命令"}
+            {p.command ? tr("执行任务并审查") : tr("设置验证命令")}
           </button>
         )}
         {s === "review" && (
           <button disabled={r.busy} onClick={() => act("review")}>
-            重新审查
+            {tr("重新审查 ")}
           </button>
         )}
         {["review", "accept", "implement"].includes(s) && (
           <button disabled={r.busy} onClick={() => show("修复任务")}>
-            添加修复
+            {tr("添加修复 ")}
           </button>
         )}
         {s === "accept" && (
@@ -960,7 +998,7 @@ function Progress({ p, r, act, open, show }) {
             className="primary"
             onClick={() => act("archive")}
           >
-            验收并归档
+            {tr("验收并归档 ")}
           </button>
         )}
         {s === "archived" && (
@@ -968,14 +1006,15 @@ function Progress({ p, r, act, open, show }) {
             className="primary"
             disabled={r.busy}
             onClick={() => {
-              if (confirm("快进合并到原仓库当前分支？")) act("merge");
+              if (confirm(tr("快进合并到原仓库当前分支？"))) act("merge");
             }}
           >
-            快进合并
+            {tr("快进合并 ")}
           </button>
         )}
         <button onClick={() => open("任务")}>
-          工作区 <ChevronRight />
+          {tr("工作区 ")}
+          <ChevronRight />
         </button>
       </div>
     </div>
@@ -989,7 +1028,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
     [query, search] = useState(""),
     [preview, flip] = useState(false);
   async function load() {
-    if (panel === "Diff") set((await act("diff")) || "暂无差异");
+    if (panel === "Diff") set((await act("diff")) || tr("暂无差异"));
     if (panel === "文件") list((await act("files")) || []);
     if (panel === "规格" && r.stage && r.stage !== "clarify") {
       const data = await act("docs");
@@ -1006,13 +1045,16 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
   if (panel === "团队")
     return (
       <>
-        <h4>小队成员 · {team.length}</h4>
+        <h4>
+          {tr("小队成员 · ")}
+          {team.length}
+        </h4>
         <button className="pill" onClick={() => show("频道团队")}>
           {r.approved
-            ? "查看已锁定团队"
+            ? tr("查看已锁定团队")
             : r.roster
-              ? "编辑频道团队"
-              : "自定义频道团队"}
+              ? tr("编辑频道团队")
+              : tr("自定义频道团队")}
         </button>
         {team.map((a) => (
           <button className="member" key={a.id} onClick={() => show(a.id)}>
@@ -1027,32 +1069,33 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                 {a.id === (r.roster?.lead || p.lead || "Momo") ? " · Lead" : ""}
               </b>
               <small>
-                {a.group && a.group + (a.captain ? "组长" : "") + " · "}
+                {a.group && a.group + (a.captain ? tr("组长") : "") + " · "}
                 {a.role}
               </small>
             </div>
-            <span>{activity(a)}</span>
+            <span>{tr(activity(a))}</span>
           </button>
         ))}
         <hr />
-        <h4>当前工作区</h4>
+        <h4>{tr("当前工作区")}</h4>
         <div className="card">
           <b>
             <GitBranch />
             {r.branch || p.name}
           </b>
-          <p>{r.stage ? stages[r.stage] : "自由讨论"}</p>
+          <p>{r.stage ? tr(stages[r.stage]) : tr("自由讨论")}</p>
           <small>
-            {p.info?.ready ? "Git 已就绪" : "普通文件夹"} ·{" "}
+            {p.info?.ready ? tr("Git 已就绪") : tr("普通文件夹")} ·{" "}
             {p.info?.detected.join(" · ")}
           </small>
           <small>
-            {r.calls || 0} / {p.budget} 次调用
+            {r.calls || 0} / {p.budget}
+            {tr(" 次调用 ")}
           </small>
         </div>
         <button className="pill" onClick={() => show("办公室")}>
           <House />
-          进入办公室
+          {tr("进入办公室 ")}
         </button>
       </>
     );
@@ -1060,10 +1103,10 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
   return (
     <>
       <div className="row">
-        <h3>{panel}</h3>
+        <h3>{tr(panel)}</h3>
         <div className="spacer" />
         {["文件", "Diff", "规格"].includes(panel) && (
-          <button onClick={load}>刷新</button>
+          <button onClick={load}>{tr("刷新")}</button>
         )}
       </div>
       <small>{r.cwd || p.root}</small>
@@ -1073,7 +1116,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
             <select
               value={name}
               onChange={(e) => {
-                if (changed && !confirm("放弃未保存的修改？")) return;
+                if (changed && !confirm(tr("放弃未保存的修改？"))) return;
                 pick(e.target.value);
                 set(docs.docs[e.target.value]);
               }}
@@ -1084,7 +1127,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
             </select>
             <div className="row">
               <button onClick={() => flip(!preview)}>
-                {preview ? "源码" : "预览"}
+                {preview ? tr("源码") : tr("预览")}
               </button>
               {r.stage === "approve" && (
                 <>
@@ -1101,7 +1144,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                         load();
                     }}
                   >
-                    保存修改
+                    {tr("保存修改 ")}
                   </button>
                   <button
                     className="primary"
@@ -1112,11 +1155,11 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                       if (
                         docs.temporary > docs.limit &&
                         !confirm(
-                          "本次需要 " +
+                          tr("本次需要 ") +
                             docs.temporary +
-                            " 名临时成员，超过预授权的 " +
+                            tr(" 名临时成员，超过预授权的 ") +
                             docs.limit +
-                            " 名。仅为本次变更批准扩员？",
+                            tr(" 名。仅为本次变更批准扩员？"),
                         )
                       )
                         return;
@@ -1129,7 +1172,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                       });
                     }}
                   >
-                    批准实施
+                    {tr("批准实施 ")}
                   </button>
                 </>
               )}
@@ -1137,12 +1180,15 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
             {docs.staffingError && <p className="bad">{docs.staffingError}</p>}
             {!!docs.temporary && (
               <p>
-                临时成员 {docs.temporary} 名 · 预授权 {docs.limit} 名 ·
-                继承默认执行者配置
+                {tr("临时成员 ")}
+                {docs.temporary}
+                {tr(" 名 · 预授权 ")}
+                {docs.limit}
+                {tr(" 名 · 继承默认执行者配置 ")}
               </p>
             )}
             {!docs.hash && r.stage === "approve" && (
-              <p className="bad">请先填写并保存 STANDARDS.md</p>
+              <p className="bad">{tr("请先填写并保存 STANDARDS.md")}</p>
             )}
             {preview ? (
               <Markdown skipHtml>{body}</Markdown>
@@ -1156,13 +1202,13 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
             )}
           </>
         ) : (
-          <p>生成方案后，在这里审核规格。</p>
+          <p>{tr("生成方案后，在这里审核规格。")}</p>
         ))}
       {panel === "文件" && (
         <>
           <input
             value={query}
-            placeholder="搜索已跟踪的文件"
+            placeholder={tr("搜索已跟踪的文件")}
             onChange={(e) => search(e.target.value)}
           />
           <div className="tree">
@@ -1186,7 +1232,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
       {["文件", "Diff"].includes(panel) && <pre>{body}</pre>}
       {panel === "终端" && (
         <>
-          <p>在此目录执行单次 shell 命令，请只运行可信命令。</p>
+          <p>{tr("在此目录执行单次 shell 命令，请只运行可信命令。")}</p>
           {r.console?.map((c, i) => (
             <pre key={i}>
               $ {c.command} · {c.code}
@@ -1207,7 +1253,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
               onChange={(e) => set(e.target.value)}
             />
             <button className="primary" disabled={r.busy}>
-              运行命令
+              {tr("运行命令 ")}
             </button>
           </form>
         </>
@@ -1215,7 +1261,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
       {panel === "任务" && (
         <>
           {!r.stage ? (
-            <p>在项目频道发起需求后，这里会展示阶段与任务依赖。</p>
+            <p>{tr("在项目频道发起需求后，这里会展示阶段与任务依赖。")}</p>
           ) : (
             <>
               <Progress {...{ p, r, act, open, show }} />
@@ -1227,7 +1273,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                   </b>
                   <p>
                     {team.find((a) => a.id === t.owner)?.name} ·{" "}
-                    {statusText[t.status]}{" "}
+                    {tr(statusText[t.status])}{" "}
                     {t.deps.length
                       ? " ← " + t.deps.map((x) => "T" + x).join(" + ")
                       : ""}
@@ -1237,11 +1283,11 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                   <Logs logs={t.logs} />
                   <div className="row">
                     <button onClick={() => reply("task-" + t.id)}>
-                      子讨论
+                      {tr("子讨论 ")}
                     </button>
                     {!r.busy && ["ready", "failed"].includes(t.status) && (
                       <button onClick={() => show("交接 T" + t.id)}>
-                        交接
+                        {tr("交接 ")}
                       </button>
                     )}
                   </div>
@@ -1251,7 +1297,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
               {Object.entries(r.reviews || {}).map(([axis, val]: any) => (
                 <details key={axis}>
                   <summary>
-                    {axis} · {val.pass ? "通过" : "阻塞"}
+                    {axis} · {val.pass ? tr("通过") : tr("阻塞")}
                   </summary>
                   <Markdown>{val.report}</Markdown>
                 </details>
@@ -1259,12 +1305,13 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
               {r.reviewHistory?.map((entry, i) => (
                 <details key={i}>
                   <summary>
-                    审查历史 #{i + 1} · {entry.commit.slice(0, 8)}
+                    {tr("审查历史 #")}
+                    {i + 1} · {entry.commit.slice(0, 8)}
                   </summary>
                   {Object.entries(entry.reviews).map(([axis, val]: any) => (
                     <div key={axis}>
                       <b>
-                        {axis} · {val.pass ? "通过" : "阻塞"}
+                        {axis} · {val.pass ? tr("通过") : tr("阻塞")}
                       </b>
                       <p>{val.report}</p>
                     </div>
@@ -1277,13 +1324,15 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                   onClick={() => {
                     if (
                       confirm(
-                        "清除审批和当前任务队列，保留已提交代码，重新审核？",
+                        tr(
+                          "清除审批和当前任务队列，保留已提交代码，重新审核？",
+                        ),
                       )
                     )
                       act("reopen");
                   }}
                 >
-                  重新开放规格
+                  {tr("重新开放规格 ")}
                 </button>
               )}
             </>
@@ -1325,7 +1374,7 @@ function Modal({
     [path, root] = useState(""),
     [busy, wait] = useState(false);
   if (modal === "记忆库") return <Memory {...{ db, p, r, act }} />;
-  if (modal === "用量统计") return <Usage api={api} db={db} />;
+  if (modal === "用量统计") return <Usage api={api} db={db} act={act} />;
   if (modal === "Agent 中心") return <AgentCenter act={act} db={db} />;
   const a = agent(modal);
   if (a)
@@ -1334,13 +1383,13 @@ function Modal({
         <Face who={a.id} size={100} />
         <h2>{a.name}</h2>
         <p>
-          {a.role} · {labels[a.provider]} · {activity(a)}
+          {a.role} · {labels[a.provider]} · {tr(activity(a))}
         </p>
         <button className="primary" onClick={() => dm(a)}>
           <MessagesSquare />
-          发送私信
+          {tr("发送私信 ")}
         </button>
-        <button onClick={() => show("项目设置")}>配置成员</button>
+        <button onClick={() => show("项目设置")}>{tr("配置成员")}</button>
       </div>
     );
   if (modal === "办公室")
@@ -1353,7 +1402,7 @@ function Modal({
               <i>✦</i>
             </div>
             <b>{m.name}</b>
-            <small>{activity(m)}</small>
+            <small>{tr(activity(m))}</small>
           </button>
         ))}
       </div>
@@ -1362,18 +1411,18 @@ function Modal({
     return (
       <>
         <fieldset>
-          <legend>后台与通知</legend>
+          <legend>{tr("后台与通知")}</legend>
           <label>
-            系统通知
+            {tr("系统通知 ")}
             <select
               value={db.notifications || "critical"}
               onChange={(e) =>
                 act("lifecycle", { notifications: e.target.value })
               }
             >
-              <option value="critical">仅错误、审批与验收</option>
-              <option value="all">所有任务结束时</option>
-              <option value="silent">勿扰</option>
+              <option value="critical">{tr("仅错误、审批与验收")}</option>
+              <option value="all">{tr("所有任务结束时")}</option>
+              <option value="silent">{tr("勿扰")}</option>
             </select>
           </label>
           <label>
@@ -1384,18 +1433,18 @@ function Modal({
                 act("lifecycle", { stopWhenIdle: e.target.checked })
               }
             />
-            所有窗口关闭后，服务空闲 1 分钟自动停止
+            {tr("所有窗口关闭后，服务空闲 1 分钟自动停止 ")}
           </label>
         </fieldset>
         {pending.length ? (
           pending.map((x) => (
             <button className="item" key={x.id} onClick={() => go(x.id)}>
               {x.project} / {x.title}
-              <small>{x.error || stages[x.stage]}</small>
+              <small>{x.error || tr(stages[x.stage])}</small>
             </button>
           ))
         ) : (
-          <p>没有待处理的事项。</p>
+          <p>{tr("没有待处理的事项。")}</p>
         )}
       </>
     );
@@ -1404,7 +1453,7 @@ function Modal({
       <>
         <input
           autoFocus
-          placeholder="搜索所有项目中的消息"
+          placeholder={tr("搜索所有项目中的消息")}
           value={q}
           onChange={(e) => query(e.target.value)}
         />
@@ -1460,7 +1509,7 @@ function Modal({
     <form onSubmit={submit}>
       {modal === "打开文件夹" && (
         <>
-          <label>本地文件夹路径</label>
+          <label>{tr("本地文件夹路径")}</label>
           <input
             autoFocus
             required
@@ -1479,52 +1528,61 @@ function Modal({
                 )
               }
             >
-              选择文件夹
+              {tr("选择文件夹 ")}
             </button>
           }
           <p>
-            无需 Git。打开只执行本地扫描。启动任务后，代码上下文会交给你配置的
-            Agent，验证命令会在本机执行。
+            {tr(
+              "无需 Git。打开只执行本地扫描。启动任务后，代码上下文会交给你配置的 Agent，验证命令会在本机执行。 ",
+            )}
           </p>
         </>
       )}
       {modal === "新频道" && (
-        <input name="title" required autoFocus placeholder="频道名称" />
+        <input name="title" required autoFocus placeholder={tr("频道名称")} />
       )}
       {modal === "发起需求" && (
         <>
           {!p.info?.ready && (
             <div className="card">
-              聊天和浏览无需 Git。执行变更需要已提交的仓库。
+              {tr("聊天和浏览无需 Git。执行变更需要已提交的仓库。 ")}
               <button type="button" onClick={() => act("inspect")}>
-                重新检测
+                {tr("重新检测 ")}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   if (
                     confirm(
-                      "在所选文件夹初始化 Git 并创建空提交？已有文件不会自动加入，请自行检查并提交源码。",
+                      tr(
+                        "在所选文件夹初始化 Git 并创建空提交？已有文件不会自动加入，请自行检查并提交源码。",
+                      ),
                     )
                   )
                     act("initialize");
                 }}
               >
-                初始化 Git
+                {tr("初始化 Git ")}
               </button>
             </div>
           )}
-          <label>OpenSpec 变更 ID</label>
+          <label>{tr("OpenSpec 变更 ID")}</label>
           <input
             required
             pattern="[a-z][a-z0-9\-]{1,55}"
             name="slug"
             placeholder="add-team-roles"
           />
-          <label>你想和团队一起做什么？</label>
-          <textarea name="text" required placeholder="描述你的需求和限制…" />
+          <label>{tr("你想和团队一起做什么？")}</label>
+          <textarea
+            name="text"
+            required
+            placeholder={tr("描述你的需求和限制…")}
+          />
           <small>
-            从项目大厅发起时会新建频道。使用已提交的版本创建独立分支和工作树。
+            {tr(
+              "从项目大厅发起时会新建频道。使用已提交的版本创建独立分支和工作树。 ",
+            )}
           </small>
         </>
       )}
@@ -1539,15 +1597,15 @@ function Modal({
       )}
       {(modal.startsWith("交接") ||
         ["修复任务", "修改方案"].includes(modal)) && (
-        <textarea required name="text" placeholder="补充说明…" />
+        <textarea required name="text" placeholder={tr("补充说明…")} />
       )}
       {(modal === "项目设置" || scoped) && (
         <>
           {scoped && (
             <p>
               {r.approved
-                ? "团队已随规格审批锁定。"
-                : "保存后本频道使用独立配置，项目默认团队保持不变。"}
+                ? tr("团队已随规格审批锁定。")
+                : tr("保存后本频道使用独立配置，项目默认团队保持不变。")}
             </p>
           )}
           {scoped && r.roster && !r.approved && (
@@ -1555,20 +1613,25 @@ function Modal({
               type="button"
               onClick={async () => {
                 if (
-                  confirm("恢复项目团队？将移除本频道的独立设置。") &&
+                  confirm(tr("恢复项目团队？将移除本频道的独立设置。")) &&
                   (await act("roster", { reset: true }))
                 )
                   show("");
               }}
             >
-              恢复项目团队
+              {tr("恢复项目团队 ")}
             </button>
           )}
           <fieldset disabled={scoped && !!r.approved}>
             <details>
-              <summary>全局成员库 · {db.library?.length || 0}</summary>
+              <summary>
+                {tr("全局成员库 · ")}
+                {db.library?.length || 0}
+              </summary>
               <p>
-                在成员高级设置中保存模板。添加时创建独立身份，不复制账号与记忆。
+                {tr(
+                  "在成员高级设置中保存模板。添加时创建独立身份，不复制账号与记忆。 ",
+                )}
               </p>
               {db.library?.map((x) => (
                 <div key={x.name} className="account">
@@ -1591,27 +1654,27 @@ function Modal({
                       });
                     }}
                   >
-                    添加到团队
+                    {tr("添加到团队 ")}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      if (confirm("删除此全局模板？现有成员不受影响。"))
+                      if (confirm(tr("删除此全局模板？现有成员不受影响。")))
                         act("library", { op: "remove", name: x.name });
                     }}
                   >
-                    删除模板
+                    {tr("删除模板 ")}
                   </button>
                 </div>
               ))}
             </details>
             <label>
-              技能 ·{" "}
+              {tr("技能 ·")}{" "}
               {Object.entries(db.skills)
-                .map(([key, v]) => key + (v ? " ✓" : " 内置流程"))
+                .map(([key, v]) => key + (v ? " ✓" : tr(" 内置流程")))
                 .join(" · ")}
               <br />
-              团队 · 名字 / 职责 / CLI
+              {tr("团队 · 名字 / 职责 / CLI ")}
             </label>
             <div className="roles">
               {Object.entries({
@@ -1621,7 +1684,7 @@ function Modal({
                 spec: "规格审查",
               }).map(([k, v]) => (
                 <label key={k}>
-                  {v}
+                  {tr(v)}
                   <select
                     value={
                       cfg[k] ||
@@ -1663,7 +1726,7 @@ function Modal({
                         {Object.keys(labels).map((id) => (
                           <option value={id} key={id}>
                             {labels[id]}
-                            {db.available[id] ? "" : " · 未安装"}
+                            {db.available[id] ? "" : tr(" · 未安装")}
                           </option>
                         ))}
                       </select>
@@ -1678,10 +1741,13 @@ function Modal({
                   })}
                 </div>
                 <details>
-                  <summary>{a.name} · 高级设置</summary>
+                  <summary>
+                    {a.name}
+                    {tr(" · 高级设置")}
+                  </summary>
                   <div className="roles">
                     <label>
-                      备用配置
+                      {tr("备用配置 ")}
                       <select
                         value={a.backup || ""}
                         onChange={(e) => {
@@ -1689,7 +1755,7 @@ function Modal({
                           update({ ...cfg });
                         }}
                       >
-                        <option value="">不自动交接</option>
+                        <option value="">{tr("不自动交接")}</option>
                         {cfg.team
                           .filter((x) => x.id !== a.id)
                           .map((x) => (
@@ -1700,9 +1766,9 @@ function Modal({
                       </select>
                     </label>
                     <label>
-                      小组
+                      {tr("小组 ")}
                       <input
-                        placeholder="默认不分组"
+                        placeholder={tr("默认不分组")}
                         value={a.group || ""}
                         onChange={(e) => {
                           a.group = e.target.value;
@@ -1722,32 +1788,32 @@ function Modal({
                           update({ ...cfg });
                         }}
                       />
-                      担任组长
+                      {tr("担任组长 ")}
                     </label>
                   )}
                   <label>
-                    CLI 账号
+                    {tr("CLI 账号 ")}
                     <select
-                      aria-label={a.name + " 的 CLI 账号"}
+                      aria-label={a.name + tr(" 的 CLI 账号")}
                       value={a.account || ""}
                       onChange={(e) => {
                         a.account = e.target.value;
                         update({ ...cfg });
                       }}
                     >
-                      <option value="">默认 · 继承本机 CLI 配置</option>
+                      <option value="">{tr("默认 · 继承本机 CLI 配置")}</option>
                       {db.tools?.[a.provider]?.accounts
                         ?.filter((x) => !x.project || x.project === cfg.id)
                         .map((x) => (
                           <option value={x.id} key={x.id}>
-                            {x.name} · {x.model || "跟随 CLI"}
+                            {x.name} · {x.model || tr("跟随 CLI")}
                           </option>
                         ))}
                     </select>
                   </label>
                   {a.provider !== "dsh" && (
                     <input
-                      placeholder="覆盖模型 ID（留空跟随账号）"
+                      placeholder={tr("覆盖模型 ID（留空跟随账号）")}
                       value={a.model || ""}
                       onChange={(e) => {
                         a.model = e.target.value;
@@ -1758,16 +1824,16 @@ function Modal({
                   <div className="roles">
                     {!!capabilities[a.provider].levels.length && (
                       <label>
-                        推理强度
+                        {tr("推理强度 ")}
                         <select
-                          aria-label={a.name + " 推理强度"}
+                          aria-label={a.name + tr(" 推理强度")}
                           value={a.effort || ""}
                           onChange={(e) => {
                             a.effort = e.target.value;
                             update({ ...cfg });
                           }}
                         >
-                          <option value="">跟随模型</option>
+                          <option value="">{tr("跟随模型")}</option>
                           {capabilities[a.provider].levels.map((x) => (
                             <option key={x}>{x}</option>
                           ))}
@@ -1776,28 +1842,28 @@ function Modal({
                     )}
                     {capabilities[a.provider].access.length > 1 && (
                       <label>
-                        工具权限
+                        {tr("工具权限 ")}
                         <select
-                          aria-label={a.name + " 工具权限"}
+                          aria-label={a.name + tr(" 工具权限")}
                           value={a.access || "default"}
                           onChange={(e) => {
                             a.access = e.target.value;
                             update({ ...cfg });
                           }}
                         >
-                          <option value="default">读取与搜索</option>
-                          <option value="read">仅读文件</option>
-                          <option value="none">禁用工具</option>
+                          <option value="default">{tr("读取与搜索")}</option>
+                          <option value="read">{tr("仅读文件")}</option>
+                          <option value="none">{tr("禁用工具")}</option>
                         </select>
                       </label>
                     )}
                   </div>
                   <small>
-                    {capabilities[a.provider].description}
-                    。具体模型支持的推理级别以 CLI 返回为准。
+                    {tr(capabilities[a.provider].description)}
+                    {tr("。具体模型支持的推理级别以 CLI 返回为准。 ")}
                   </small>
                   <textarea
-                    placeholder="人格、职责与偏好"
+                    placeholder={tr("人格、职责与偏好")}
                     value={a.prompt || ""}
                     onChange={(e) => {
                       a.prompt = e.target.value;
@@ -1810,8 +1876,8 @@ function Modal({
                     onClick={() => act("library", { op: "save", member: a })}
                   >
                     {db.library?.some((x) => x.name === a.name)
-                      ? "已有同名模板"
-                      : "存为全局成员模板"}
+                      ? tr("已有同名模板")
+                      : tr("存为全局成员模板")}
                   </button>
                 </details>
               </div>
@@ -1834,18 +1900,21 @@ function Modal({
                 })
               }
             >
-              ＋ 添加成员
+              {tr("＋ 添加成员 ")}
             </button>
           </fieldset>
           {!scoped && (
             <>
               <details>
                 <summary>
-                  备用交接授权 · {cfg.handoff?.length || 0} 个 CLI
+                  {tr("备用交接授权 · ")}
+                  {cfg.handoff?.length || 0}
+                  {tr(" 个 CLI ")}
                 </summary>
                 <p>
-                  仅在登录、网络、额度或上下文异常时尝试一次。将向所选 CLI
-                  发送当前任务和项目上下文。独立审查不交接。
+                  {tr(
+                    "仅在登录、网络、额度或上下文异常时尝试一次。将向所选 CLI 发送当前任务和项目上下文。独立审查不交接。 ",
+                  )}
                 </p>
                 {Object.keys(labels).map((key) => (
                   <label key={key}>
@@ -1875,7 +1944,7 @@ function Modal({
                 budget: "每频道 Agent 调用上限",
               }).map(([k, v]) => (
                 <label key={k}>
-                  {v}
+                  {tr(v)}
                   <input
                     type={
                       ["limit", "tempLimit", "budget"].includes(k)
@@ -1896,7 +1965,7 @@ function Modal({
                 </label>
               ))}
               <label>
-                项目知识 · 随消息提供给成员
+                {tr("项目知识 · 随消息提供给成员 ")}
                 <textarea
                   value={cfg.knowledge}
                   onChange={(e) =>
@@ -1905,7 +1974,7 @@ function Modal({
                 />
               </label>
               <small>
-                命令将在本机工作树中执行。请勿填写密钥或不可信脚本。
+                {tr("命令将在本机工作树中执行。请勿填写密钥或不可信脚本。 ")}
               </small>
             </>
           )}
@@ -1913,12 +1982,12 @@ function Modal({
       )}
       <button className="primary" disabled={busy || (scoped && !!r.approved)}>
         {scoped
-          ? "保存频道团队"
+          ? tr("保存频道团队")
           : modal === "项目设置"
-            ? "保存设置"
+            ? tr("保存设置")
             : modal === "打开文件夹"
-              ? "打开文件夹"
-              : "确认"}
+              ? tr("打开文件夹")
+              : tr("确认")}
       </button>
     </form>
   );
@@ -1937,7 +2006,7 @@ function AgentCenter({ act, db }) {
   return (
     <>
       <label>
-        资源策略
+        {tr("资源策略 ")}
         <select
           value={db.resourceMode || "balanced"}
           onChange={(e) =>
@@ -1945,45 +2014,53 @@ function AgentCenter({ act, db }) {
               mode: e.target.value,
               limit:
                 e.target.value === "custom"
-                  ? prompt("最大并发数 1–16", "4")
+                  ? prompt(tr("最大并发数 1–16"), "4")
                   : undefined,
             })
           }
         >
-          <option value="eco">节能 · 2</option>
-          <option value="balanced">均衡 · 4</option>
-          <option value="performance">性能 · 8</option>
-          <option value="custom">自定义</option>
+          <option value="eco">{tr("节能 · 2")}</option>
+          <option value="balanced">{tr("均衡 · 4")}</option>
+          <option value="performance">{tr("性能 · 8")}</option>
+          <option value="custom">{tr("自定义")}</option>
         </select>
       </label>
       <p>
-        服务 RSS {Math.round(db.resources.rss / 1048576)} MB · 并发上限{" "}
-        {db.resources.capacity} · 排队 {db.resources.queued}
+        {tr("服务 RSS ")}
+        {Math.round(db.resources.rss / 1048576)}
+        {tr(" MB · 并发上限")} {db.resources.capacity}
+        {tr(" · 排队 ")}
+        {db.resources.queued}
       </p>
       <small>
-        安装与升级使用独立 npm 目录。不会替换系统安装。版本检测不代表已登录。
+        {tr(
+          "安装与升级使用独立 npm 目录。不会替换系统安装。版本检测不代表已登录。 ",
+        )}
       </small>
       {db.catalog.map((t) => (
         <div className="card" key={t.key}>
           <b>
-            {labels[t.key]} · {t.source}
+            {labels[t.key]} · {tr(t.source)}
           </b>
-          <small>{t.bin === "pi" ? "随应用提供" : t.bin}</small>
+          <small>{t.bin === "pi" ? tr("随应用提供") : t.bin}</small>
           <p>
-            {busy === t.key || t.busy ? "执行中…" : t.version || "版本未检测"}{" "}
-            {t.pin && "锁定 " + t.pin}
+            {busy === t.key || t.busy
+              ? tr("执行中…")
+              : t.version || tr("版本未检测")}{" "}
+            {t.pin && tr("锁定 ") + t.pin}
           </p>
           {t.health && (
             <small>
-              {t.health.text} · {new Date(t.health.at).toLocaleString()}
+              {tr(t.health.text)} · {new Date(t.health.at).toLocaleString()}
             </small>
           )}
           {t.installError && <small role="alert">{t.installError}</small>}
           {t.pending && (
             <p>
-              任务结束后安装 {t.pending}{" "}
+              {tr("任务结束后安装 ")}
+              {t.pending}{" "}
               <button onClick={() => change(t.key, "cancelInstall")}>
-                取消排队
+                {tr("取消排队 ")}
               </button>
             </p>
           )}
@@ -1993,13 +2070,15 @@ function AgentCenter({ act, db }) {
               onClick={() => {
                 if (
                   confirm(
-                    "将在临时目录调用默认模型读取测试文件，消耗一次真实调用。",
+                    tr(
+                      "将在临时目录调用默认模型读取测试文件，消耗一次真实调用。",
+                    ),
                   )
                 )
                   change(t.key, "connect");
               }}
             >
-              测试连接
+              {tr("测试连接 ")}
             </button>
             <button
               className="primary"
@@ -2007,64 +2086,67 @@ function AgentCenter({ act, db }) {
             >
               {t.versions?.length
                 ? t.pin
-                  ? "安装锁定版本"
-                  : "升级"
-                : "安装托管版"}
+                  ? tr("安装锁定版本")
+                  : tr("升级")
+                : tr("安装托管版")}
             </button>
             {!!t.versions?.length && (
               <button onClick={() => change(t.key, "repair")}>
-                修复托管版
+                {tr("修复托管版 ")}
               </button>
             )}
             <button disabled={!t.bin} onClick={() => change(t.key, "probe")}>
-              检测版本
+              {tr("检测版本 ")}
             </button>
             <button
               onClick={() => {
-                const v = prompt("指定版本号，留空解除锁定", t.pin || "");
+                const v = prompt(tr("指定版本号，留空解除锁定"), t.pin || "");
                 if (v !== null) change(t.key, "pin", v);
               }}
             >
-              锁定版本
+              {tr("锁定版本 ")}
             </button>
             <Accounts {...{ t, db, change }} />
             <details>
-              <summary>来源与维护</summary>
-              <small>系统路径 · {t.native || "未检测到"}</small>
+              <summary>{tr("来源与维护")}</summary>
+              <small>
+                {tr("系统路径 · ")}
+                {t.native || tr("未检测到")}
+              </small>
               {t.builtin && (
                 <button onClick={() => change(t.key, "source", "bundled")}>
-                  使用内置
+                  {tr("使用内置 ")}
                 </button>
               )}
               <button onClick={() => change(t.key, "source", "native")}>
-                系统优先
+                {tr("系统优先 ")}
               </button>
               <button
                 onClick={() => {
-                  const v = prompt("输入可信 CLI 的绝对路径");
+                  const v = prompt(tr("输入可信 CLI 的绝对路径"));
                   if (v) change(t.key, "source", v);
                 }}
               >
-                自定义路径
+                {tr("自定义路径 ")}
               </button>
               {!!t.versions?.length && (
                 <>
                   <button onClick={() => change(t.key, "source", "managed")}>
-                    使用托管
+                    {tr("使用托管 ")}
                   </button>
                   <button
                     disabled={t.versions.length < 2}
                     onClick={() => change(t.key, "rollback")}
                   >
-                    回退
+                    {tr("回退 ")}
                   </button>
                   <button
                     onClick={() => {
-                      if (confirm("卸载此工具的全部 Mochi 托管版本？"))
+                      if (confirm(tr("卸载此工具的全部 Mochi 托管版本？")))
                         change(t.key, "remove");
                     }}
                   >
-                    卸载托管版
+                    {tr("卸载托管版 ")}
                   </button>
                 </>
               )}
@@ -2089,12 +2171,15 @@ function AccountUsage({ provider, account }) {
       live = false;
     };
   }, [provider, account]);
-  if (!usage) return <small>用量未知</small>;
+  if (!usage) return <small>{tr("用量未知")}</small>;
   return (
     <small>
-      {usage.calls} 次调用 · 成功 {usage.successes} 次 · Token{" "}
-      {usage.tokens ?? "未知"} · 费用{" "}
-      {usage.usd == null ? "未知" : "约 $" + usage.usd.toFixed(4)}
+      {usage.calls}
+      {tr(" 次调用 · 成功 ")}
+      {usage.successes}
+      {tr(" 次 · Token")} {usage.tokens ?? tr("未知")}
+      {tr(" · 费用")}{" "}
+      {usage.usd == null ? tr("未知") : tr("约 $") + usage.usd.toFixed(4)}
     </small>
   );
 }
@@ -2114,77 +2199,91 @@ function Accounts({ t, db, change }) {
   }
   return (
     <details onToggle={(e) => expand(e.currentTarget.open)}>
-      <summary>CLI 账号与用量 · {1 + (t.accounts?.length || 0)}</summary>
+      <summary>
+        {tr("CLI 账号与用量 · ")}
+        {1 + (t.accounts?.length || 0)}
+      </summary>
       {expanded && (
         <>
-          <p>默认账号 · 跟随本机环境</p>
+          <p>{tr("默认账号 · 跟随本机环境")}</p>
           <AccountUsage provider={t.key} account="" />
           {t.accounts?.map((x) => (
             <div className="account" key={x.id}>
               <b>
-                {x.name} · {x.model || "跟随 CLI"}
+                {x.name} · {x.model || tr("跟随 CLI")}
               </b>
               <small>
                 {x.project
                   ? db.projects.find((p) => p.id === x.project)?.name
-                  : "所有项目"}{" "}
+                  : tr("所有项目")}{" "}
                 · {x.directory}
               </small>
               <AccountUsage provider={t.key} account={x.id} />
               <small>
                 {x.health
-                  ? x.health.text +
+                  ? tr(x.health.text) +
                     " · " +
                     new Date(x.health.at).toLocaleString()
-                  : "连接未测试"}
+                  : tr("连接未测试")}
               </small>
               <button
                 disabled={!t.bin}
                 onClick={() => {
                   if (
                     confirm(
-                      "使用该账号在临时目录读取测试文件，将消耗一次真实调用。",
+                      tr(
+                        "使用该账号在临时目录读取测试文件，将消耗一次真实调用。",
+                      ),
                     )
                   )
                     change(t.key, "connect", x.id);
                 }}
               >
-                测试此账号
+                {tr("测试此账号 ")}
               </button>
               <button
                 onClick={() => {
-                  if (confirm("解除绑定？原配置文件会保留。"))
+                  if (confirm(tr("解除绑定？原配置文件会保留。")))
                     change(t.key, "removeAccount", x.id);
                 }}
               >
-                解除绑定
+                {tr("解除绑定 ")}
               </button>
             </div>
           ))}
           <form onSubmit={submit}>
-            <p>绑定已有配置目录 · {vars[t.key]}</p>
+            <p>
+              {tr("绑定已有配置目录 · ")}
+              {vars[t.key]}
+            </p>
             <small>
-              请先在 CLI 中登录。独立配置不继承环境中的 API 密钥。账号实际身份由
-              CLI 决定。
+              {tr(
+                "请先在 CLI 中登录。独立配置不继承环境中的 API 密钥。账号实际身份由 CLI 决定。 ",
+              )}
             </small>
-            <input name="name" required maxLength={60} placeholder="账号名称" />
+            <input
+              name="name"
+              required
+              maxLength={60}
+              placeholder={tr("账号名称")}
+            />
             <input
               name="directory"
               required
-              placeholder="可信配置目录的绝对路径"
+              placeholder={tr("可信配置目录的绝对路径")}
             />
             {t.key !== "dsh" && (
-              <input name="model" placeholder="默认模型 ID（可选）" />
+              <input name="model" placeholder={tr("默认模型 ID（可选）")} />
             )}
-            <select name="project" aria-label="账号适用范围">
-              <option value="">所有项目</option>
+            <select name="project" aria-label={tr("账号适用范围")}>
+              <option value="">{tr("所有项目")}</option>
               {db.projects.map((p) => (
                 <option value={p.id} key={p.id}>
                   {p.name}
                 </option>
               ))}
             </select>
-            <button type="submit">绑定账号</button>
+            <button type="submit">{tr("绑定账号")}</button>
           </form>
         </>
       )}

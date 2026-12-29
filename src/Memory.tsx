@@ -1,3 +1,4 @@
+import { tr } from "./locale";
 import { useState } from "react";
 const labels = {
   project: "当前项目",
@@ -20,13 +21,13 @@ export default function Memory({ db, p, r, act }) {
   return (
     <>
       <small>
-        候选记忆需确认后才会加入后续对话。删除记忆不会删除历史消息。
+        {tr("候选记忆需确认后才会加入后续对话。删除记忆不会删除历史消息。 ")}
       </small>
       {!edit && (
         <select value={scope} onChange={(e) => choose(e.target.value)}>
           {Object.entries(labels).map(([k, l]) => (
             <option key={k} value={k}>
-              {l}
+              {tr(l)}
             </option>
           ))}
         </select>
@@ -41,7 +42,7 @@ export default function Memory({ db, p, r, act }) {
         </select>
       )}
       <textarea
-        placeholder="记录协作偏好、约定或需求决策…"
+        placeholder={tr("记录协作偏好、约定或需求决策…")}
         maxLength={4000}
         value={text}
         onChange={(e) => set(e.target.value)}
@@ -64,7 +65,7 @@ export default function Memory({ db, p, r, act }) {
           }
         }}
       >
-        {edit ? "保存并重新审核" : "添加候选"}
+        {edit ? tr("保存并重新审核") : tr("添加候选")}
       </button>
       {edit && (
         <button
@@ -73,11 +74,11 @@ export default function Memory({ db, p, r, act }) {
             set("");
           }}
         >
-          取消
+          {tr("取消 ")}
         </button>
       )}
       <input
-        placeholder="搜索记忆"
+        placeholder={tr("搜索记忆")}
         value={query}
         onChange={(e) => search(e.target.value)}
       />
@@ -88,22 +89,23 @@ export default function Memory({ db, p, r, act }) {
         return (
           <div key={n.id} className="card">
             <b>
-              {labels[n.scope]} {p.team.find((a) => a.id === n.owner)?.name} ·{" "}
-              {n.approved ? "已确认" : "候选"}
+              {tr(labels[n.scope])} {p.team.find((a) => a.id === n.owner)?.name}{" "}
+              · {n.approved ? tr("已确认") : tr("候选")}
             </b>
             <p style={{ whiteSpace: "pre-wrap" }}>{n.text}</p>
             <details>
               <summary>
-                来源 · {source?.name} / {channel?.title} ·{" "}
+                {tr("来源 · ")}
+                {source?.name} / {channel?.title} ·{" "}
                 {new Date(n.at).toLocaleString()}
               </summary>
-              {message ? message.from + " · " + message.text : "手动记录"}
+              {message ? message.from + " · " + message.text : tr("手动记录")}
             </details>
             {!n.approved && (
               <button
                 onClick={() => act("memory", { op: "confirm", id: n.id })}
               >
-                确认使用
+                {tr("确认使用 ")}
               </button>
             )}
             <button
@@ -113,15 +115,15 @@ export default function Memory({ db, p, r, act }) {
                 document.querySelector(".modal textarea")?.scrollIntoView();
               }}
             >
-              编辑
+              {tr("编辑 ")}
             </button>
             <button
               onClick={() => {
-                if (confirm("删除该记忆？"))
+                if (confirm(tr("删除该记忆？")))
                   act("memory", { op: "delete", id: n.id });
               }}
             >
-              删除
+              {tr("删除 ")}
             </button>
           </div>
         );

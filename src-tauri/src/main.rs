@@ -49,9 +49,37 @@ fn open(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .title("Mochi")
         .inner_size(1320., 860.)
         .min_inner_size(720., 540.)
+        .on_document_title_changed(|window, title| {
+            if title == "Mochi · Development team" || title == "Mochi · 研发小队" {
+                window
+                    .state::<TrayLabels>()
+                    .update(title == "Mochi · Development team");
+            }
+        })
         .on_navigation(move |next| next.origin() == url.origin())
         .build()?;
     Ok(())
+}
+struct TrayLabels([MenuItem<tauri::Wry>; 3]);
+impl TrayLabels {
+    fn update(&self, english: bool) {
+        let labels = if english {
+            [
+                "Open Mochi",
+                "Quit desktop and keep tasks running",
+                "Stop idle service and quit",
+            ]
+        } else {
+            [
+                "打开 Mochi",
+                "退出桌面端，保留后台任务",
+                "停止空闲服务并退出",
+            ]
+        };
+        for (item, label) in self.0.iter().zip(labels) {
+            let _ = item.set_text(label);
+        }
+    }
 }
 fn main() {
     tauri::Builder::default()
@@ -61,6 +89,7 @@ fn main() {
                 MenuItem::with_id(app, "quit", "退出桌面端，保留后台任务", true, None::<&str>)?;
             let stop = MenuItem::with_id(app, "stop", "停止空闲服务并退出", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit, &stop])?;
+            app.manage(TrayLabels([show,quit,stop]));
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().ok_or("Missing app icon")?.clone())
                 .menu(&menu)
@@ -77,7 +106,7 @@ fn main() {
                         } else {
                             let _ = open(app);
                             if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.eval("alert('后台服务未停止，请检查运行中的任务')");
+                                let _ = window.eval("alert(document.documentElement.lang==='en'?'Service still running. Check active tasks.':'后台服务未停止，请检查运行中的任务')");
                             }
                         }
                     }

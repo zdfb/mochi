@@ -1,3 +1,4 @@
+import { tr } from "./locale";
 import { useState } from "react";
 import { ArrowLeft, Play } from "lucide-react";
 import { Face } from "./Faces";
@@ -51,19 +52,22 @@ export default function Board({ p, act, close, select }) {
           <Face who={t.owner} size={25} />
           {name(t)}
           <span className="spacer" />
-          <small>{lanes[t.lane]}</small>
+          <small>{tr(lanes[t.lane])}</small>
           {["ready", "failed"].includes(t.lane) && (
-            <button title="执行单项任务" onClick={() => start(t)}>
+            <button title={tr("执行单项任务")} onClick={() => start(t)}>
               <Play />
             </button>
           )}
         </div>
         {t.deps.length > 0 && (
-          <small>依赖 {t.deps.map((d) => "T" + d).join("、")}</small>
+          <small>
+            {tr("依赖 ")}
+            {t.deps.map((d) => "T" + d).join("、")}
+          </small>
         )}
         {t.error && (
           <details>
-            <summary>失败原因</summary>
+            <summary>{tr("失败原因")}</summary>
             {t.error}
           </details>
         )}
@@ -73,10 +77,13 @@ export default function Board({ p, act, close, select }) {
   return (
     <main className="board">
       <header>
-        <button onClick={close} aria-label="返回频道">
+        <button onClick={close} aria-label={tr("返回频道")}>
           <ArrowLeft />
         </button>
-        <strong>{p.name} · 任务</strong>
+        <strong>
+          {p.name}
+          {tr(" · 任务")}
+        </strong>
         <span className="spacer" />
         {["看板", "依赖图", "列表", "时间线"].map((v) => (
           <button
@@ -84,22 +91,22 @@ export default function Board({ p, act, close, select }) {
             key={v}
             onClick={() => setView(v)}
           >
-            {v}
+            {tr(v)}
           </button>
         ))}
       </header>
       <div className="boardTools">
         <input
-          placeholder="搜索任务或变更"
+          placeholder={tr("搜索任务或变更")}
           value={query}
           onChange={(e) => search(e.target.value)}
         />
         <select
-          aria-label="筛选变更"
+          aria-label={tr("筛选变更")}
           value={change}
           onChange={(e) => filter(e.target.value)}
         >
-          <option value="">全部变更</option>
+          <option value="">{tr("全部变更")}</option>
           {rooms.map((r) => (
             <option key={r.id} value={r.id}>
               {r.title}
@@ -107,11 +114,11 @@ export default function Board({ p, act, close, select }) {
           ))}
         </select>
         <select
-          aria-label="筛选成员"
+          aria-label={tr("筛选成员")}
           value={owner}
           onChange={(e) => assign(e.target.value)}
         >
-          <option value="">全部成员</option>
+          <option value="">{tr("全部成员")}</option>
           {p.team.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -119,21 +126,23 @@ export default function Board({ p, act, close, select }) {
           ))}
         </select>
         <small>
-          {rows.length} 项 · 已集成{" "}
-          {rows.filter((t) => t.status === "done").length}
+          {rows.length}
+          {tr(" 项 · 已集成")} {rows.filter((t) => t.status === "done").length}
         </small>
       </div>
       <div className="boardBody">
         {!rows.length ? (
           <p>
             {all.length
-              ? "没有匹配的任务。"
-              : "生成 OpenSpec 方案后，任务会出现在这里。"}
+              ? tr("没有匹配的任务。")
+              : tr("生成 OpenSpec 方案后，任务会出现在这里。")}
           </p>
         ) : view === "看板" ? (
           <>
             <p>
-              拖入「执行中」启动单项任务。最后一项集成后自动运行验证与审查。
+              {tr(
+                "拖入「执行中」启动单项任务。最后一项集成后自动运行验证与审查。 ",
+              )}
             </p>
             <div className="lanes">
               {columns.map((l) => (
@@ -149,7 +158,7 @@ export default function Board({ p, act, close, select }) {
                   }}
                 >
                   <b>
-                    {lanes[l]} · {rows.filter((t) => t.lane === l).length}
+                    {tr(lanes[l])} · {rows.filter((t) => t.lane === l).length}
                   </b>
                   {rows.filter((t) => t.lane === l).map(card)}
                 </section>
@@ -164,7 +173,7 @@ export default function Board({ p, act, close, select }) {
             .map((r) => (
               <section key={r.id}>
                 <h3>{r.title}</h3>
-                <small>为保留依赖关系，显示此变更的完整任务图</small>
+                <small>{tr("为保留依赖关系，显示此变更的完整任务图")}</small>
                 <Graph
                   tasks={all.filter((t) => t.room === r.id)}
                   onSelect={(id) => select(r.id, id)}
@@ -173,8 +182,8 @@ export default function Board({ p, act, close, select }) {
             ))
         ) : (
           <>
-            <h3>最近一次执行</h3>
-            {!timed.length && <p>还没有记录到执行时间。</p>}
+            <h3>{tr("最近一次执行")}</h3>
+            {!timed.length && <p>{tr("还没有记录到执行时间。")}</p>}
             {timed.map((t) => (
               <div key={t.key} className="timeline">
                 <button onClick={() => select(t.room, t.id)}>
@@ -194,8 +203,9 @@ export default function Board({ p, act, close, select }) {
                 <small>
                   {new Date(t.startedAt).toLocaleString()} ·{" "}
                   {t.finishedAt
-                    ? ((t.finishedAt - t.startedAt) / 1000).toFixed(1) + " 秒"
-                    : lanes[t.lane]}
+                    ? ((t.finishedAt - t.startedAt) / 1000).toFixed(1) +
+                      tr(" 秒")
+                    : tr(lanes[t.lane])}
                 </small>
               </div>
             ))}

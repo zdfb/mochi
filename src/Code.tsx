@@ -1,3 +1,4 @@
+import { tr } from "./locale";
 import React, { useEffect, useState, useRef } from "react";
 import * as monaco from "monaco-editor/editor.js";
 import Worker from "monaco-editor/editor/editor.worker.js?worker";
@@ -119,7 +120,7 @@ function Preview({ r, call }) {
     <section>
       <div className="row">
         <select value={task} onChange={(e) => set(e.target.value)}>
-          <option value="">当前工作区</option>
+          <option value="">{tr("当前工作区")}</option>
           {r.tasks
             ?.filter((t) => t.cwd)
             .map((t) => (
@@ -134,21 +135,21 @@ function Preview({ r, call }) {
             checked={mobile}
             onChange={(e) => device(e.target.checked)}
           />{" "}
-          手机
+          {tr("手机 ")}
         </label>
         <button disabled={loading} onClick={launch}>
-          {loading ? "启动中…" : "启动预览"}
+          {loading ? tr("启动中…") : tr("启动预览")}
         </button>
       </div>
       {frame && (
         <>
           <small>
-            {frame.task ? "T" + frame.task : "当前工作区"} · 127.0.0.1:
+            {frame.task ? "T" + frame.task : tr("当前工作区")} · 127.0.0.1:
             {frame.port} · {frame.width} × {frame.height}
           </small>
           <div className="row">
             <a download={"preview-" + frame.port + ".png"} href={frame.image}>
-              保存截图
+              {tr("保存截图 ")}
             </a>
             <button
               onClick={async () => {
@@ -156,13 +157,13 @@ function Preview({ r, call }) {
                 if (next) render({ ...frame, ...next });
               }}
             >
-              刷新
+              {tr("刷新 ")}
             </button>
-            <button onClick={() => render(null)}>关闭</button>
+            <button onClick={() => render(null)}>{tr("关闭")}</button>
           </div>
           <img
             src={frame.image}
-            alt="点击选取预览元素"
+            alt={tr("点击选取预览元素")}
             onClick={async (e) => {
               const b = e.currentTarget.getBoundingClientRect();
               inspect(
@@ -176,7 +177,10 @@ function Preview({ r, call }) {
           />
           {hit && <pre>{JSON.stringify(hit, null, 2)}</pre>}
           <details>
-            <summary>控制台 · {frame.logs.length}</summary>
+            <summary>
+              {tr("控制台 · ")}
+              {frame.logs.length}
+            </summary>
             <pre>{frame.logs.join("\n")}</pre>
           </details>
         </>
@@ -277,25 +281,25 @@ export default function Code({ act, r, back, dirty, dark, p }) {
   return (
     <main className="codeSpace">
       <header>
-        <button onClick={back}>返回聊天</button>
+        <button onClick={back}>{tr("返回聊天")}</button>
         {["编辑", "Diff", "并排预览"].map((m) => (
           <button
             key={m}
             className={mode === m ? "on" : ""}
             onClick={async () => {
               view(m);
-              if (m === "Diff") patch((await act("diff")) || "无变更");
+              if (m === "Diff") patch((await act("diff")) || tr("无变更"));
             }}
           >
-            {m}
+            {tr(m)}
           </button>
         ))}
         <button className={shell ? "on" : ""} onClick={() => toggle(!shell)}>
-          终端
+          {tr("终端 ")}
         </button>
         <div className="spacer" />
         <select
-          aria-label="外部编辑器"
+          aria-label={tr("外部编辑器")}
           value={ide}
           onChange={(e) => change(e.target.value)}
         >
@@ -310,7 +314,7 @@ export default function Code({ act, r, back, dirty, dark, p }) {
           ))}
         </select>
         <button onClick={() => call("ide", { ide, name: current })}>
-          外部打开
+          {tr("外部打开 ")}
         </button>
         <button
           className="primary"
@@ -319,13 +323,13 @@ export default function Code({ act, r, back, dirty, dark, p }) {
           }
           onClick={save}
         >
-          保存
+          {tr("保存 ")}
         </button>
       </header>
       <div className="codeBody">
         <section className="explorer">
           <input
-            placeholder="文件名过滤 · 回车搜内容"
+            placeholder={tr("文件名过滤 · 回车搜内容")}
             value={q}
             onChange={(e) => {
               query(e.target.value);
@@ -336,10 +340,14 @@ export default function Code({ act, r, back, dirty, dark, p }) {
                 found(await call("search", { query: q }));
             }}
           />
-          <button onClick={refresh}>刷新目录</button>
+          <button onClick={refresh}>{tr("刷新目录")}</button>
           {results ? (
             <>
-              <small>内容匹配 {results.length} · 最多 100 项</small>
+              <small>
+                {tr("内容匹配 ")}
+                {results.length}
+                {tr(" · 最多 100 项")}
+              </small>
               {results.map((hit) => (
                 <button
                   key={hit.name}
@@ -368,7 +376,7 @@ export default function Code({ act, r, back, dirty, dark, p }) {
                   onClick={() => {
                     if (
                       t.text !== t.base &&
-                      !confirm("放弃此文件未保存的修改？")
+                      !confirm(tr("放弃此文件未保存的修改？"))
                     )
                       return;
                     const rest = tabs.filter((x) => x !== t);
@@ -387,9 +395,9 @@ export default function Code({ act, r, back, dirty, dark, p }) {
             <div className="compare">
               <small>
                 {p.previewCommand
-                  ? "启动项目命令 " + p.previewCommand
-                  : "预览静态 index.html。"}
-                点击截图检查元素。
+                  ? tr("启动项目命令 ") + p.previewCommand
+                  : tr("预览静态 index.html。")}
+                {tr("点击截图检查元素。 ")}
               </small>
               <div>
                 <Preview {...{ call, r }} />
@@ -399,7 +407,9 @@ export default function Code({ act, r, back, dirty, dark, p }) {
           ) : active ? (
             <div className="editorHost" ref={host} />
           ) : (
-            <div className="center spacer">从左侧打开文件 · ⌘S 保存</div>
+            <div className="center spacer">
+              {tr("从左侧打开文件 · ⌘S 保存")}
+            </div>
           )}
           {shell && <Shell call={call} />}
         </div>

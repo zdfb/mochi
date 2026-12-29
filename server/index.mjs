@@ -36,17 +36,27 @@ process.env.PATH = [
   "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
   process.env.PATH,
 ].join(":");
-export async function start(port = 0, home, agentRunner, token) {
+export async function start(
+  port = 0,
+  home,
+  agentRunner,
+  token,
+  measurePressure,
+) {
   const db = store(home),
     active = new Map();
   const { state } = db;
-  const pool = scheduler(state);
+
   const code = workbench();
   const subscribers = new Set();
+  const refresh = () => {
+    for (const res of subscribers) res.write("data: refresh\n\n");
+  };
+  const pool = scheduler(state, measurePressure, refresh);
   const persist = db.save;
   db.save = () => {
     persist();
-    for (const res of subscribers) res.write("data: refresh\n\n");
+    refresh();
   };
   const save = db.save;
   const tools = registry(db);
@@ -187,6 +197,12 @@ export async function start(port = 0, home, agentRunner, token) {
     if (action === "report")
       return db.usage.report(data.filters || {}, data.group);
     if (action === "usage") return db.usage.summary(data.filters || {});
+    if (action === "language") {
+      check(["zh-CN", "en"].includes(data.language), "无效语言");
+      state.language = data.language;
+      save();
+      return true;
+    }
     if (action === "state") {
       const catalog = tools.list();
       for (const t of catalog) available[t.key] = !!t.bin;

@@ -1,3 +1,4 @@
+import { tr } from "./locale";
 import { Face } from "./Faces";
 export const statusText = {
   ready: "待执行",
@@ -25,7 +26,7 @@ export default function Graph({
     return { ...t, x: level * 153 + 8, y: row * 79 + 8 };
   });
   return (
-    <div className="graph" aria-label="任务依赖图">
+    <div className="graph" aria-label={tr("任务依赖图")}>
       <div
         style={{
           width: rows.length * 153,
@@ -89,7 +90,7 @@ export default function Graph({
             <Face who={n.owner} active={n.status === "running"} size={32} />
             <div>
               T{n.id}
-              <small>{statusText[n.status]}</small>
+              <small>{tr(statusText[n.status])}</small>
             </div>
           </button>
         ))}
