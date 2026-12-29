@@ -24,7 +24,7 @@ process.env.PATH = [
   "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
   process.env.PATH,
 ].join(":");
-export async function start(port = 0, home) {
+export async function start(port = 0, home, agentRunner) {
   const db = store(home),
     active = new Map();
   const { state, save } = db;
@@ -116,7 +116,7 @@ export async function start(port = 0, home) {
     if (action === "read") return read(dir, data.name);
     check(!r.busy, "当前频道正在执行任务");
     const ctl = new AbortController();
-    const flow = workflow(db, p, r, ctl.signal);
+    const flow = workflow(db, p, r, ctl.signal, agentRunner);
     if (action === "workflow") {
       check(!r.dm && !r.cwd && data.slug && text.trim(), "需求信息不完整");
       const change = room(data.slug);
@@ -138,6 +138,11 @@ export async function start(port = 0, home) {
     }
     if (action === "edit") {
       check(r.stage === "approve", "规格已冻结");
+      const current = await api({ ...data, action: "docs" });
+      check(
+        data.original === current.docs[data.name],
+        "文件已变化，请刷新并重新核对",
+      );
       if (data.name === "STANDARDS.md") write(dir, data.name, text);
       else {
         check(Object.hasOwn(artifacts(r), data.name), "规格不存在");
@@ -165,6 +170,12 @@ export async function start(port = 0, home) {
         JSON.stringify(t.logs).slice(-4000) +
         "\n" +
         text;
+      check(
+        new Set(r.tasks.map((task) => (task === t ? data.owner : task.owner)))
+          .size <=
+          p.team.length - 2,
+        "需保留两位独立审查员",
+      );
       t.owner = data.owner;
       flow.say("system", "T" + t.id + " 交接给 " + t.owner + " · " + text);
       return true;
@@ -176,7 +187,7 @@ export async function start(port = 0, home) {
       );
       r.tasks.push({
         id: r.tasks.length + 1,
-        owner: "Pando",
+        owner: r.tasks[0]?.owner || "Pando",
         title: text,
         repair: true,
         status: "ready",

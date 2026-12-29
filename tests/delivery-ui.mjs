@@ -1,0 +1,103 @@
+import { chromium } from "playwright-core";
+import { start } from "../server/index.mjs";
+import { git, write, read } from "../server/runtime.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+const home = fs.mkdtempSync(
+  path.join(fs.realpathSync(os.tmpdir()), "mochi-tasks-"),
+);
+const root = path.join(home, "demo");
+fs.mkdirSync(root);
+await git(root, "init");
+write(root, "STANDARDS.md", "Use strict assertions");
+await git(root, "add", ".");
+await git(root, "commit", "-m", "base");
+let round = 0;
+const mock = async (dir, a, q) => {
+  if (q.includes("只审核该轴")) return '{"pass":true,"report":"检查通过"}';
+  if (q.includes("分轮澄清"))
+    return JSON.stringify({
+      questions: round++
+        ? []
+        : [{ title: "返回什么？", options: ["数字", "文本"] }],
+    });
+  if (q.includes("只输出 JSON 对象"))
+    return JSON.stringify({
+      "proposal.md":
+        "## Why\nNumber\n## What Changes\n- Add number\n## Capabilities\n### New Capabilities\n- number\n## Impact\nnumber",
+      "design.md": "## Context\nnumber",
+      "tasks.md": "## 1. number\n- [ ] 1.1 number | @Pando | | number",
+      "specs/number/spec.md":
+        "## ADDED Requirements\n### Requirement: Get number\nThe system SHALL return one.\n#### Scenario: Number\n- **WHEN** asked\n- **THEN** return 1\n",
+    });
+  if (q.includes("失败测试"))
+    return JSON.stringify({
+      files: {
+        "number.test.cjs":
+          "require('node:assert/strict').equal(require('./number.cjs'),1)",
+      },
+    });
+  if (q.includes("重构实现")) return '{"files":{}}';
+  if (q.includes("最小代码"))
+    return JSON.stringify({ files: { "number.cjs": "module.exports=1" } });
+  return "生成数字方案";
+};
+const app = await start(0, path.join(home, "data"), mock);
+let browser, page;
+try {
+  browser = await chromium.launch({ channel: "chrome" });
+  page = await browser.newPage({ viewport: { width: 1400, height: 940 } });
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const click = (label) =>
+    page.getByRole("button", { name: label, exact: true }).first().click();
+  await page.goto(app.url);
+  await click("导入本地 Git 项目");
+  await page.locator("[name=root]").fill(root);
+  await page.locator("form .primary").click();
+  await click("项目设置");
+  await page
+    .locator("label")
+    .filter({ hasText: "验证命令" })
+    .locator("input")
+    .fill("node --test");
+  await click("保存设置");
+  await click("发起需求");
+  await page.locator("input[name=slug]").fill("add-number");
+  await page.locator("[name=text]").fill("实现返回 1 的模块");
+  await click("确认");
+  await page.getByText("数字 · 推荐").click();
+  await click("提交本轮回答");
+  await click("确认需求并生成方案");
+  await click("审核规格");
+  await page
+    .locator("textarea.editor")
+    .fill(
+      "## Why\nNumber\n## What Changes\n- Return number one\n## Capabilities\n### New Capabilities\n- number\n## Impact\nnumber",
+    );
+  await click("保存修改");
+  await click("批准实施");
+  await click("执行任务并审查");
+  await page.locator("[title=任务]").click();
+  await page.locator(".graph").waitFor();
+  await click("验收并归档");
+  page.once("dialog", (d) => d.accept());
+  await click("快进合并");
+  await page
+    .getByText(/已快进合并/)
+    .first()
+    .waitFor();
+  assert.equal(read(root, "number.cjs"), "module.exports=1");
+  assert.deepEqual(errors, []);
+  console.log("Change UI passed");
+} catch (e) {
+  console.error((await page?.locator("body").innerText())?.slice(-850));
+  throw e;
+} finally {
+  await browser?.close();
+  app.stop();
+  fs.rmSync(home, { recursive: true, force: true });
+}

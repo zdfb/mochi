@@ -8,4 +8,4 @@
 - [x] 3.1 React chat, avatars, inbox, member settings and office
 - [x] 3.2 Workspace panels, desktop shell and local launch
 ## 4. Validation
-- [ ] 4.1 Automated workflow tests, build, UI smoke and user guide
+- [x] 4.1 Automated workflow tests, build, UI smoke and user guide

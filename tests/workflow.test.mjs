@@ -131,3 +131,78 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   assert.equal(await head(root), r.final);
   assert.match(read(root, "openspec/specs/sum/spec.md"), /Sum numbers/);
 });
+
+test("parallel tasks, isolated failure, retry and dependent integration", async (t) => {
+  const root = temp(t),
+    db = store(temp(t)),
+    p = project(root),
+    r = p.rooms[0];
+  t.after(db.close);
+  db.state.projects.push(p);
+  await git(root, "init");
+  write(root, "STANDARDS.md", "Test observable behaviour");
+  await git(root, "add", ".");
+  await git(root, "commit", "-m", "base");
+  Object.assign(r, { slug: "create-letters", requirement: "implement a b c" });
+  p.command = "node --test";
+  let fail = true;
+  const started = new Set();
+  const mock = async (dir, a, q) => {
+    if (q.includes("只审核该轴"))
+      return JSON.stringify({ pass: true, report: "reviewed" });
+    if (q.includes("分轮澄清")) return '{"questions":[]}';
+    if (q.includes("只输出 JSON 对象"))
+      return JSON.stringify({
+        "proposal.md":
+          "## Why\nLetters\n## What Changes\n- Add letters\n## Capabilities\n### New Capabilities\n- letters\n## Impact\nwords",
+        "design.md": "## Context\nletters",
+        "tasks.md":
+          "## 1. letters\n- [ ] 1.1 a | @Pando | | a\n- [ ] 1.2 b | @Dudu | | b\n- [ ] 1.3 c | @Momo | 1,2 | c",
+        "specs/letters/spec.md":
+          "## ADDED Requirements\n### Requirement: Three letters\nThe system SHALL support a, b and c.\n#### Scenario: Letters\n- **WHEN** selecting a letter\n- **THEN** return its name\n",
+      });
+    const letter = q.match(/任务 T\d 1\.\d ([abc])，/)?.[1];
+    if (!letter) return "solution";
+    if (q.includes("失败测试")) {
+      started.add(letter);
+      if (letter === "b" && fail) throw Error("interrupted");
+      if (letter === "c")
+        for (const name of ["a", "b"])
+          assert(fs.existsSync(path.join(dir, name + ".cjs")));
+      return JSON.stringify({
+        files: {
+          [letter + ".test.cjs"]:
+            "require('node:assert/strict').equal(require('./" +
+            letter +
+            ".cjs'),'" +
+            letter +
+            "')",
+        },
+      });
+    }
+    if (q.includes("重构实现")) return '{"files":{}}';
+    return JSON.stringify({
+      files: { [letter + ".cjs"]: "module.exports='" + letter + "'" },
+    });
+  };
+  const f = workflow(db, p, r, new AbortController().signal, mock);
+  await f.init();
+  await f.propose();
+  const approval = fingerprint(r);
+  await f.approve(approval);
+  await assert.rejects(f.execute(), /interrupted/);
+  assert.deepEqual(
+    r.tasks.map((t) => t.status),
+    ["done", "failed", "ready"],
+  );
+  assert.equal(started.size, 2);
+  const firstCommit = r.tasks[0].commit;
+  fail = false;
+  await f.execute();
+  assert.equal(r.tasks[0].commit, firstCommit);
+  assert.equal(new Set(r.tasks.map((t) => t.cwd)).size, 3);
+  assert.equal(r.stage, "accept");
+  assert.notEqual(r.reviews.Standards.reviewer, r.reviews.Spec.reviewer);
+  write(r.cwd, "a.cjs", "changed");
+  await assert.rejects(f.archive(), /变化/);
+});

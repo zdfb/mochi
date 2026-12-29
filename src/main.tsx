@@ -1,3 +1,4 @@
+import Graph, { statusText } from "./Graph";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
@@ -654,6 +655,19 @@ function Progress({ p, r, act, open, show }) {
         <GitBranch />
         {r.slug}
       </b>
+      <div className="trail">
+        {Object.entries(stages).map(([k, label]) => (
+          <span key={k} className={s === k ? "here" : ""}>
+            {label}
+          </span>
+        ))}
+      </div>
+      {r.tasks?.length > 0 && (
+        <progress
+          value={r.tasks.filter((t) => t.status === "done").length}
+          max={r.tasks.length}
+        />
+      )}
       <p>
         {stages[s]}{" "}
         {r.tasks?.length > 0 &&
@@ -675,7 +689,9 @@ function Progress({ p, r, act, open, show }) {
             </button>
             <button
               className="primary"
-              disabled={r.busy}
+              disabled={
+                r.busy || !Array.isArray(r.questions) || !!r.questions.length
+              }
               onClick={() => act("propose")}
             >
               确认需求并生成方案
@@ -831,7 +847,14 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                   <button
                     disabled={!changed || r.busy}
                     onClick={async () => {
-                      if (await act("edit", { name, text: body })) load();
+                      if (
+                        await act("edit", {
+                          name,
+                          text: body,
+                          original: docs.docs[name],
+                        })
+                      )
+                        load();
                     }}
                   >
                     保存修改
@@ -846,7 +869,9 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                 </>
               )}
             </div>
-            {!docs.hash && <p className="bad">请先填写并保存 STANDARDS.md</p>}
+            {!docs.hash && r.stage === "approve" && (
+              <p className="bad">请先填写并保存 STANDARDS.md</p>
+            )}
             {preview ? (
               <Markdown skipHtml>{body}</Markdown>
             ) : (
@@ -922,13 +947,15 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
           ) : (
             <>
               <Progress {...{ p, r, act, open, show }} />
+              {r.tasks?.length > 0 && <Graph tasks={r.tasks} />}
               {r.tasks?.map((t) => (
-                <div className="card" key={t.id}>
+                <div className="card" key={t.id} id={"task-" + t.id}>
                   <b>
                     T{t.id} · {t.title}
                   </b>
                   <p>
-                    {t.owner} · {t.status}{" "}
+                    {team.find((a) => a.id === t.owner)?.name} ·{" "}
+                    {statusText[t.status]}{" "}
                     {t.deps.length
                       ? " ← " + t.deps.map((x) => "T" + x).join(" + ")
                       : ""}

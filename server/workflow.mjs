@@ -68,7 +68,8 @@ export function artifacts(r) {
 }
 function fingerprint(r) {
   const docs = artifacts(r);
-  docs["tasks.md"] = docs["tasks.md"].replace(/\[[xX]\]/g, "[ ]");
+  if (r.approved)
+    docs["tasks.md"] = docs["tasks.md"].replace(/^(\s*- )\[[xX]\]/gm, "$1[ ]");
   return digest(JSON.stringify(docs) + read(r.cwd, "STANDARDS.md"));
 }
 export function plan(text, p) {
@@ -274,6 +275,10 @@ export function workflow(store, p, r, signal, call = invoke) {
       ["clarify", "approve"].includes(r.stage) && !r.approved,
       "当前不能生成提案",
     );
+    check(
+      r.stage === "approve" || r.questions?.length === 0,
+      "请先回答本轮问题",
+    );
     const brief =
       r.requirement +
       "\n" +
@@ -302,7 +307,7 @@ export function workflow(store, p, r, signal, call = invoke) {
           brief +
           "\n" +
           r.solution +
-          "\n只输出 JSON 对象，键为 proposal.md、design.md、tasks.md、specs/<英文能力名>/spec.md，值为完整 Markdown 字符串。规格使用 ## ADDED Requirements、### Requirement:、SHALL、#### Scenario:、- **WHEN**、- **THEN**。tasks.md 格式为 ## 1. 分组 然后每行 - [ ] 1.1 标题 | @Pando | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。",
+          "\n只输出 JSON 对象，键为 proposal.md、design.md、tasks.md、specs/<英文能力名>/spec.md，值为完整 Markdown 字符串。规格使用 ## ADDED Requirements、### Requirement:、SHALL、#### Scenario:、- **WHEN**、- **THEN**。tasks.md 格式为 ## 1. 分组 然后每行 - [ ] 1.1 标题 | @Pando | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。任务为可测试的行为切片，文档随相应行为一起提交，禁止独立拆出纯文档任务。最多分配给三位成员，剩余两位独立审查。",
       ),
     );
     for (const key of ["proposal.md", "design.md", "tasks.md"])
@@ -328,6 +333,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     check(read(cwd(), "STANDARDS.md").trim(), "需要非空的 STANDARDS.md");
     check(hash === fingerprint(r), "规格已变更，请重新加载确认");
     await validate();
+    check(hash === fingerprint(r), "校验期间文件发生变化");
     r.tasks = plan(artifacts(r)["tasks.md"], p);
     await git(cwd(), "add", "openspec", "STANDARDS.md");
     await git(
@@ -338,6 +344,9 @@ export function workflow(store, p, r, signal, call = invoke) {
       "docs: approve " + r.slug,
     );
     r.approved = hash;
+    r.approved = fingerprint(r);
+    r.approvals ??= [];
+    r.approvals.push({ hash, commit: await head(cwd()), at: Date.now() });
     r.stage = "implement";
     r.start ||= await head(cwd());
     say(
@@ -367,6 +376,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       );
       check(typeof body === "string", "文件必须是文本");
       write(t.cwd, name, body);
+      t.files[name] = digest(body);
     }
   }
   async function shell(dir, command, logs, phase) {
@@ -382,6 +392,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     t.status = "running";
     t.error = "";
     t.logs = [];
+    t.files = Object.create(null);
     t.cwd = path.join(
       store.home,
       "trees",
@@ -427,7 +438,8 @@ export function workflow(store, p, r, signal, call = invoke) {
       const step = async (prompt) =>
         parse(await ask(t.owner, work + "\n" + prompt, dir, "task-" + t.id));
       const red = await step(
-        "OpenSpec Apply + TDD，先只编写针对当前行为的失败测试。" + skill("tdd"),
+        "OpenSpec Apply + TDD，先只编写针对当前行为的失败测试。不要运行命令，平台负责执行各阶段。只输出 files 对象的 JSON。" +
+          skill("tdd"),
       );
       apply(t, red.files);
       const result = await shell(dir, p.command, t.logs, "RED");
@@ -464,7 +476,22 @@ export function workflow(store, p, r, signal, call = invoke) {
         (await shell(dir, p.command, t.logs, "REFACTOR")).code === 0,
         "重构回归失败",
       );
-      await git(dir, "add", "-A");
+      for (const [name, hash] of Object.entries(t.files))
+        check(
+          digest(read(dir, name)) === hash,
+          "测试期间文件发生变化：" + name,
+        );
+      check(
+        !(await git(dir, "diff", "--cached", "--name-only")),
+        "任务中发现意外暂存文件",
+      );
+      await git(
+        dir,
+        "--literal-pathspecs",
+        "add",
+        "--",
+        ...Object.keys(t.files),
+      );
       await git(dir, "commit", "-m", "feat: " + t.title);
       t.commit = await head(dir);
       t.status = "verified";
@@ -564,7 +591,9 @@ export function workflow(store, p, r, signal, call = invoke) {
   async function review() {
     guard();
     check(
-      r.stage === "review" && r.tested === (await head(cwd())),
+      r.stage === "review" &&
+        r.tested === (await head(cwd())) &&
+        !(await git(cwd(), "status", "--porcelain")),
       "需要重新集成验证",
     );
     const diff = await git(
