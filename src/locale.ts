@@ -1,4 +1,13 @@
 const english: Record<string, string> = {
+  事件展示: "Event detail",
+  极简: "Minimal",
+  协作: "Collaborative",
+  完整: "Full",
+  任务动态: "Task update",
+  收到首段回复: "First response",
+  调用开始: "Call started",
+  调用完成: "Call finished",
+  调用失败: "Call failed",
   "Mochi · 研发小队": "Mochi · Development team",
   "内存压力较高，新任务暂缓启动": "Memory pressure · New tasks waiting",
   查看较新消息: "Newer messages",

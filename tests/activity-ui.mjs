@@ -50,6 +50,19 @@ try {
   assert.match(await panel.innerText(), /待命/);
   await panel.locator("button").first().click();
   await panel.waitFor({ state: "hidden" });
+  const events = page.locator(".eventLog");
+  await page.getByTitle("外观设置", { exact: true }).click();
+  const mode = page.getByLabel("事件展示");
+  assert.equal(await mode.inputValue(), "team");
+  await mode.selectOption("minimal");
+  await page.getByText(/上下文重建/).waitFor({ state: "hidden" });
+  await page.getByText("ok", { exact: true }).waitFor();
+  await mode.selectOption("full");
+  await events.waitFor();
+  assert.match(await events.innerText(), /调用完成/);
+  await page.reload();
+  await events.waitFor();
+  assert.match(await page.locator(".msg").last().innerText(), /11 输入/);
   console.log("Member activity and CLI timeline passed");
 } catch (e) {
   console.log(await page?.locator("body").innerText());

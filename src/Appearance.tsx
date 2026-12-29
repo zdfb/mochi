@@ -3,6 +3,9 @@ import { choices, defaults, widths } from "../shared/layout.mjs";
 import { tr } from "./locale";
 
 const labels = {
+  minimal: "极简",
+  team: "协作",
+  full: "完整",
   matcha: "抹茶",
   sakura: "樱花",
   lavender: "薰衣草",
@@ -37,6 +40,7 @@ export function Appearance({ settings, change }) {
         ))}
       </div>
       {Object.entries({
+        events: "事件展示",
         font: "界面字体",
         density: "消息密度",
         accent: "强调色",
@@ -45,7 +49,7 @@ export function Appearance({ settings, change }) {
           {tr(title)}
           <select
             aria-label={tr(title)}
-            value={settings[k]}
+            value={settings[k] ?? defaults[k]}
             onChange={(e) => change({ [k]: e.target.value })}
           >
             {choices[k].map((id) => (

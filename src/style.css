@@ -925,3 +925,18 @@ fieldset {
 .memberHistory i[data-state="执行中"] {
   background: #df9839;
 }
+.eventLog,
+.progressEvent {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.eventLog {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.progressEvent summary {
+  cursor: pointer;
+}

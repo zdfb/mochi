@@ -332,6 +332,7 @@ export function workflow(store, p, r, signal, call = invoke) {
             save();
           },
           emit(delta) {
+            m.firstAt ??= Date.now();
             partial += delta;
             if (Date.now() - last > 200) {
               last = Date.now();
@@ -358,6 +359,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         m.error = true;
         throw e;
       } finally {
+        m.finishedAt = Date.now();
         delete m.partialLength;
         m.pending = false;
         save();
@@ -626,7 +628,10 @@ export function workflow(store, p, r, signal, call = invoke) {
       r.id + "-" + t.id + "-" + id(),
     );
     const dir = t.cwd;
-    say(t.owner, "开始 T" + t.id + " · " + t.title, { task: t.id });
+    say(t.owner, "开始 T" + t.id + " · " + t.title, {
+      task: t.id,
+      progress: true,
+    });
     try {
       await git(cwd(), "worktree", "add", "--detach", dir, "HEAD");
       if (p.setup)

@@ -121,6 +121,7 @@ function App() {
     [mobile, toggle] = useState(false),
     [focusMode, focus] = useState(false);
   const settings = db.appearance || defaults;
+  const minimal = settings.events === "minimal";
   const dark = useAppearance(settings);
   const change = (patch) => act("appearance", { patch });
   const layout = !!db.projects.length && !board && !code;
@@ -659,7 +660,7 @@ function App() {
               {visible.map((m) => {
                 const a = agent(m.from),
                   n = m.replies || 0;
-                return (
+                const article = (
                   <article
                     id={"message-" + m.id}
                     key={m.id}
@@ -680,25 +681,44 @@ function App() {
                       <strong>
                         {a?.name || (m.from === "you" ? tr("我") : "Mochi")}
                       </strong>{" "}
-                      {a && <small>{a.role}</small>}{" "}
-                      {m.context && (
-                        <small>
-                          {m.provider} · {tr(m.context)}
-                          {m.usage?.input != null
-                            ? " · " +
-                              m.usage.input +
-                              tr(" 输入 / ") +
-                              (m.usage.output ?? "—") +
-                              tr(" 输出")
-                            : ""}
-                        </small>
-                      )}
+                      {a && !minimal && <small>{a.role}</small>}{" "}
+                      {m.context &&
+                        (!minimal || m.context === "备用交接" || m.error) && (
+                          <small>
+                            {m.provider} · {tr(m.context)}
+                            {settings.events === "full" &&
+                            m.usage?.input != null
+                              ? " · " +
+                                m.usage.input +
+                                tr(" 输入 / ") +
+                                (m.usage.output ?? "—") +
+                                tr(" 输出")
+                              : ""}
+                          </small>
+                        )}
                       <time>
                         {new Date(m.at).toLocaleTimeString("zh-CN", {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
                       </time>
+                      {settings.events === "full" && m.context && (
+                        <div className="eventLog">
+                          {tr("调用开始")} ·{" "}
+                          {new Date(m.at).toLocaleTimeString()}
+                          {m.firstAt != null && (
+                            <span>
+                              {tr("收到首段回复")} +{m.firstAt - m.at} ms
+                            </span>
+                          )}
+                          {m.finishedAt != null && (
+                            <span>
+                              {tr(m.error ? "调用失败" : "调用完成")} +
+                              {m.finishedAt - m.at} ms
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <Markdown
                         skipHtml
                         components={{
@@ -779,6 +799,24 @@ function App() {
                     </div>
                   </article>
                 );
+                if (
+                  minimal &&
+                  m.progress &&
+                  !m.error &&
+                  !m.pinned &&
+                  !n &&
+                  !thread &&
+                  cursor.target !== m.id
+                )
+                  return (
+                    <details key={m.id} className="progressEvent">
+                      <summary>
+                        {tr("任务动态")} · T{m.task}
+                      </summary>
+                      {article}
+                    </details>
+                  );
+                return article;
               })}
               {r.newer !== undefined && (
                 <div className="row">

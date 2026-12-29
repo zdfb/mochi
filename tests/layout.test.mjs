@@ -24,3 +24,9 @@ test("appearance settings validate persisted choices and preserve independent co
     assert.throws(() => preferences(saved, invalid));
   }
 });
+test("event visibility defaults to collaboration and rejects unknown modes", () => {
+  assert.equal(defaults.events, "team");
+  for (const events of ["minimal", "team", "full"])
+    assert.equal(preferences({}, { events }).events, events);
+  assert.throws(() => preferences({}, { events: "off" }));
+});

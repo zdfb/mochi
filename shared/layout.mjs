@@ -3,6 +3,7 @@ export const defaults = Object.freeze({
   accent: "auto",
   font: "system",
   density: "regular",
+  events: "team",
   motion: true,
   tools: 205,
   sidebar: 205,
@@ -19,6 +20,7 @@ export const widths = {
   wide: [300, 680],
 };
 export const choices = {
+  events: ["minimal", "team", "full"],
   theme: ["matcha", "sakura", "lavender", "midnight", "charcoal", "system"],
   font: ["system", "serif", "mono"],
   accent: ["auto", "jade", "rose", "violet", "blue"],
