@@ -1,0 +1,83 @@
+import { chromium } from "playwright-core";
+import { start } from "../server/index.mjs";
+import { store, project, room } from "../server/runtime.mjs";
+import assert from "node:assert/strict";
+import os from "node:os";
+import fs from "node:fs";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-projects-"));
+const db = store(home);
+for (const name of ["alpha", "beta"]) {
+  const root = path.join(home, name);
+  fs.mkdirSync(root);
+  const p = project(root);
+  p.rooms[0].title = name + " room";
+  p.rooms.push(room(name + " dev"));
+  db.state.projects.push(p);
+}
+db.save();
+db.close();
+let release;
+const gate = new Promise((ok) => (release = ok));
+const token = randomBytes(32).toString("hex");
+const app = await start(
+  0,
+  home,
+  async () => {
+    await gate;
+    return "background done";
+  },
+  token,
+);
+let browser;
+try {
+  browser = await chromium.launch({ channel: "chrome" });
+  const page = await browser.newPage({
+    viewport: { width: 1360, height: 820 },
+  });
+  page.setDefaultTimeout(5000);
+  await page.goto(app.url + "/#session=" + token);
+  const tab = (name) => page.getByRole("tab", { name, exact: true });
+  await page.locator(".channel").filter({ hasText: "alpha dev" }).click();
+  const input = page.locator(".composer textarea");
+  await input.fill("start");
+  await input.press("Enter");
+  await page.getByText("停止", { exact: true }).waitFor();
+  await tab("beta").click();
+  await page.locator("main header").getByText("beta room").waitFor();
+  await input.fill("keep this");
+  const open = page.waitForEvent("popup");
+  await page.getByTitle("在独立窗口打开 alpha").click();
+  const popup = await open;
+  popup.setDefaultTimeout(5000);
+  await popup.locator("main header").getByText("alpha dev").waitFor();
+  assert.ok(!popup.url().includes(token));
+  await page.bringToFront();
+  await page.getByRole("button", { name: /收件箱/ }).click();
+  const item = page
+    .locator("section .item")
+    .filter({ hasText: "alpha / alpha dev" });
+  await item.waitFor();
+  assert.equal(await input.inputValue(), "keep this");
+  await item.click();
+  release();
+  await page.getByText("background done", { exact: true }).waitFor();
+  await popup.bringToFront();
+  await popup.getByText("background done", { exact: true }).waitFor();
+  await popup.close();
+  await tab("beta").click();
+  await page.waitForFunction(
+    () => document.querySelector(".composer textarea")?.value === "keep this",
+  );
+  await tab("alpha").click();
+  await page.locator("main header").getByText("alpha dev").waitFor();
+  console.log(
+    "Authenticated project windows, tabs, background chat and unified inbox passed",
+  );
+} finally {
+  release();
+  await browser?.close();
+  app.stop();
+  fs.rmSync(home, { recursive: true, force: true });
+}

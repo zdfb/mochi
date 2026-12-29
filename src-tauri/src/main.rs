@@ -45,7 +45,48 @@ fn open(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if url.scheme() != "http" || url.host_str() != Some("127.0.0.1") || url.port().is_none() {
         return Err("Invalid local address".into());
     }
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
+    build_window(app, "main", url)
+}
+fn build_window(
+    app: &AppHandle,
+    label: &str,
+    url: tauri::Url,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let owner = app.clone();
+    let source = url.clone();
+    WebviewWindowBuilder::new(app, label, WebviewUrl::External(url.clone()))
+        .on_new_window(move |next, _| {
+            if next.origin() == source.origin() && next.path() == "/" {
+                if let Some(room) = next
+                    .fragment()
+                    .and_then(|f| f.strip_prefix("room="))
+                    .filter(|s| {
+                        !s.is_empty()
+                            && s.len() <= 64
+                            && s.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-')
+                    })
+                {
+                    let mut target = source.clone();
+                    let session = source
+                        .fragment()
+                        .unwrap_or_default()
+                        .split('&')
+                        .next()
+                        .unwrap_or_default();
+                    target.set_fragment(Some(&format!("{session}&room={room}")));
+                    let handle = owner.clone();
+                    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+                    let _ = owner.run_on_main_thread(move || {
+                        if build_window(&handle, &format!("project-{id}"), target).is_err() {
+                            eprintln!("Could not open project window");
+                        }
+                    });
+                }
+            }
+            tauri::webview::NewWindowResponse::Deny
+        })
         .title("Mochi")
         .inner_size(1320., 860.)
         .min_inner_size(720., 540.)

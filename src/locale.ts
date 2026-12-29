@@ -1,4 +1,6 @@
 const english: Record<string, string> = {
+  项目标签: "Project tabs",
+  在独立窗口打开: "Open in separate window ·",
   发布: "Publishing",
   远端已合并: "Merged remotely",
   已推送: "Pushed",

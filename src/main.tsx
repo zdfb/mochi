@@ -35,6 +35,7 @@ import {
   ChevronRight,
   Menu,
   History,
+  ExternalLink,
   FolderGit2,
   Palette,
   PanelLeft,
@@ -87,10 +88,17 @@ const labels = {
   pi: "Pi",
   dsh: "DeepSeek DSH",
 };
-if (/^#session=[a-f0-9]{64}$/.test(location.hash)) {
-  sessionStorage.setItem("mochi", location.hash.slice(9));
-  history.replaceState(null, "", "/");
-}
+const fragment = new URLSearchParams(location.hash.slice(1));
+const incoming = fragment.get("session");
+const independent = fragment.get("room");
+if (incoming && /^[a-f0-9]{64}$/.test(incoming))
+  sessionStorage.setItem("mochi", incoming);
+if (incoming)
+  history.replaceState(
+    null,
+    "",
+    independent ? "/#room=" + encodeURIComponent(independent) : "/",
+  );
 const session = sessionStorage.getItem("mochi") || "local";
 async function api(action: string, data: any = {}) {
   const res = await fetch("/api", {
@@ -182,8 +190,15 @@ function App({ resume }) {
     }));
   }
   const roomId = r?.id;
+  const recent = useRef(new Map<string, string>());
+  const lastRoom = (q) => recent.current.get(q.id) || q.rooms[0].id;
   useEffect(() => {
     if (!roomId || (selected && selected !== roomId)) return;
+    recent.current.set(p.id, roomId);
+    if (independent) {
+      history.replaceState(null, "", "/#room=" + encodeURIComponent(roomId));
+      return;
+    }
     api("workspaceView", {
       kind: "navigation",
       value: {
@@ -245,6 +260,8 @@ function App({ resume }) {
     proj.rooms
       .filter(
         (x) =>
+          x.busy ||
+          x.queue?.length ||
           x.error ||
           (!x.busy && x.stage && !["merged", "archived"].includes(x.stage)),
       )
@@ -345,7 +362,7 @@ function App({ resume }) {
     if (!leave()) return;
     setBoard(false);
 
-    localStorage.room = id;
+    if (!independent) localStorage.room = id;
     select(id);
     show("");
     setThread(hit?.thread || "");
@@ -535,7 +552,7 @@ function App({ resume }) {
           </h4>
           {db.projects.map((q) => (
             <div key={q.id}>
-              <button className="project" onClick={() => go(q.rooms[0].id)}>
+              <button className="project" onClick={() => go(lastRoom(q))}>
                 <FolderGit2 />
                 {q.name}
                 {p === q ? <ChevronDown /> : <ChevronRight />}
@@ -628,6 +645,41 @@ function App({ resume }) {
       ) : (
         <>
           <main>
+            {db.projects.length > 1 && !focusMode && (
+              <div
+                className="projectTabs"
+                role="tablist"
+                aria-label={tr("项目标签")}
+              >
+                {db.projects.map((q) => (
+                  <div key={q.id} className={p === q ? "current" : ""}>
+                    <button
+                      role="tab"
+                      aria-selected={p === q}
+                      title={q.root}
+                      onClick={() => go(lastRoom(q))}
+                    >
+                      {q.rooms.some((x) => x.busy) && (
+                        <i className="dot pulse" />
+                      )}
+                      <span>{q.name}</span>
+                    </button>
+                    <button
+                      title={tr("在独立窗口打开 ") + q.name}
+                      onClick={() =>
+                        window.open(
+                          "/#room=" + encodeURIComponent(lastRoom(q)),
+                          "_blank",
+                          "popup,width=1320,height=860",
+                        )
+                      }
+                    >
+                      <ExternalLink size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             <header>
               <button className="hamb" onClick={() => toggle(true)}>
                 <Menu />
@@ -1867,7 +1919,14 @@ function Modal({
           pending.map((x) => (
             <button className="item" key={x.id} onClick={() => go(x.id)}>
               {x.project} / {x.title}
-              <small>{x.error || tr(stages[x.stage])}</small>
+              <small>
+                {x.error ||
+                  (x.busy
+                    ? tr(ops[x.busy] || "执行中")
+                    : x.queue?.length
+                      ? tr("排队中")
+                      : tr(stages[x.stage]))}
+              </small>
             </button>
           ))
         ) : (
@@ -2438,7 +2497,10 @@ function Modal({
     </form>
   );
 }
-api("workspaceView", { kind: "navigation" })
+(independent
+  ? Promise.resolve({ room: independent })
+  : api("workspaceView", { kind: "navigation" })
+)
   .catch(() => null)
   .then((resume) =>
     createRoot(document.getElementById("root")!).render(

@@ -979,3 +979,42 @@ footer details[open] {
   max-height: 28vh;
   overflow: auto;
 }
+.projectTabs {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  flex: none;
+  overflow-x: auto;
+  background: var(--bg);
+  padding: 6px 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.projectTabs > div {
+  display: flex;
+  flex: none;
+  border-radius: 9px 9px 0 0;
+  border-bottom: 2px solid transparent;
+}
+.projectTabs > div.current {
+  background: var(--card);
+  border-color: var(--green);
+}
+.projectTabs button {
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.projectTabs button[aria-selected="true"] {
+  color: var(--green);
+  font-weight: 600;
+}
+.projectTabs button span {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.projectTabs button svg {
+  width: 13px;
+  height: 13px;
+}
