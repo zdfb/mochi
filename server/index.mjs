@@ -1,3 +1,5 @@
+import { notify } from "./alerts.mjs";
+import { createHmac } from "node:crypto";
 import { workbench } from "./code.mjs";
 import { remember } from "./memory.mjs";
 import { allowDrop } from "../shared/board.mjs";
@@ -32,7 +34,7 @@ process.env.PATH = [
   "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
   process.env.PATH,
 ].join(":");
-export async function start(port = 0, home, agentRunner) {
+export async function start(port = 0, home, agentRunner, token) {
   const db = store(home),
     active = new Map();
   const { state } = db;
@@ -65,8 +67,49 @@ export async function start(port = 0, home, agentRunner) {
           fs.existsSync(path.join(dir, k)),
         );
   const skills = skillStatus();
+  let requests = 0,
+    closing = false,
+    idleTimer;
+  const busy = () =>
+    active.size || code.busy() || tools.list().some((item) => item.busy);
+  function scheduleIdle() {
+    clearTimeout(idleTimer);
+    if (!token || closing || !state.stopWhenIdle || subscribers.size) return;
+    idleTimer = setTimeout(() => {
+      if (requests || busy()) scheduleIdle();
+      else stop();
+    }, 60000);
+    idleTimer.unref();
+  }
+  scheduleIdle();
   async function api(data) {
     const { action, title, text, thread } = data;
+    if (action === "lifecycle") {
+      if (data.notifications !== undefined) {
+        check(
+          ["critical", "all", "silent"].includes(data.notifications),
+          "通知设置无效",
+        );
+        state.notifications = data.notifications;
+      }
+      if (typeof data.stopWhenIdle === "boolean")
+        state.stopWhenIdle = data.stopWhenIdle;
+      save();
+      scheduleIdle();
+      return true;
+    }
+    if (action === "status")
+      return {
+        pid: process.pid,
+        projects: state.projects.length,
+        active: active.size,
+      };
+    if (action === "shutdown" && token) {
+      check(requests === 1 && !busy(), "仍有任务运行中");
+      closing = true;
+      setImmediate(stop);
+      return true;
+    }
     if (action === "resources") {
       check(
         ["eco", "balanced", "performance", "custom"].includes(data.mode),
@@ -426,6 +469,7 @@ export async function start(port = 0, home, agentRunner) {
         delete r.busy;
         active.delete(r.id);
         if (r.error && r.queue?.length) r.paused = true;
+        if (token && !closing) notify(state, r);
         drain();
         save();
       });
@@ -450,19 +494,29 @@ export async function start(port = 0, home, agentRunner) {
         "Content-Security-Policy",
         "default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; font-src 'self' data:; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'",
       );
-      if (req.url === "/events") {
+      if (token && /^\/health\/[a-f0-9]{32}$/.test(req.url))
+        return res.end(
+          createHmac("sha256", token).update(req.url.slice(8)).digest("hex"),
+        );
+      if (req.url.split("?")[0] === "/events") {
+        check(!token || req.url === "/events?session=" + token, "会话无效");
         res.writeHead(200, {
           "Content-Type": "text/event-stream",
           "Cache-Control": "no-cache",
         });
         subscribers.add(res);
+        clearTimeout(idleTimer);
         res.write("data: ready\n\n");
-        res.on("close", () => subscribers.delete(res));
+        res.on("close", () => {
+          subscribers.delete(res);
+          scheduleIdle();
+        });
         return;
       }
       if (req.url === "/api") {
         check(
-          req.method === "POST" && req.headers["x-mochi"] === "local",
+          req.method === "POST" &&
+            req.headers["x-mochi"] === (token || "local"),
           "无效请求",
         );
         let raw = "";
@@ -471,7 +525,14 @@ export async function start(port = 0, home, agentRunner) {
           raw += chunk;
           check(raw.length < 2000000, "请求过大");
         }
-        return json(await api(JSON.parse(raw)));
+        check(!closing, "服务正在退出");
+        requests++;
+        try {
+          return json(await api(JSON.parse(raw)));
+        } finally {
+          requests--;
+          scheduleIdle();
+        }
       }
       const name = req.url === "/" ? "index.html" : req.url.slice(1);
       check(/^(index\.html|assets\/[\w.-]+)$/.test(name), "不存在");
@@ -501,20 +562,14 @@ export async function start(port = 0, home, agentRunner) {
   return {
     server,
     url: "http://127.0.0.1:" + server.address().port,
-    stop() {
-      for (const ctl of active.values()) ctl.abort();
-      for (const res of subscribers) res.end();
-      void code.close();
-      server.close();
-    },
+    stop,
   };
-}
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const app = await start(
-    Number(process.env.PORT || 4173),
-    process.env.MOCHI_HOME,
-  );
-  console.log("Mochi " + app.url);
-  process.on("SIGTERM", app.stop);
-  process.on("SIGINT", app.stop);
+  function stop() {
+    closing = true;
+    clearTimeout(idleTimer);
+    for (const ctl of active.values()) ctl.abort();
+    for (const res of subscribers) res.end();
+    void code.close();
+    server.close();
+  }
 }

@@ -72,10 +72,15 @@ const labels = {
   pi: "Pi",
   dsh: "DeepSeek DSH",
 };
+if (/^#session=[a-f0-9]{64}$/.test(location.hash)) {
+  sessionStorage.setItem("mochi", location.hash.slice(9));
+  history.replaceState(null, "", "/");
+}
+const session = sessionStorage.getItem("mochi") || "local";
 async function api(action: string, data: any = {}) {
   const res = await fetch("/api", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-mochi": "local" },
+    headers: { "Content-Type": "application/json", "x-mochi": session },
     body: JSON.stringify({ ...data, action }),
   });
   const result = await res.json();
@@ -151,7 +156,7 @@ function App() {
   };
   useEffect(() => {
     refresh();
-    const events = new EventSource("/events");
+    const events = new EventSource("/events?session=" + session);
     let timer;
     function update() {
       clearTimeout(timer);
@@ -1286,15 +1291,45 @@ function Modal({
       </div>
     );
   if (modal === "收件箱")
-    return pending.length ? (
-      pending.map((x) => (
-        <button className="item" key={x.id} onClick={() => go(x.id)}>
-          {x.project} / {x.title}
-          <small>{x.error || stages[x.stage]}</small>
-        </button>
-      ))
-    ) : (
-      <p>没有待处理的事项。</p>
+    return (
+      <>
+        <fieldset>
+          <legend>后台与通知</legend>
+          <label>
+            系统通知
+            <select
+              value={db.notifications || "critical"}
+              onChange={(e) =>
+                act("lifecycle", { notifications: e.target.value })
+              }
+            >
+              <option value="critical">仅错误、审批与验收</option>
+              <option value="all">所有任务结束时</option>
+              <option value="silent">勿扰</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!db.stopWhenIdle}
+              onChange={(e) =>
+                act("lifecycle", { stopWhenIdle: e.target.checked })
+              }
+            />
+            所有窗口关闭后，服务空闲 1 分钟自动停止
+          </label>
+        </fieldset>
+        {pending.length ? (
+          pending.map((x) => (
+            <button className="item" key={x.id} onClick={() => go(x.id)}>
+              {x.project} / {x.title}
+              <small>{x.error || stages[x.stage]}</small>
+            </button>
+          ))
+        ) : (
+          <p>没有待处理的事项。</p>
+        )}
+      </>
     );
   if (modal === "搜索")
     return (

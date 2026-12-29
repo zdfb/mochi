@@ -49,7 +49,7 @@
 
 ## 数据与故障恢复
 
-- 本机数据默认位于 ~/.mochi-dev/workspace.db，工作树在同目录的 trees/ 下。请勿将数据目录放进目标仓库。备份前先关闭应用。桌面和 Web 入口不要同时使用同一数据目录，可用 MOCHI_HOME 指定独立路径。
+- 2.0 本机数据默认位于 ~/.mochi/database/workspace.db，首次启动从 ~/.mochi-dev/workspace.db 只读导入，工作树在同目录的 trees/ 下。请勿将数据目录放进目标仓库。备份前关闭桌面和 Web，再执行 `npm run mochi -- stop`。2.0 桌面和 Web 共享同一后台服务，可用 MOCHI_HOME 指定独立路径。
 - 仅监听 127.0.0.1，面向可信本机。记录以明文存储。不要在消息或配置中填写密钥。项目上下文可能交给所选 CLI 的模型服务。Worktree 只隔离 Git 文件，不能隔离系统权限、端口、数据库、凭据或网络。项目命令和模型写出的测试代码会在本机运行，请只使用可信仓库和开发环境。
 - 失败时检查任务日志、工作树和频道提示。交接附带失败摘要和之前的工作树路径，新尝试从集成分支启动。原目录保留。重启会标记中断，不会自动重复提交。
 - 目标仓库分支前进或有未提交文件时，平台拒绝自动合并。使用 `git worktree list` 查看工作树，在原仓库手动审查集成分支。只有确定不再需要的干净工作树才用 `git worktree remove <路径>` 清理。
@@ -63,7 +63,9 @@ npm run build
 npm start
 ```
 
-浏览器访问 http://127.0.0.1:4173 。桌面开发入口为 `npm run desktop`。如 Electron 二进制尚未下载，执行 `node node_modules/electron/install.js`。打包运行 `npm run package`。使用已有的官方 Electron ZIP 时可以传入 `-- --electron-zip-dir=/absolute/path`。
+打开 npm start 输出的本机链接。链接含临时凭证，请勿分享。使用 `npm run mochi -- status` 查看后台状态。收件箱可设置勿扰和空闲自动退出。关闭窗口默认保留任务，不启用开机启动。Tauri 开发入口为 `npm run desktop`，需要 Rust 和 Cargo。
+
+旧版 Electron 开发入口为 `npm run desktop:legacy`。如 Electron 二进制尚未下载，执行 `node node_modules/electron/install.js`。打包运行 `npm run package`。使用已有的官方 Electron ZIP 时可以传入 `-- --electron-zip-dir=/absolute/path`。
 
 ## 验证
 

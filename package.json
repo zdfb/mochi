@@ -6,12 +6,15 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build": "tsc --noEmit && vite build",
-    "start": "node server/index.mjs",
-    "desktop": "electron .",
+    "start": "node server/daemon.mjs web",
+    "desktop": "node scripts/native.mjs",
     "package": "npm run build && electron-packager . Mochi --no-asar --out=release --overwrite --ignore=\"^/(src|tests|openspec|release|.git)/\"",
     "test:ui": "node tests/ui.mjs && node tests/delivery-ui.mjs",
     "test:desktop": "node tests/desktop.mjs",
-    "postinstall": "node scripts/pty-permissions.mjs"
+    "postinstall": "node scripts/pty-permissions.mjs",
+    "mochi": "node server/daemon.mjs",
+    "desktop:legacy": "electron .",
+    "test:lifecycle": "node tests/daemon-ui.mjs"
   },
   "license": "UNLICENSED",
   "type": "module",

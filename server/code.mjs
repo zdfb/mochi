@@ -303,5 +303,9 @@ export function workbench() {
         (await s.page.screenshot()).toString("base64"),
     };
   }
-  return { handle, close: () => Promise.all([...sessions.keys()].map(stop)) };
+  return {
+    handle,
+    busy: () => sessions.size > 0,
+    close: () => Promise.all([...sessions.keys()].map(stop)),
+  };
 }

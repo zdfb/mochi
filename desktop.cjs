@@ -1,14 +1,14 @@
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const path = require("node:path");
-let backend, win;
+let win;
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => win?.focus());
   app
     .whenReady()
     .then(async () => {
-      const { start } = await import("./server/index.mjs");
-      backend = await start(0, process.env.MOCHI_HOME);
+      const { connect } = await import("./server/daemon.mjs");
+      const backend = await connect();
       win = new BrowserWindow({
         width: 1360,
         height: 880,
@@ -29,12 +29,11 @@ else {
       );
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e) => e.preventDefault());
-      await win.loadURL(backend.url);
+      await win.loadURL(backend.url + "/#session=" + backend.token);
     })
     .catch((e) => {
       dialog.showErrorBox("Mochi", e.message);
       app.quit();
     });
   app.on("window-all-closed", () => app.quit());
-  app.on("before-quit", () => backend?.stop());
 }

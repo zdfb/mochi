@@ -5,6 +5,6 @@ edition="2021"
 [build-dependencies]
 tauri-build="2"
 [dependencies]
-tauri="2"
+tauri={version="2", features=["tray-icon"]}
 [profile.dev]
 debug=0
