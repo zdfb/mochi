@@ -402,6 +402,30 @@ export async function start(
       save();
       return copy.id;
     }
+    if (action === "replay") {
+      const original = db.history.find(r, data.message)?.message;
+      check(original && !original.pending, "消息不可用");
+      const question =
+        original.from === "you"
+          ? original
+          : db.history.find(r, original.questionId)?.message;
+      check(question?.from === "you", "未找到原问题");
+      const target = data.member || original.from;
+      check(
+        (!r.dm || target === r.dm) &&
+          (r.roster?.team || p.team).some((a) => a.id === target),
+        "成员不属于当前会话",
+      );
+      return api({
+        action: "chat",
+        project: p.id,
+        room: r.id,
+        text: question.text,
+        thread: question.thread,
+        target,
+        source: original.id,
+      });
+    }
     if (action === "correct" || (action === "chat" && (r.busy || r.paused))) {
       const correction = action === "correct";
       if (correction)
@@ -409,7 +433,14 @@ export async function start(
       check(text?.trim(), "消息不能为空");
       const queue = (r.queue ??= []);
       check(queue.length < 20, "频道队列已满");
-      const item = { id: queueId(), text, thread, correction };
+      const item = {
+        id: queueId(),
+        text,
+        thread,
+        correction,
+        target: data.target,
+        source: data.source,
+      };
       const firstNormal = queue.findIndex((x) => !x.correction);
       if (correction && firstNormal >= 0) queue.splice(firstNormal, 0, item);
       else queue.push(item);
@@ -440,6 +471,8 @@ export async function start(
           text: next.text,
           thread: next.thread,
           correction: next.correction,
+          target: next.target,
+          source: next.source,
         }).catch((e) => {
           r.error = e.message;
           save();
@@ -486,6 +519,12 @@ export async function start(
     if (action === "workflow") {
       check(!r.dm && !r.cwd && data.slug && text.trim(), "需求信息不完整");
       const change = room(data.slug, { roster: structuredClone(r.roster) });
+      if (data.origin) {
+        const from = p.rooms.find((item) => item.id === data.origin.room);
+        const m = from && db.history.find(from, data.origin.message)?.message;
+        check(m && !m.pending, "原消息不可用");
+        change.taskOrigin = { room: from.id, id: m.id, thread: m.thread };
+      }
       p.rooms.push(change);
       save();
       await api({
@@ -586,7 +625,14 @@ export async function start(
     if (action === "startTask") allowDrop(r, data.task, data.target);
     const actions = {
       startTask: () => flow.execute(data.task),
-      chat: () => flow.chat(text, thread, data.correction === true),
+      chat: () =>
+        flow.chat(
+          text,
+          thread,
+          data.correction === true,
+          data.target,
+          data.source,
+        ),
       init: () => {
         check(!r.dm && !r.cwd && text.trim(), "请在未绑定变更的频道发起需求");
         r.slug = data.slug;

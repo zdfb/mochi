@@ -19,3 +19,4 @@
 - tests/activity.test.mjs 验证账号、模型和项目隔离及最近 30 次调用。tests/activity-ui.mjs 在 Chrome 通过模拟 Codex CLI 子进程验证执行状态、完成后刷新用量和跳回频道。
 - tests/layout.test.mjs 和 tests/activity-ui.mjs 验证默认协作、极简隐藏上下文信息、完整展示调用耗时与用量、刷新后保留设置。
 - tests/v2.test.mjs 验证圆桌并行、优先纠偏的先后顺序、暂停时追加、停止、旧队列迁移及重启保留。tests/activity-ui.mjs 验证快速输入下一条纠偏、暂停和移除。运行中的 CLI 仅支持停止，纠偏从下一轮生效。
+- tests/delivery-ui.mjs 验证引用、编辑重发草稿、固定、按原问题换人和重试、确认转入独立任务频道、合并后定位原消息且代码保留。Q43 的代码恢复确认待 v2-git Q35 联验。

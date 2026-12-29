@@ -65,7 +65,45 @@ try {
     .locator("input")
     .fill("node --test");
   await click("保存设置");
-  await click("发起需求");
+  const chat = page.locator(".composer textarea");
+  await chat.fill("实现返回 1 的模块");
+  await chat.press("Enter");
+  const answer = page
+    .locator("article")
+    .filter({ hasText: "生成数字方案" })
+    .first();
+  await answer.locator("summary").click();
+  await answer.getByRole("button", { name: "固定", exact: true }).click();
+  await answer.getByRole("button", { name: "取消固定" }).waitFor();
+  await answer.getByRole("button", { name: "引用" }).click();
+  assert.equal(await chat.inputValue(), "> 生成数字方案\n");
+  await answer.getByRole("button", { name: "编辑重发" }).click();
+  assert.equal(await chat.inputValue(), "生成数字方案");
+  await chat.fill("");
+  await answer.getByLabel("换人回答").selectOption("Pando");
+  const second = page
+    .locator("article")
+    .filter({ hasText: "生成数字方案" })
+    .nth(1);
+  await second.locator("summary").click();
+  assert.match(await second.innerText(), /Pando/);
+  await second.getByRole("button", { name: "重试", exact: true }).click();
+  const third = page
+    .locator("article")
+    .filter({ hasText: "生成数字方案" })
+    .nth(2);
+  await third.locator("summary").click();
+  assert.match(await third.innerText(), /Pando/);
+  assert.equal(
+    await page
+      .locator("article")
+      .filter({ hasText: "实现返回 1 的模块" })
+      .count(),
+    3,
+  );
+  await third.getByRole("button", { name: "转为任务" }).click();
+  assert.equal(await page.locator("[name=text]").inputValue(), "生成数字方案");
+  assert.equal(read(root, "STANDARDS.md"), "Use strict assertions");
   await page.locator("input[name=slug]").fill("add-number");
   await page.locator("[name=text]").fill("实现返回 1 的模块");
   await click("确认");
@@ -108,6 +146,12 @@ try {
   await page
     .getByText(/已快进合并/)
     .first()
+    .waitFor();
+  assert.equal(read(root, "number.cjs"), "module.exports=1");
+  await click("查看任务来源");
+  await page
+    .locator("article.located")
+    .filter({ hasText: "生成数字方案" })
     .waitFor();
   assert.equal(read(root, "number.cjs"), "module.exports=1");
   assert.deepEqual(errors, []);

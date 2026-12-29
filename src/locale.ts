@@ -1,4 +1,9 @@
 const english: Record<string, string> = {
+  "确认后会将下方内容发送到新任务频道，项目大厅团队将参与讨论。原消息和代码保持不变。":
+    "Confirm to share the text below with the lobby team in a new task channel. The original message and code are preserved.",
+  查看任务来源: "View task source",
+  换人回答: "Ask another member",
+  转为任务: "Create task",
   纠偏: "Correction",
   优先纠偏: "Prioritize correction",
   "只能暂停队列，运行中的 CLI 无法暂停或修改。纠偏将在下一轮优先发送。":

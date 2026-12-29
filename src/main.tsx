@@ -113,6 +113,7 @@ function App() {
     [board, setBoard] = useState(false),
     [selected, select] = useState(localStorage.room || ""),
     [modal, show] = useState(""),
+    [taskSource, setTaskSource] = useState<any>(null),
     [panel, open] = useState(innerWidth > 1020 ? "团队" : ""),
     [thread, setThread] = useState(""),
     [text, draft] = useState(""),
@@ -618,6 +619,14 @@ function App() {
               </div>
             )}
             <div className="feed">
+              {r.taskOrigin && !thread && (
+                <button
+                  className="pill"
+                  onClick={() => go(r.taskOrigin.room, r.taskOrigin)}
+                >
+                  {tr("查看任务来源")}
+                </button>
+              )}
               {!r.messageCount && (
                 <div className="intro">
                   {r.dm ? <Face who={r.dm} size={90} /> : <Squad />}
@@ -686,6 +695,9 @@ function App() {
                       <strong>
                         {a?.name || (m.from === "you" ? tr("我") : "Mochi")}
                       </strong>{" "}
+                      {m.target && (
+                        <small> → {agent(m.target)?.name || m.target} </small>
+                      )}
                       {m.correction && <small>{tr("纠偏")} · </small>}
                       {a && !minimal && <small>{a.role}</small>}{" "}
                       {m.context &&
@@ -780,6 +792,48 @@ function App() {
                             }}
                           >
                             {tr("引用 ")}
+                          </button>
+                          {m.questionId && (
+                            <button
+                              onClick={() => act("replay", { message: m.id })}
+                            >
+                              {tr("重试")}
+                            </button>
+                          )}
+                          {!r.dm && (m.questionId || m.from === "you") && (
+                            <select
+                              aria-label={tr("换人回答")}
+                              value=""
+                              onChange={(e) =>
+                                act("replay", {
+                                  message: m.id,
+                                  member: e.target.value,
+                                })
+                              }
+                            >
+                              <option value="" disabled>
+                                {tr("换人回答")}
+                              </option>
+                              {team
+                                .filter((a) => a.id !== m.from)
+                                .map((a) => (
+                                  <option key={a.id} value={a.id}>
+                                    {a.name}
+                                  </option>
+                                ))}
+                            </select>
+                          )}
+                          <button
+                            onClick={() => {
+                              setTaskSource({
+                                text: m.text,
+                                room: r.id,
+                                message: m.id,
+                              });
+                              show("转为任务");
+                            }}
+                          >
+                            {tr("转为任务")}
                           </button>
                           {m.from === "you" && (
                             <button
@@ -1039,7 +1093,12 @@ function App() {
               </button>
             </header>
             <div className="body">
-              <Modal key={modal} {...ff} modal={modal} />
+              <Modal
+                taskSource={taskSource}
+                key={modal}
+                {...ff}
+                modal={modal}
+              />
             </div>
           </section>
         </div>
@@ -1544,6 +1603,7 @@ function Logs({ logs }) {
   ));
 }
 function Modal({
+  taskSource,
   modal,
   p,
   r,
@@ -1663,7 +1723,10 @@ function Modal({
     e.preventDefault();
     wait(true);
     const info = Object.fromEntries(new FormData(e.target));
-    if (modal === "发起需求" && !(await act("inspect"))?.ready) {
+    if (
+      (modal === "发起需求" || modal === "转为任务") &&
+      !(await act("inspect"))?.ready
+    ) {
       wait(false);
       return;
     }
@@ -1671,6 +1734,7 @@ function Modal({
       {
         打开文件夹: "project",
         新频道: "room",
+        转为任务: "workflow",
         发起需求: r === p?.rooms[0] ? "workflow" : "init",
         项目设置: "settings",
         频道团队: "roster",
@@ -1679,6 +1743,12 @@ function Modal({
       }[modal] || "assign";
     const out = await act(which, {
       ...info,
+      ...(modal === "转为任务"
+        ? {
+            room: p.rooms[0].id,
+            origin: { room: taskSource.room, message: taskSource.message },
+          }
+        : {}),
       task: Number(modal.split(" T")[1]),
       config:
         which === "settings" || scoped ? { ...cfg, rooms: [] } : undefined,
@@ -1722,8 +1792,15 @@ function Modal({
       {modal === "新频道" && (
         <input name="title" required autoFocus placeholder={tr("频道名称")} />
       )}
-      {modal === "发起需求" && (
+      {(modal === "发起需求" || modal === "转为任务") && (
         <>
+          {modal === "转为任务" && (
+            <p>
+              {tr(
+                "确认后会将下方内容发送到新任务频道，项目大厅团队将参与讨论。原消息和代码保持不变。",
+              )}
+            </p>
+          )}
           {!p.info?.ready && (
             <div className="card">
               {tr("聊天和浏览无需 Git。执行变更需要已提交的仓库。 ")}
@@ -1757,6 +1834,7 @@ function Modal({
           <label>{tr("你想和团队一起做什么？")}</label>
           <textarea
             name="text"
+            defaultValue={modal === "转为任务" ? taskSource?.text : ""}
             required
             placeholder={tr("描述你的需求和限制…")}
           />

@@ -261,9 +261,11 @@ export function workflow(store, p, r, signal, call = invoke) {
     signal.throwIfAborted();
     return answer;
   }
-  async function chat(text, thread, correction = false) {
+  async function chat(text, thread, correction = false, target, source) {
     check(text?.trim(), "消息不能为空");
-    say("you", text, { thread, correction });
+    if (target)
+      check(member(target) && (!r.dm || target === r.dm), "成员不属于当前会话");
+    const question = say("you", text, { thread, correction, target, source });
     const mentions = (s, name) =>
       s
         .split("@")
@@ -281,12 +283,15 @@ export function workflow(store, p, r, signal, call = invoke) {
         )
         .sort((a, b) => Number(!!b.captain) - Number(!!a.captain))
         .map((a) => a.id);
-    const round = !r.dm && (r.mode === "round" || mentions(text, "all"));
-    const queue = r.dm
-      ? [r.dm]
-      : round
-        ? p.team.map((a) => a.id)
-        : targets(text);
+    const round =
+      !target && !r.dm && (r.mode === "round" || mentions(text, "all"));
+    const queue = target
+      ? [target]
+      : r.dm
+        ? [r.dm]
+        : round
+          ? p.team.map((a) => a.id)
+          : targets(text);
     if (!queue.length && correction && r.mode === "mention") {
       throw Error("仅提及模式下，请在纠偏消息中 @成员");
     }
@@ -295,7 +300,11 @@ export function workflow(store, p, r, signal, call = invoke) {
     const seen = new Set();
     const replies = [];
     async function reply(key, q) {
-      const m = say(key, "正在思考…", { pending: true, thread });
+      const m = say(key, "正在思考…", {
+        pending: true,
+        thread,
+        questionId: question.id,
+      });
       try {
         const a = member(key);
         r.sessions ??= {};
@@ -322,39 +331,47 @@ export function workflow(store, p, r, signal, call = invoke) {
         m.account = a.account;
         let partial = "",
           last = 0;
-        m.text = await ask(key, q, cwd(), thread, false, {
-          session,
-          handoff(target) {
-            partial = "";
-            delete m.partialLength;
-            m.provider = target.provider;
-            m.account = target.account;
-            m.context = "备用交接";
-            m.text = "正在交接…";
-            delete r.sessions[sid];
-            save();
+        m.text = await ask(
+          key,
+          q,
+          cwd(),
+          thread,
+          false,
+          {
+            session,
+            handoff(target) {
+              partial = "";
+              delete m.partialLength;
+              m.provider = target.provider;
+              m.account = target.account;
+              m.context = "备用交接";
+              m.text = "正在交接…";
+              delete r.sessions[sid];
+              save();
+            },
+            emit(delta) {
+              m.firstAt ??= Date.now();
+              partial += delta;
+              if (Date.now() - last > 200) {
+                last = Date.now();
+                const offset = m.partialLength || 0;
+                m.text = partial;
+                m.partialLength = partial.length;
+                if (store.progress) store.progress(r.id, m, offset);
+                else save();
+              }
+            },
+            done(next, usage) {
+              if (next && /^[a-zA-Z0-9_-]+$/.test(next)) r.sessions[sid] = next;
+              if (usage)
+                m.usage = {
+                  input: usage.input_tokens ?? usage.input,
+                  output: usage.output_tokens ?? usage.output,
+                };
+            },
           },
-          emit(delta) {
-            m.firstAt ??= Date.now();
-            partial += delta;
-            if (Date.now() - last > 200) {
-              last = Date.now();
-              const offset = m.partialLength || 0;
-              m.text = partial;
-              m.partialLength = partial.length;
-              if (store.progress) store.progress(r.id, m, offset);
-              else save();
-            }
-          },
-          done(next, usage) {
-            if (next && /^[a-zA-Z0-9_-]+$/.test(next)) r.sessions[sid] = next;
-            if (usage)
-              m.usage = {
-                input: usage.input_tokens ?? usage.input,
-                output: usage.output_tokens ?? usage.output,
-              };
-          },
-        });
+          !!source,
+        );
         replies.push(m.text);
         return m.text;
       } catch (e) {
@@ -391,7 +408,7 @@ export function workflow(store, p, r, signal, call = invoke) {
           (correction ? "用户正在纠偏，优先遵循最新更正。" : "") +
             "回应最近的消息。只有确需他人回答才 @名字。不要模拟其他成员。",
         );
-        if (!r.dm && r.mode === "lead" && depths.get(key) < 2)
+        if (!target && !r.dm && r.mode === "lead" && depths.get(key) < 2)
           for (const next of targets(out)) {
             if (depths.has(next)) continue;
             depths.set(next, depths.get(key) + 1);
