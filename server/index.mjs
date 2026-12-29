@@ -768,6 +768,25 @@ export async function start(
     check(!r.busy, "当前频道正在执行任务");
     const ctl = new AbortController();
     const flow = workflow(db, p, r, ctl.signal, agentRunner);
+    if (action === "shareConclusion") {
+      const source = db.history.find(r, data.message)?.message;
+      check(
+        source?.thread &&
+          source.thread === thread &&
+          !source.pending &&
+          !source.error,
+        "讨论消息不可用",
+      );
+      return flow.say(
+        "system",
+        "讨论结论 · " +
+          source.from +
+          "\n" +
+          source.text.slice(0, 2000) +
+          (source.text.length > 2000 ? "…" : ""),
+        { discussion: thread, originMessage: source.id, conclusion: true },
+      ).id;
+    }
     if (action === "releasePlan") return planRelease(p, r, data.op);
     if (Object.hasOwn(deliveryStages, action)) {
       check(deliveryStages[action].includes(r.stage), "当前阶段不能执行此操作");
@@ -836,11 +855,12 @@ export async function start(
       const t = r.tasks.find((t) => t.id === data.task);
       check(
         r.stage === "implement" &&
+          t &&
           ["ready", "failed"].includes(t.status) &&
-          p.team.some((a) => a.id === data.owner),
+          (r.roster?.team || p.team).some((a) => a.id === data.owner),
         "任务不可交接",
       );
-      t.handoff =
+      const handoff =
         "来自 " +
         t.owner +
         "，之前目录 " +
@@ -848,17 +868,23 @@ export async function start(
         "\n" +
         (t.error || "") +
         "\n" +
-        JSON.stringify(t.logs).slice(-4000) +
+        JSON.stringify(t.logs || []).slice(-4000) +
         "\n" +
         text;
       check(
         new Set(r.tasks.map((task) => (task === t ? data.owner : task.owner)))
           .size <=
-          p.team.length - 2,
+          (r.roster?.team || p.team).length - 2,
         "需保留两位独立审查员",
       );
+      t.handoff = handoff;
+      const previous = t.owner;
       t.owner = data.owner;
-      flow.say("system", "T" + t.id + " 交接给 " + t.owner + " · " + text);
+      flow.taskEvent(
+        t,
+        "handoff",
+        "T" + t.id + " · " + previous + " 交接给 " + t.owner + " · " + text,
+      );
       return true;
     }
     if (action === "repair") {

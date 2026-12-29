@@ -234,6 +234,8 @@ test("parallel tasks, isolated failure, retry and dependent integration", async 
     ["done", "failed", "ready"],
   );
   assert.equal(started.size, 2);
+  const events = () => db.history.page(r, { thread: "task-2" }).messages;
+  assert.equal(events().at(-1).taskEvent, "failed");
   const firstCommit = r.tasks[0].commit;
   const reusable = r.tasks[0].cwd,
     failed = r.tasks[1].cwd;
@@ -242,6 +244,20 @@ test("parallel tasks, isolated failure, retry and dependent integration", async 
   fail = false;
   await f.execute();
   assert.equal(r.tasks[0].commit, firstCommit);
+  assert.deepEqual(
+    events()
+      .filter((m) => m.taskEvent === "start")
+      .map((m) => m.attempt),
+    [1, 2],
+  );
+  assert.equal(events().at(-1).taskEvent, "integrated");
+  const summary = db.history
+    .page(r, {})
+    .messages.find((m) => m.task === 2 && m.checkpoint);
+  assert.equal(summary.discussion, "task-2");
+  assert.equal(summary.originMessage, events().at(-1).id);
+  assert.match(summary.text, /RED.*GREEN.*REFACTOR/);
+  assert(!events().some((m) => m.task === 1));
   assert.equal(r.tasks[2].cwd, reusable);
   assert.equal(r.tasks[0].cwd, undefined);
   assert.equal(r.tasks[1].failures[0].cwd, failed);
@@ -288,4 +304,46 @@ test("concurrent changes reject reserved IDs before creating a room or starting 
   const rooms = (await post("state")).projects[0].rooms;
   assert.equal(rooms.length, 2);
   assert.equal(rooms[0].slug, undefined);
+});
+test("handoffs follow the approved roster and conclusions use only the selected discussion", async (t) => {
+  const home = temp(t),
+    db = store(home),
+    p = project(temp(t)),
+    r = p.rooms[0];
+  r.stage = "implement";
+  r.tasks = [{ id: 1, status: "ready", owner: "Momo" }];
+  r.roster = { team: [...p.team.slice(0, 4), { ...p.team[4], id: "guest" }] };
+  db.state.projects.push(p);
+  db.save();
+  db.close();
+  const app = await start(0, home);
+  t.after(() => app.stop());
+  const api = async (action, data = {}) => {
+    const response = await fetch(app.url + "/api", {
+      method: "POST",
+      headers: { "x-mochi": "local" },
+      body: JSON.stringify({ action, project: p.id, room: r.id, ...data }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error);
+    return result;
+  };
+  await assert.rejects(
+    api("assign", { task: 1, owner: "Olli", text: "wrong" }),
+    /不可交接/,
+  );
+  await api("assign", { task: 1, owner: "guest", text: "note" });
+  const channel = async () => (await api("state")).projects[0].rooms[0];
+  const event = (await channel()).messages.at(-1);
+  assert.match(event.text, /Momo 交接给 guest · note/);
+  const message = event.originMessage;
+  await assert.rejects(
+    api("shareConclusion", { message, thread: "task-2" }),
+    /不可用/,
+  );
+  await api("shareConclusion", { message, thread: "task-1", text: "fake" });
+  const result = await channel();
+  assert.equal(result.stage, "implement");
+  assert.equal(result.messages.at(-1).originMessage, message);
+  assert.ok(!result.messages.at(-1).text.includes("fake"));
 });

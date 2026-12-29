@@ -184,6 +184,21 @@ try {
   await page.locator("[aria-label=返回频道]").click();
   await page.locator("[title=任务]").click();
   await page.locator(".graph").waitFor();
+  await page
+    .locator("article")
+    .filter({ hasText: "已集成" })
+    .getByText("任务讨论")
+    .click();
+  await page.locator("article.located").filter({ hasText: "已集成" }).waitFor();
+  await page.locator("article.located summary").click();
+  await click("回传到频道");
+  await page
+    .locator("article.located")
+    .filter({ hasText: "讨论结论" })
+    .waitFor();
+  await page.locator("article.located").getByText("查看原讨论").click();
+  await page.locator("article.located").filter({ hasText: "已集成" }).waitFor();
+  await page.locator(".bar").getByText("返回频道").click();
   await click("验收并归档");
   const dialog = page.waitForEvent("dialog");
   const clickMerge = click("快进合并");

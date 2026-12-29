@@ -888,6 +888,17 @@ function App({ resume }) {
                         </div>
                       )}
                       <MessageBody text={m.text} />
+                      {m.discussion && (
+                        <button
+                          className="pill"
+                          onClick={() => {
+                            setThread(m.discussion);
+                            page({ target: m.originMessage });
+                          }}
+                        >
+                          {tr(m.conclusion ? "查看原讨论" : "任务讨论")}
+                        </button>
+                      )}
                       <AttachmentList files={m.attachments} act={act} />
                       {!m.pending && (
                         <MessageTools pinned={m.pinned}>
@@ -908,6 +919,27 @@ function App({ resume }) {
                               >
                                 {tr("保存为候选记忆 ")}
                               </button>
+                              {thread && m.thread === thread && !m.error && (
+                                <button
+                                  disabled={!!r.busy}
+                                  onClick={async () => {
+                                    const target = await act(
+                                      "shareConclusion",
+                                      { thread, message: m.id },
+                                    );
+                                    if (
+                                      target &&
+                                      view.current.room === r.id &&
+                                      view.current.thread === thread
+                                    ) {
+                                      setThread("");
+                                      page({ target });
+                                    }
+                                  }}
+                                >
+                                  {tr("回传到频道")}
+                                </button>
+                              )}
                               {m.checkpoint && (
                                 <button
                                   onClick={() => {

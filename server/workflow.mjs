@@ -150,9 +150,13 @@ export function workflow(store, p, r, signal, call = invoke) {
   const cwd = () => r.cwd || p.root;
   const lead = p.lead || "Momo";
   const member = (key) => p.team.find((a) => a.id === key);
-  function say(from, text, extra = {}) {
+  function append(from, text, extra = {}) {
     const m = { id: id(), from, text, at: Date.now(), ...extra };
     r.messages.push(m);
+    return m;
+  }
+  function say(from, text, extra = {}) {
+    const m = append(from, text, extra);
     save();
     return m;
   }
@@ -768,6 +772,22 @@ export function workflow(store, p, r, signal, call = invoke) {
     save();
     return res;
   }
+  function taskEvent(t, kind, text, extra = {}) {
+    const thread = "task-" + t.id;
+    const origin = append(t.owner, text, {
+      thread,
+      task: t.id,
+      taskEvent: kind,
+      attempt: t.attempt || 0,
+      ...extra,
+    });
+    say(t.owner, text, {
+      task: t.id,
+      discussion: thread,
+      originMessage: origin.id,
+      ...extra,
+    });
+  }
   async function develop(t) {
     if (t.repair && !t.scope?.length) t.scope = repairScope(r.tasks);
     const restarted = t.status === "failed";
@@ -787,10 +807,15 @@ export function workflow(store, p, r, signal, call = invoke) {
     t.error = "";
     t.logs = [];
     t.files = Object.create(null);
-    say(t.owner, "开始 T" + t.id + " · " + t.title, {
-      task: t.id,
-      progress: true,
-    });
+    t.attempt = (t.attempt || 0) + 1;
+    taskEvent(
+      t,
+      "start",
+      "开始 T" + t.id + " · " + t.title + " · 第 " + t.attempt + " 次",
+      {
+        progress: true,
+      },
+    );
     try {
       const dir = await allocate(
         path.join(store.home, "trees", p.id),
@@ -920,6 +945,18 @@ export function workflow(store, p, r, signal, call = invoke) {
       t.status = "failed";
       t.finishedAt = Date.now();
       t.error = e.message;
+      taskEvent(
+        t,
+        "failed",
+        "T" +
+          t.id +
+          " · 第 " +
+          t.attempt +
+          " 次失败 · " +
+          (t.logs.at(-1)?.phase || "执行") +
+          " · 请查看任务详情",
+        { error: true },
+      );
       throw e;
     } finally {
       save();
@@ -938,6 +975,9 @@ export function workflow(store, p, r, signal, call = invoke) {
       t.status = "failed";
       t.finishedAt = Date.now();
       t.error = e.message;
+      taskEvent(t, "failed", "T" + t.id + " 集成失败 · 请查看任务详情", {
+        error: true,
+      });
       throw e;
     }
     t.status = "done";
@@ -953,10 +993,24 @@ export function workflow(store, p, r, signal, call = invoke) {
       await git(cwd(), "commit", "-m", "docs: complete T" + t.id);
     }
     t.integrated = await head(cwd());
-    say(t.owner, "T" + t.id + " 已集成 · " + t.commit.slice(0, 8), {
-      task: t.id,
-      checkpoint: t.integrated,
-    });
+    const evidence = (t.logs || [])
+      .map((log) => log.phase + " (" + log.code + ")")
+      .join(" → ");
+    taskEvent(
+      t,
+      "integrated",
+      "T" +
+        t.id +
+        " 已集成 · " +
+        t.title +
+        " · " +
+        t.commit.slice(0, 8) +
+        " · " +
+        evidence,
+      {
+        checkpoint: t.integrated,
+      },
+    );
   }
   async function execute(only) {
     check(r.stage === "implement" && p.command, "请先在项目设置填写验证命令");
@@ -1169,6 +1223,7 @@ export function workflow(store, p, r, signal, call = invoke) {
   }
   return {
     chat,
+    taskEvent,
     init,
     clarify,
     propose,
