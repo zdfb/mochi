@@ -55,6 +55,7 @@ const deliveryStages = {
 };
 const base = fileURLToPath(new URL("../", import.meta.url));
 process.env.PATH = [
+  base + "bin",
   base + "node_modules/.bin",
   "/opt/homebrew/bin",
   "/usr/local/bin",

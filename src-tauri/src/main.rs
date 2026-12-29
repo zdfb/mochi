@@ -5,11 +5,15 @@ use tauri::{
     AppHandle, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
-fn service(app: &AppHandle, action: &str) -> Result<String, Box<dyn std::error::Error>> {
+fn service(_app: &AppHandle, action: &str) -> Result<String, Box<dyn std::error::Error>> {
     let root = if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
     } else {
-        app.path().resource_dir()?.join("workspace")
+        std::env::current_exe()?
+            .parent()
+            .and_then(|p| p.parent())
+            .ok_or("Missing app Contents")?
+            .join("Resources/workspace")
     };
     let node = if cfg!(debug_assertions) {
         PathBuf::from("node")
