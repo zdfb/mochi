@@ -65,6 +65,13 @@ export function resolveAccount(state, member, project) {
     !profile?.project || profile.project === project,
     "该账号未授权当前项目",
   );
+  if (provider === "extension") {
+    check(
+      profile?.project && profile.project === project && !model,
+      "请选择已授权的项目扩展",
+    );
+    return { ...member, extension: profile, env: undefined };
+  }
   if (!profile)
     return {
       ...member,

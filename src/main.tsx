@@ -1,3 +1,4 @@
+import Extensions from "./Extensions";
 import { protocols } from "../shared/providers.mjs";
 import MochiUpdate from "./MochiUpdate";
 import { Attach, AttachmentList } from "./Attachments";
@@ -104,6 +105,7 @@ const labels = {
   claude: "Claude Code",
   pi: "Pi",
   dsh: "DeepSeek DSH",
+  extension: "CLI / ACP",
 };
 const fragment = new URLSearchParams(location.hash.slice(1));
 const incoming = fragment.get("session");
@@ -2560,7 +2562,7 @@ function Modal({
                         a.model = "";
                         a.effort = "";
                         a.access = "default";
-                        a.account = "";
+                        a.account = a.provider==="extension" ? (db.tools?.extension?.accounts?.find(x=>x.project===cfg.id)?.id || "") : "";
                       }
                       update({ ...cfg });
                     };
@@ -2648,17 +2650,17 @@ function Modal({
                         update({ ...cfg });
                       }}
                     >
-                      <option value="">{tr("默认 · 继承本机 CLI 配置")}</option>
+                      <option value="">{a.provider==="extension"?tr("选择项目扩展"):tr("默认 · 继承本机 CLI 配置")}</option>
                       {db.tools?.[a.provider]?.accounts
                         ?.filter((x) => !x.project || x.project === cfg.id)
                         .map((x) => (
                           <option value={x.id} key={x.id}>
-                            {x.name} · {x.model || tr("跟随 CLI")}
+                            {x.name} · {x.kind || x.model || tr("跟随 CLI")}
                           </option>
                         ))}
                     </select>
                   </label>
-                  {a.provider !== "dsh" && !managedAccount(a) && (
+                  {!["extension","dsh"].includes(a.provider) && !managedAccount(a) && (
                     <input
                       placeholder={tr("覆盖模型 ID（留空跟随账号）")}
                       value={a.model || ""}
@@ -2917,7 +2919,8 @@ function AgentCenter({ act, db }) {
           "安装与升级使用独立 npm 目录。不会替换系统安装。版本检测不代表已登录。 ",
         )}
       </small>
-      {db.catalog.map((t) => (
+      <Extensions db={db} act={act} change={change} busy={!!busy}/>
+      {db.catalog.filter(t=>t.key!=="extension").map((t) => (
         <div className="card" key={t.key}>
           <b>
             {labels[t.key]} · {tr(t.source)}

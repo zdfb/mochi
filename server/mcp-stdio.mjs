@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { requireRoot } from "./root.mjs";
 export const protocol = "2025-06-18";
-const failure = () => Error("MCP 服务未响应或协议无效");
-export function stdio(p, config, onClose) {
+export function stdio(p, config, onClose, notify) {
+  const failure = () =>
+    Error(notify ? "ACP 服务未响应或协议无效" : "MCP 服务未响应或协议无效");
   requireRoot(p);
   const env = Object.fromEntries(
     ["PATH", "HOME", "LANG", "TMPDIR", "USER"]
@@ -59,6 +60,7 @@ export function stdio(p, config, onClose) {
           if (msg.jsonrpc !== "2.0") throw failure();
           if (msg.method === "notifications/tools/list_changed") return close();
           if (msg.method) {
+            if (msg.id == null) notify?.(msg.method, msg.params);
             if (msg.id != null)
               send({
                 jsonrpc: "2.0",
@@ -84,7 +86,14 @@ export function stdio(p, config, onClose) {
     return new Promise((resolve, reject) => {
       if (closed || pending.size >= 16) return reject(failure());
       const id = ++seq;
-      const timer = setTimeout(close, method === "tools/call" ? 60000 : 10000);
+      const timer = setTimeout(
+        close,
+        method === "session/prompt"
+          ? 600000
+          : method === "tools/call"
+            ? 60000
+            : 10000,
+      );
       pending.set(id, { resolve, reject, timer });
       send({ jsonrpc: "2.0", method, id, params });
     });

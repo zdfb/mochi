@@ -52,6 +52,13 @@ export function registry(db, execute = run, fetchSecret) {
       });
   }
   function tool(key) {
+    if (key === "extension")
+      return {
+        ...config[key],
+        key,
+        bin: config[key]?.accounts?.length ? "extension" : null,
+        busy: busy.has(key),
+      };
     check(Object.hasOwn(packages, key), "未知工具");
     const item = config[key] || {};
     const native = system(key);
@@ -82,9 +89,11 @@ export function registry(db, execute = run, fetchSecret) {
       pending: deferred.get(key),
     };
   }
-  const list = () => Object.keys(packages).map(tool);
+  const list = () => [...Object.keys(packages), "extension"].map(tool);
   async function manage({ key, op, value }) {
     const current = tool(key);
+    if (key === "extension")
+      check(["register", "removeAccount"].includes(op), "不支持此扩展操作");
     check(!busy.has(key), "正在操作");
     const item = (config[key] ??= { versions: [] });
     if (op === "cancelInstall") {
@@ -115,7 +124,11 @@ export function registry(db, execute = run, fetchSecret) {
     busy.add(key);
     const root = path.join(db.home, "agents", key);
     try {
-      if (op === "addAccount") addAccount(db.state, key, item, value);
+      if (op === "register") {
+        check(key === "extension", "不支持此扩展操作");
+        const { registerExtension } = await import("./extensions.mjs");
+        await registerExtension(db.state, item, value);
+      } else if (op === "addAccount") addAccount(db.state, key, item, value);
       else if (op === "removeAccount") {
         check(
           !db.state.projects.some((p) =>

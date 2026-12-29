@@ -90,7 +90,14 @@ export function run(cwd, bin, args = [], opts = {}) {
     let out = "",
       err = "",
       reason = "";
+    let killer;
     function stop() {
+      if (reason) return;
+      killer = setTimeout(() => {
+        try {
+          if (child.pid) process.kill(-child.pid, "SIGKILL");
+        } catch {}
+      }, 1000).unref();
       reason = "运行已取消或超时";
       try {
         process.kill(-child.pid, "SIGTERM");
@@ -101,6 +108,7 @@ export function run(cwd, bin, args = [], opts = {}) {
     if (opts.signal?.aborted) stop();
     child.stdout
       .on("data", (b) => {
+        if (reason) return;
         out += b;
         opts.onData?.(b);
         if (out.length > 4000000) stop();
@@ -114,6 +122,7 @@ export function run(cwd, bin, args = [], opts = {}) {
     child.on("error", reject);
     child.on("close", (code) => {
       clearTimeout(timer);
+      clearTimeout(killer);
       opts.signal?.removeEventListener("abort", stop);
       if (reason) return reject(Error(reason));
       if (opts.result)
@@ -129,6 +138,7 @@ export function run(cwd, bin, args = [], opts = {}) {
 export const git = (cwd, ...args) => run(cwd, "git", args);
 export const head = (cwd) => git(cwd, "rev-parse", "HEAD");
 export const providers = {
+  extension: null,
   claude: (p) => [
     "claude",
     "-p",
@@ -201,7 +211,14 @@ async function executeCli(cwd, member, prompt, signal, chat) {
   check(Object.hasOwn(providers, member.provider), "未知 Agent");
   check(Buffer.byteLength(prompt) < 250000, "上下文过大，请拆分变更");
   const { access, effort } = options(member.provider, member);
-  if ((chat || member.protocol || effort || access !== "default") && member.provider !== "dsh")
+  if (member.provider === "extension") {
+    const { executeExtension } = await import("./extensions.mjs");
+    return executeExtension(cwd, member, prompt, signal, chat);
+  }
+  if (
+    (chat || member.protocol || effort || access !== "default") &&
+    member.provider !== "dsh"
+  )
     return cliChat(
       run,
       cwd,

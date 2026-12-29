@@ -1,5 +1,10 @@
 const standard = ["low", "medium", "high", "xhigh"];
 export const capabilities = {
+  extension: {
+    levels: [],
+    access: ["default"],
+    description: "外部程序以本机用户权限运行",
+  },
   codex: {
     levels: standard,
     access: ["default"],

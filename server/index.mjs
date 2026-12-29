@@ -149,7 +149,9 @@ export async function start(
             ok = false;
           const project = state.projects.find((item) => item.id === projectId);
           const ticket =
-            details.phase === "chat" ? db.mcp.issue(project, a) : null;
+            details.phase === "chat" && a.provider !== "extension"
+              ? db.mcp.issue(project, a)
+              : null;
           const url = ticket
             ? "http://127.0.0.1:" + server.address().port + "/mcp"
             : undefined;
@@ -286,6 +288,10 @@ export async function start(
         { result: true },
       );
       return picker.code === 0 ? picker.output.trimEnd() : "";
+    }
+    if (action === "extensionPreview") {
+      const { previewExtension } = await import("./extensions.mjs");
+      return previewExtension(data.source);
     }
     if (action === "manage") return tools.manage(data);
     if (action === "workspaceView") return db.workspaceView(data);
