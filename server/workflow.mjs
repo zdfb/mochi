@@ -9,7 +9,7 @@ import {
 } from "../shared/capabilities.mjs";
 import { routeFailure, roster, staffing } from "./teams.mjs";
 import { remember, recall } from "./memory.mjs";
-import { recordReview } from "./review.mjs";
+import { recordReview, repairScope } from "./review.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -745,6 +745,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     return res;
   }
   async function develop(t) {
+    if (t.repair && !t.scope?.length) t.scope = repairScope(r.tasks);
     const restarted = t.status === "failed";
     if (restarted && t.cwd) {
       (t.failures ??= []).push({
@@ -1063,7 +1064,9 @@ export function workflow(store, p, r, signal, call = invoke) {
           ),
         );
         check(
-          typeof item.pass === "boolean" && typeof item.report === "string",
+          typeof item.pass === "boolean" &&
+            typeof item.report === "string" &&
+            item.report.trim(),
           "审查格式无效",
         );
         r.reviews[axis] = { ...item, reviewer, commit: r.tested };

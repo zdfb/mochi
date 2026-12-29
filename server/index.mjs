@@ -1,3 +1,4 @@
+import { repairScope } from "./review.mjs";
 import { coordination, setDependencies, syncBase } from "./coordination.mjs";
 import { limitAccess } from "../shared/capabilities.mjs";
 import { rootIdentity, requireRoot } from "./root.mjs";
@@ -746,7 +747,7 @@ export async function start(
         title: text,
         repair: true,
         status: "ready",
-        scope: [],
+        scope: repairScope(r.tasks),
         deps: r.tasks.map((t) => t.id),
         logs: [],
       });

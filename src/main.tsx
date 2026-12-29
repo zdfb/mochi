@@ -1852,7 +1852,8 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
               {Object.entries(r.reviews || {}).map(([axis, val]: any) => (
                 <details key={axis}>
                   <summary>
-                    {axis} · {val.pass ? tr("通过") : tr("阻塞")}
+                    {axis} · {val.reviewer} ·{" "}
+                    {val.pass ? tr("通过") : tr("阻塞")}
                   </summary>
                   <Markdown>{val.report}</Markdown>
                 </details>
@@ -1863,10 +1864,12 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
                     {tr("审查历史 #")}
                     {i + 1} · {entry.commit.slice(0, 8)}
                   </summary>
+                  <Logs logs={entry.verification} />
                   {Object.entries(entry.reviews).map(([axis, val]: any) => (
                     <div key={axis}>
                       <b>
-                        {axis} · {val.pass ? tr("通过") : tr("阻塞")}
+                        {axis} · {val.reviewer} ·{" "}
+                        {val.pass ? tr("通过") : tr("阻塞")}
                       </b>
                       <p>{val.report}</p>
                     </div>

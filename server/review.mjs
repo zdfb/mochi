@@ -1,3 +1,9 @@
+export function repairScope(tasks) {
+  const approved = tasks.filter((t) => !t.repair);
+  if (!approved.length) throw Error("缺少已批准的任务范围");
+  if (approved.some((t) => !t.scope?.length)) return [];
+  return [...new Set(approved.flatMap((t) => t.scope))];
+}
 export function recordReview(room) {
   const failures = ["Standards", "Spec"].filter(
     (axis) => !room.reviews[axis]?.pass,
@@ -7,6 +13,11 @@ export function recordReview(room) {
     at: Date.now(),
     commit: room.tested,
     reviews: structuredClone(room.reviews),
+    verification: (room.logs || []).map(({ phase, code, output }) => ({
+      phase,
+      code,
+      output: output?.slice(-2000),
+    })),
   });
   if (!failures.length) return "accept";
   if (
@@ -29,7 +40,7 @@ export function recordReview(room) {
     owner: room.tasks[0].owner,
     repair: true,
     status: "ready",
-    scope: [],
+    scope: repairScope(room.tasks),
     deps,
     logs: [],
   });
