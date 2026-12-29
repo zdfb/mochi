@@ -940,3 +940,18 @@ fieldset {
 .progressEvent summary {
   cursor: pointer;
 }
+.queueHint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--muted);
+}
+.queueHint button {
+  flex-shrink: 0;
+}
+footer details[open] {
+  max-height: 18vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}

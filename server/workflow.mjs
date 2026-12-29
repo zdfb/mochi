@@ -261,9 +261,9 @@ export function workflow(store, p, r, signal, call = invoke) {
     signal.throwIfAborted();
     return answer;
   }
-  async function chat(text, thread) {
+  async function chat(text, thread, correction = false) {
     check(text?.trim(), "消息不能为空");
-    say("you", text, { thread });
+    say("you", text, { thread, correction });
     const mentions = (s, name) =>
       s
         .split("@")
@@ -287,6 +287,9 @@ export function workflow(store, p, r, signal, call = invoke) {
       : round
         ? p.team.map((a) => a.id)
         : targets(text);
+    if (!queue.length && correction && r.mode === "mention") {
+      throw Error("仅提及模式下，请在纠偏消息中 @成员");
+    }
     if (!queue.length && r.mode === "lead") queue.push(lead);
     const depths = new Map(queue.map((k) => [k, 0]));
     const seen = new Set();
@@ -385,7 +388,8 @@ export function workflow(store, p, r, signal, call = invoke) {
         seen.add(key);
         const out = await reply(
           key,
-          "回应最近的消息。只有确需他人回答才 @名字。不要模拟其他成员。",
+          (correction ? "用户正在纠偏，优先遵循最新更正。" : "") +
+            "回应最近的消息。只有确需他人回答才 @名字。不要模拟其他成员。",
         );
         if (!r.dm && r.mode === "lead" && depths.get(key) < 2)
           for (const next of targets(out)) {

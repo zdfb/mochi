@@ -41,6 +41,11 @@ try {
   const input = page.locator(".composer textarea");
   await input.fill("hello");
   await input.press("Enter");
+  await input.fill("revised scope");
+  await page.getByRole("button", { name: "优先纠偏" }).click();
+  await page.locator("footer details summary").click();
+  await page.getByText("暂停队列", { exact: true }).click();
+  await page.getByText("继续发送", { exact: true }).waitFor();
   await page.locator(".member").filter({ hasText: "Momo" }).first().click();
   const panel = page.locator(".memberHistory");
   await panel.getByText("执行中", { exact: true }).waitFor();
@@ -50,6 +55,11 @@ try {
   assert.match(await panel.innerText(), /待命/);
   await panel.locator("button").first().click();
   await panel.waitFor({ state: "hidden" });
+  await page
+    .locator("footer details")
+    .getByText("移除", { exact: true })
+    .click();
+  await page.locator("footer details").waitFor({ state: "hidden" });
   const events = page.locator(".eventLog");
   await page.getByTitle("外观设置", { exact: true }).click();
   const mode = page.getByLabel("事件展示");

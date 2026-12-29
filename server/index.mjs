@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   store,
+  id as queueId,
   bundled,
   project,
   room,
@@ -401,11 +402,17 @@ export async function start(
       save();
       return copy.id;
     }
-    if (action === "chat" && r.busy) {
+    if (action === "correct" || (action === "chat" && (r.busy || r.paused))) {
+      const correction = action === "correct";
+      if (correction)
+        check(r.busy === "chat" || r.queue?.length, "当前没有等待纠偏的对话");
       check(text?.trim(), "消息不能为空");
       const queue = (r.queue ??= []);
       check(queue.length < 20, "频道队列已满");
-      queue.push({ text, thread });
+      const item = { id: queueId(), text, thread, correction };
+      const firstNormal = queue.findIndex((x) => !x.correction);
+      if (correction && firstNormal >= 0) queue.splice(firstNormal, 0, item);
+      else queue.push(item);
       save();
       return true;
     }
@@ -416,19 +423,27 @@ export async function start(
       return true;
     }
     if (action === "drop") {
-      r.queue?.splice(data.index, 1);
+      const index = r.queue?.findIndex((x) => x.id === data.id) ?? -1;
+      check(index >= 0, "队列已更新，请重试");
+      r.queue.splice(index, 1);
+      if (!r.queue.length) r.paused = false;
       save();
       return true;
     }
     function drain() {
       if (!r.paused && !r.busy && r.queue?.length) {
         const next = r.queue.shift();
-        api({ action: "chat", project: p.id, room: r.id, ...next }).catch(
-          (e) => {
-            r.error = e.message;
-            save();
-          },
-        );
+        api({
+          action: "chat",
+          project: p.id,
+          room: r.id,
+          text: next.text,
+          thread: next.thread,
+          correction: next.correction,
+        }).catch((e) => {
+          r.error = e.message;
+          save();
+        });
       }
     }
     if (action === "stop") {
@@ -571,7 +586,7 @@ export async function start(
     if (action === "startTask") allowDrop(r, data.task, data.target);
     const actions = {
       startTask: () => flow.execute(data.task),
-      chat: () => flow.chat(text, thread),
+      chat: () => flow.chat(text, thread, data.correction === true),
       init: () => {
         check(!r.dm && !r.cwd && text.trim(), "请在未绑定变更的频道发起需求");
         r.slug = data.slug;

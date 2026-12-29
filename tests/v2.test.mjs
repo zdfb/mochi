@@ -227,3 +227,99 @@ test("native, bundled, managed and custom Pi stay independently selectable", asy
   assert.equal(tools.tool("pi").bin, executable);
   assert.equal(fs.readFileSync(executable, "utf8"), "#!/bin/sh\nexit 0");
 });
+test("parallel round, pause, prioritized corrections, stale deletion and stop", async (t) => {
+  const dir = temp(t);
+  let release,
+    started = 0,
+    aborts = 0;
+  const gate = new Promise((resolve) => (release = resolve));
+  const app = await start(0, temp(t), async (_, a, prompt, signal) => {
+    started++;
+    if (prompt.includes("INTERRUPT"))
+      await new Promise((_, reject) =>
+        signal.addEventListener(
+          "abort",
+          () => {
+            aborts++;
+            reject(Error("stopped"));
+          },
+          { once: true },
+        ),
+      );
+    await gate;
+    return "ok";
+  });
+  t.after(() => app.stop());
+  let project, room;
+  async function send(action, data = {}) {
+    const res = await fetch(app.url + "/api", {
+      method: "POST",
+      headers: { "x-mochi": "local" },
+      body: JSON.stringify({ action, project, room, ...data }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw Error(body.error);
+    return body;
+  }
+  room = await send("project", { root: dir });
+  project = (await send("state")).projects[0].id;
+  const current = async () => (await send("state")).projects[0].rooms[0];
+  async function idle() {
+    for (let i = 0; i < 100; i++) {
+      const r = await current();
+      if (!r.busy) return r;
+      await new Promise((ok) => setTimeout(ok, 10));
+    }
+    assert.fail("still busy");
+  }
+  await send("chat", { text: "@all hello" });
+  await send("chat", { text: "later" });
+  assert.ok(started >= 2);
+  await send("pauseQueue");
+  await send("correct", { text: "fix A" });
+  await send("correct", { text: "fix B" });
+  release();
+  await idle();
+  await send("chat", { text: "discard" });
+  const q = (await current()).queue;
+  assert.deepEqual(
+    q.map((x) => x.text),
+    ["fix A", "fix B", "later", "discard"],
+  );
+  await send("drop", { id: q[3].id });
+  await assert.rejects(send("drop", { id: q[3].id }));
+  await send("pauseQueue");
+  assert.deepEqual(
+    (await idle()).messages.filter((m) => m.from === "you").map((m) => m.text),
+    ["@all hello", "fix A", "fix B", "later"],
+  );
+  await send("chat", { text: "INTERRUPT" });
+  await send("chat", { text: "held" });
+  await send("stop");
+  const stopped = await idle();
+  assert.equal(aborts, 1);
+  assert.equal(stopped.paused, true);
+  assert.equal(stopped.queue[0].text, "held");
+});
+test("restart pauses the backlog and assigns persistent identities to legacy items", (t) => {
+  const dir = temp(t);
+  let db = store(dir);
+  const p = project(dir);
+  p.rooms[0].queue = [{ text: "one" }, { text: "one" }];
+  db.state.projects.push(p);
+  db.save();
+  db.close();
+  db = store(dir);
+  const r = db.state.projects[0].rooms[0];
+  assert.equal(r.paused, true);
+  const ids = r.queue.map((x) => x.id);
+  assert.ok(ids.every(Boolean));
+  assert.notEqual(ids[0], ids[1]);
+  db.close();
+  db = store(dir);
+  assert.deepEqual(
+    db.state.projects[0].rooms[0].queue.map((x) => x.id),
+    ids,
+  );
+  db.close();
+});

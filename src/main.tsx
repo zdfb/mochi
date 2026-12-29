@@ -319,10 +319,15 @@ function App() {
     draft((v) => v + "@" + name + " ");
     input.current?.focus();
   };
-  async function send() {
+  const currentDraft = useRef(draftKey);
+  currentDraft.current = draftKey;
+  async function send(action = "chat") {
     if (!text.trim()) return;
-    if (await act("chat", { text, thread })) {
-      draft("");
+    if (await act(action, { text, thread })) {
+      if (localStorage.getItem(draftKey) === text)
+        localStorage.removeItem(draftKey);
+      if (currentDraft.current !== draftKey) return;
+      draft((value) => (value === text ? "" : value));
       page({});
     }
   }
@@ -681,6 +686,7 @@ function App() {
                       <strong>
                         {a?.name || (m.from === "you" ? tr("我") : "Mochi")}
                       </strong>{" "}
+                      {m.correction && <small>{tr("纠偏")} · </small>}
                       {a && !minimal && <small>{a.role}</small>}{" "}
                       {m.context &&
                         (!minimal || m.context === "备用交接" || m.error) && (
@@ -852,6 +858,21 @@ function App() {
                   </button>
                 </div>
               )}
+              {(r.busy === "chat" || !!r.queue?.length) && (
+                <div className="queueHint">
+                  <small>
+                    {tr(
+                      "只能暂停队列，运行中的 CLI 无法暂停或修改。纠偏将在下一轮优先发送。",
+                    )}
+                  </small>
+                  <button
+                    disabled={!text.trim()}
+                    onClick={() => send("correct")}
+                  >
+                    {tr("优先纠偏")}
+                  </button>
+                </div>
+              )}
               {!!r.queue?.length && (
                 <details>
                   <summary>
@@ -861,10 +882,11 @@ function App() {
                   <button onClick={() => act("pauseQueue")}>
                     {r.paused ? tr("继续发送") : tr("暂停队列")}
                   </button>
-                  {r.queue.map((item, i) => (
-                    <div key={i}>
+                  {r.queue.map((item) => (
+                    <div key={item.id}>
+                      {item.correction && <b>{tr("纠偏")} · </b>}
                       {item.text.slice(0, 80)}
-                      <button onClick={() => act("drop", { index: i })}>
+                      <button onClick={() => act("drop", { id: item.id })}>
                         {tr("移除 ")}
                       </button>
                     </div>
@@ -946,8 +968,8 @@ function App() {
                   <button
                     className="primary send"
                     disabled={!text.trim()}
-                    title={r.busy ? tr("排队发送") : tr("发送")}
-                    onClick={send}
+                    title={r.busy || r.paused ? tr("排队发送") : tr("发送")}
+                    onClick={() => send()}
                   >
                     <ArrowUp />
                   </button>

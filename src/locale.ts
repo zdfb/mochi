@@ -1,4 +1,8 @@
 const english: Record<string, string> = {
+  纠偏: "Correction",
+  优先纠偏: "Prioritize correction",
+  "只能暂停队列，运行中的 CLI 无法暂停或修改。纠偏将在下一轮优先发送。":
+    "Only the queue can pause. A running CLI cannot pause or change instructions. Corrections go first next turn.",
   事件展示: "Event detail",
   极简: "Minimal",
   协作: "Collaborative",
