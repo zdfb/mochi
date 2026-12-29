@@ -5,3 +5,5 @@ release/
 *.log
 .env*
 .mochi/
+src-tauri/target/
+src-tauri/gen/
