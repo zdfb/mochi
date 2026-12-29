@@ -15,7 +15,7 @@ import { workbench } from "./code.mjs";
 import { remember } from "./memory.mjs";
 import { allowDrop } from "../shared/board.mjs";
 import { plan, checkChangeId } from "./workflow.mjs";
-import { inspect, files, initialize } from "./folders.mjs";
+import { inspect, files, initialize, deliveryMode } from "./folders.mjs";
 import { registry } from "./agents.mjs";
 import { invoke } from "./runtime.mjs";
 import { scheduler } from "./scheduler.mjs";
@@ -654,8 +654,10 @@ export async function start(
     const ctl = new AbortController();
     const flow = workflow(db, p, r, ctl.signal, agentRunner);
     if (action === "releasePlan") return planRelease(p, r, data.op);
-    if (action === "workflow" || action === "init")
+    if (action === "workflow" || action === "init") {
+      deliveryMode(p.root, data.delivery);
       checkChangeId(p, r, data.slug);
+    }
     if (action === "workflow") {
       check(!r.dm && !r.cwd && data.slug && text.trim(), "需求信息不完整");
       const change = room(data.slug, { roster: structuredClone(r.roster) });
@@ -672,6 +674,7 @@ export async function start(
         project: p.id,
         room: change.id,
         slug: data.slug,
+        delivery: data.delivery,
         text,
       });
       return change.id;
@@ -791,6 +794,7 @@ export async function start(
         ),
       init: () => {
         check(!r.dm && !r.cwd && text.trim(), "请在未绑定变更的频道发起需求");
+        r.delivery = deliveryMode(p.root, data.delivery);
         r.slug = data.slug;
         r.requirement = text;
         return flow.init();

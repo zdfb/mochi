@@ -1,4 +1,16 @@
 const english: Record<string, string> = {
+  "逐轮澄清需求，生成完整方案后提交审批。":
+    "Clarify requirements in rounds and submit a full plan for approval.",
+  "直接分解任务，执行测试和双轴审查。":
+    "Plan tasks directly, test and review both axes.",
+  "单项修改，验证并展示差异。":
+    "Make a single change, verify it and show the diff.",
+  "在当前频道讨论，不创建变更。":
+    "Discuss in this channel without creating a change.",
+  "Mochi 自身开发固定使用 Spec": "Mochi development requires Spec",
+  查看修改差异: "View changes",
+  自动推荐: "Auto",
+  交付模式: "Delivery mode",
   同步项目基线: "Sync project base",
   "将当前变更工作区快进到项目提交并重新核对规格？":
     "Fast-forward this change to the project commit and recheck specs?",

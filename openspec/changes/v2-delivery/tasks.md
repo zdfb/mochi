@@ -1,7 +1,7 @@
 ## 1. 交付
 - [x] 1.1 编写覆盖第三轮修复仍失败的回归测试
-- [ ] 1.2 实现并验证 Q6 推荐 Chat、Quick、Task、Spec 模式，允许覆盖。Mochi 自身开发固定使用 Spec。
-- [ ] 1.3 实现并验证 Q49 发起需求直接进入流程，无需求池。
+- [x] 1.2 实现并验证 Q6 推荐 Chat、Quick、Task、Spec 模式，允许覆盖。Mochi 自身开发固定使用 Spec。
+- [x] 1.3 实现并验证 Q49 发起需求直接进入流程，无需求池。
 - [x] 1.4 实现并验证 Q50 多 Change 并行，检测仓库、规格、接口及任务冲突，记录依赖。
 - [ ] 1.5 实现并验证 Q51 明确缺陷最多自动修复三轮，逐轮重测重审并保留报告，歧义或超限转人工。
 - [ ] 1.6 实现并验证 Q52 严格保留 Standards 与 Spec 两个独立审查轴。
@@ -15,3 +15,4 @@
 - Q50 tests/workflow.test.mjs 覆盖已有频道占用变更 ID 和无效 ID，在创建频道或启动工作区之前拒绝。真实 OpenSpec 审批在冲突时保持原提交，依赖满足后将关联频道及提交写入审批记录。
 - Q50 tests/coordination.test.mjs 验证同目标分支提示、能力名、声明的 HTTP 方法与路径、任务写入前缀冲突。没有路径限制的任务占用全部路径。审批时同步预留范围，互不冲突的变更可并行。验证循环依赖、已合并提交的本地祖先检查和需确认的快进同步。远端 PR 合并后，须先在本地更新目标分支。
 - Q50 tests/delivery-ui.mjs 在审批页打开时另起变更，验证依赖选中、禁止审批、解除依赖及后续完整交付。检测依据是 OpenSpec 声明，无法推断未声明的运行时接口。
+- Q6、Q49 tests/modes.test.mjs 使用真实 Git 和 OpenSpec，验证 Quick 单项范围、项目命令验证、Task 分解后 RED/GREEN/REFACTOR、共同审批及双轴审查。tests/delivery-ui.mjs 验证推荐和覆盖后直接发起 Spec。tests/onboarding-ui.mjs 验证 Chat 不初始化 Git 和 OpenSpec。tests/ui.mjs 验证 Mochi 项目锁定 Spec。推荐使用本地关键词规则，无模型调用，缺省 API 请求继续走 Spec。

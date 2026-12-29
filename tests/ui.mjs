@@ -26,6 +26,8 @@ try {
   await page.locator("input[name=title]").fill("测试频道");
   await click("确认");
   await click("发起需求");
+  assert(await page.getByLabel("交付模式").isDisabled());
+  assert.equal(await page.getByLabel("交付模式").inputValue(), "Spec");
   await page.locator("input[name=slug]").fill("add-demo");
   assert(
     await page.locator("input[name=slug]").evaluate((el) => el.validity.valid),

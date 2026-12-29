@@ -113,6 +113,11 @@ try {
   assert.equal(read(root, "STANDARDS.md"), "Use strict assertions");
   await page.locator("input[name=slug]").fill("add-number");
   await page.locator("[name=text]").fill("实现返回 1 的模块");
+  const mode = page.getByLabel("交付模式");
+  assert.match(await mode.locator("option:checked").innerText(), /Task/);
+  await mode.selectOption("Quick");
+  await page.getByText("单项修改，验证并展示差异。").waitFor();
+  await mode.selectOption("Spec");
   await click("确认");
   await page.getByText("数字 · 推荐").click();
   await click("提交本轮回答");

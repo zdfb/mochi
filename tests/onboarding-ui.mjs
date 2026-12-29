@@ -71,6 +71,20 @@ try {
     /STANDARDS/,
   );
   assert.equal(calls, 1);
+  await page.keyboard.press("Escape");
+  await click("发起需求");
+  await page.locator("textarea[name=text]").fill("解释一下项目结构？");
+  assert.match(
+    await page.getByLabel("交付模式").locator("option:checked").innerText(),
+    /Chat/,
+  );
+  assert(await page.locator("input[name=slug]").isDisabled());
+  await click("确认");
+  await page.getByText("解释一下项目结构？", { exact: true }).waitFor();
+  await page.getByText("project overview", { exact: true }).nth(1).waitFor();
+  assert.equal(calls, 2);
+  assert(!fs.existsSync(path.join(root, ".git")));
+  assert(!fs.existsSync(path.join(root, "openspec")));
   console.log(
     "Opt-in wizard, preview, rejection and incremental analysis passed",
   );

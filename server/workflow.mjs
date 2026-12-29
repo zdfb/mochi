@@ -1,3 +1,4 @@
+import { deliveryMode } from "./folders.mjs";
 import { reserve } from "./coordination.mjs";
 import { planRelease } from "./publish.mjs";
 import { allocate } from "./workers.mjs";
@@ -502,6 +503,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       }
   }
   async function init() {
+    r.delivery = deliveryMode(p.root, r.delivery);
     checkChangeId(p, r, r.slug);
     check(
       (await git(p.root, "rev-parse", "--show-toplevel").catch(() => null)) ===
@@ -520,6 +522,10 @@ export function workflow(store, p, r, signal, call = invoke) {
     await open(dir, "new", "change", r.slug);
     r.stage = "clarify";
     say("you", r.requirement);
+    if (r.delivery !== "Spec") {
+      r.questions = [];
+      return propose();
+    }
     await clarify();
   }
   async function clarify(answer) {
@@ -590,11 +596,17 @@ export function workflow(store, p, r, signal, call = invoke) {
       (r.decisions || "") +
       "\n修改意见：" +
       (note || "");
-    r.solution = await ask(
-      lead,
-      "生成完整技术方案，覆盖目标、边界、接口、迁移、测试和风险：" + brief,
-    );
-    say(lead, r.solution);
+    if (!r.delivery || r.delivery === "Spec") {
+      r.solution = await ask(
+        lead,
+        "生成完整技术方案，覆盖目标、边界、接口、迁移、测试和风险：" + brief,
+      );
+      say(lead, r.solution);
+    } else
+      r.solution =
+        r.delivery === "Quick"
+          ? "Quick 模式：只规划一个范围明确的小修改，必须列出文件路径前缀，使用项目已有验证命令。"
+          : "Task 模式：按行为拆分任务，标明依赖、测试和可并行的写入范围。";
     const instructions = await open(
       cwd(),
       "instructions",
@@ -638,9 +650,15 @@ export function workflow(store, p, r, signal, call = invoke) {
     const text = artifacts(r)["tasks.md"];
     const staffingPlan = staffing(text, p, r);
     r.preview = plan(text, { ...p, team: staffingPlan.team });
+    if (r.delivery === "Quick")
+      check(
+        r.preview.length === 1 && r.preview[0].scope.length,
+        "Quick 需要一个有明确文件范围的任务",
+      );
   }
   async function approve(hash, authorizedCount) {
     check(r.stage === "approve", "请先生成方案");
+    deliveryMode(r.cwd, r.delivery);
     check(read(cwd(), "STANDARDS.md").trim(), "需要非空的 STANDARDS.md");
     check(hash === fingerprint(r), "规格已变更，请重新加载确认");
     await validate();
@@ -675,6 +693,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     r.approvals ??= [];
     r.approvals.push({
       hash,
+      delivery: r.delivery || "Spec",
       dependencies: (r.changeDeps || []).map((id) => ({
         id,
         commit: p.rooms.find((x) => x.id === id)?.final,
@@ -800,46 +819,59 @@ export function workflow(store, p, r, signal, call = invoke) {
             restarted || repeat,
           ),
         );
-      const red = await step(
-        "OpenSpec Apply + TDD，先只编写针对当前行为的失败测试。不要运行命令，平台负责执行各阶段。只输出 files 对象的 JSON。" +
-          skill("tdd"),
-      );
-      apply(t, red.files);
-      const result = await shell(dir, p.command, t.logs, "RED");
-      check(
-        result.code > 0 && result.code < 126,
-        "未观察到有效红灯，请检查测试或验证命令",
-      );
-      let feedback = result.output;
-      for (const phase of ["GREEN", "修正 1", "修正 2"]) {
-        const next = await step(
-          "只实现满足测试的最小代码，不得修改测试。失败输出 " + feedback,
-          phase !== "GREEN",
+      if (r.delivery === "Quick" && !t.repair) {
+        const patch = await step(
+          "Quick 修改：仅按批准的范围完成这一项修改，平台会执行项目验证命令。",
         );
+        apply(t, patch.files);
         check(
-          !Object.keys(next.files).some((k) => Object.hasOwn(red.files, k)),
-          "禁止覆盖红灯测试",
+          (await shell(dir, p.command, t.logs, "Quick")).code === 0,
+          "Quick 验证未通过",
         );
-        apply(t, next.files);
-        const res = await shell(dir, p.command, t.logs, phase);
-        if (res.code === 0) break;
-        feedback = res.output;
-        check(phase !== "修正 2", "验证未通过");
-      }
-      const refactor = await step(
-        '重构实现，保持测试不变。无需重构时返回 {"files":{}}',
-      );
-      if (Object.keys(refactor.files).length) {
+      } else {
+        const red = await step(
+          "OpenSpec Apply + TDD，先只编写针对当前行为的失败测试。不要运行命令，平台负责执行各阶段。只输出 files 对象的 JSON。" +
+            skill("tdd"),
+        );
+        apply(t, red.files);
+        const result = await shell(dir, p.command, t.logs, "RED");
         check(
-          !Object.keys(refactor.files).some((k) => Object.hasOwn(red.files, k)),
-          "禁止覆盖红灯测试",
+          result.code > 0 && result.code < 126,
+          "未观察到有效红灯，请检查测试或验证命令",
         );
-        apply(t, refactor.files);
+        let feedback = result.output;
+        for (const phase of ["GREEN", "修正 1", "修正 2"]) {
+          const next = await step(
+            "只实现满足测试的最小代码，不得修改测试。失败输出 " + feedback,
+            phase !== "GREEN",
+          );
+          check(
+            !Object.keys(next.files).some((k) => Object.hasOwn(red.files, k)),
+            "禁止覆盖红灯测试",
+          );
+          apply(t, next.files);
+          const res = await shell(dir, p.command, t.logs, phase);
+          if (res.code === 0) break;
+          feedback = res.output;
+          check(phase !== "修正 2", "验证未通过");
+        }
+        const refactor = await step(
+          '重构实现，保持测试不变。无需重构时返回 {"files":{}}',
+        );
+        if (Object.keys(refactor.files).length) {
+          check(
+            !Object.keys(refactor.files).some((k) =>
+              Object.hasOwn(red.files, k),
+            ),
+            "禁止覆盖红灯测试",
+          );
+          apply(t, refactor.files);
+        }
+        check(
+          (await shell(dir, p.command, t.logs, "REFACTOR")).code === 0,
+          "重构回归失败",
+        );
       }
-      check(
-        (await shell(dir, p.command, t.logs, "REFACTOR")).code === 0,
-        "重构回归失败",
-      );
       for (const [name, hash] of Object.entries(t.files))
         check(
           digest(read(dir, name)) === hash,

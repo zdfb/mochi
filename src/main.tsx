@@ -1,3 +1,4 @@
+import { recommend, modes } from "../shared/delivery.mjs";
 import { useRoomDraft } from "./useRoomDraft";
 import { Onboarding } from "./Onboarding";
 import { ProjectGroups } from "./ProjectGroups";
@@ -1350,14 +1351,18 @@ function Progress({ p, r, act, open, show }) {
     <div className="card progress">
       <b>
         <GitBranch />
-        {r.slug}
+        {r.slug} · {r.delivery || "Spec"}
       </b>
       <div className="trail">
-        {Object.entries(stages).map(([k, label]) => (
-          <span key={k} className={s === k ? "here" : ""}>
-            {tr(label)}
-          </span>
-        ))}
+        {Object.entries(stages)
+          .filter(
+            ([k]) => k !== "clarify" || !r.delivery || r.delivery === "Spec",
+          )
+          .map(([k, label]) => (
+            <span key={k} className={s === k ? "here" : ""}>
+              {tr(label)}
+            </span>
+          ))}
       </div>
       {r.tasks?.length > 0 && (
         <progress
@@ -1424,6 +1429,12 @@ function Progress({ p, r, act, open, show }) {
             {tr("添加修复 ")}
           </button>
         )}
+        {r.delivery === "Quick" &&
+          ["review", "accept", "archived"].includes(s) && (
+            <button className="pill" onClick={() => open("Diff")}>
+              {tr("查看修改差异")}
+            </button>
+          )}
         {s === "accept" && (
           <button
             disabled={r.busy}
@@ -1915,6 +1926,13 @@ function Modal({
   show,
 }) {
   const scoped = modal === "频道团队";
+  const [requestText, setRequestText] = useState(
+    modal === "转为任务" ? taskSource?.text || "" : "",
+  );
+  const [override, chooseMode] = useState("");
+  const suggested = p?.info?.specOnly ? "Spec" : recommend(requestText);
+  const delivery = p?.info?.specOnly ? "Spec" : override || suggested;
+
   const [cfg, update] = useState<any>(() =>
       structuredClone({ ...p, rooms: [], ...(scoped ? r.roster : {}) }),
     ),
@@ -2043,6 +2061,14 @@ function Modal({
     e.preventDefault();
     wait(true);
     const info = Object.fromEntries(new FormData(e.target));
+    if (modal === "发起需求" || modal === "转为任务") {
+      if (delivery === "Chat") {
+        if (await act("chat", { text: requestText })) show("");
+        wait(false);
+        return;
+      }
+      info.delivery = delivery;
+    }
     if (
       (modal === "发起需求" || modal === "转为任务") &&
       !(await act("inspect"))?.ready
@@ -2114,55 +2140,89 @@ function Modal({
       )}
       {(modal === "发起需求" || modal === "转为任务") && (
         <>
-          {modal === "转为任务" && (
-            <p>
-              {tr(
-                "确认后会将下方内容发送到新任务频道，项目大厅团队将参与讨论。原消息和代码保持不变。",
-              )}
-            </p>
-          )}
-          {!p.info?.ready && (
-            <div className="card">
-              {tr("聊天和浏览无需 Git。执行变更需要已提交的仓库。 ")}
-              <button type="button" onClick={() => act("inspect")}>
-                {tr("重新检测 ")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    confirm(
-                      tr(
-                        "在所选文件夹初始化 Git 并创建空提交？已有文件不会自动加入，请自行检查并提交源码。",
-                      ),
-                    )
-                  )
-                    act("initialize");
-                }}
-              >
-                {tr("初始化 Git ")}
-              </button>
-            </div>
-          )}
-          <label>{tr("OpenSpec 变更 ID")}</label>
-          <input
-            required
-            pattern="[a-z][a-z0-9\-]{1,55}"
-            name="slug"
-            placeholder="add-team-roles"
-          />
           <label>{tr("你想和团队一起做什么？")}</label>
           <textarea
             name="text"
-            defaultValue={modal === "转为任务" ? taskSource?.text : ""}
+            value={requestText}
+            onChange={(e) => setRequestText(e.target.value)}
             required
             placeholder={tr("描述你的需求和限制…")}
           />
+          <label>
+            {tr("交付模式")}
+            <select
+              aria-label={tr("交付模式")}
+              disabled={!!p.info?.specOnly}
+              value={p.info?.specOnly ? "Spec" : override}
+              onChange={(e) => chooseMode(e.target.value)}
+            >
+              <option value="">
+                {tr("自动推荐")} · {suggested}
+              </option>
+              {modes.map((mode) => (
+                <option key={mode} value={mode}>
+                  {mode}
+                </option>
+              ))}
+            </select>
+          </label>
           <small>
-            {tr(
-              "从项目大厅发起时会新建频道。使用已提交的版本创建独立分支和工作树。 ",
-            )}
+            {p.info?.specOnly
+              ? tr("Mochi 自身开发固定使用 Spec")
+              : tr(
+                  {
+                    Chat: "在当前频道讨论，不创建变更。",
+                    Quick: "单项修改，验证并展示差异。",
+                    Task: "直接分解任务，执行测试和双轴审查。",
+                    Spec: "逐轮澄清需求，生成完整方案后提交审批。",
+                  }[delivery]!,
+                )}
           </small>
+          <div hidden={delivery === "Chat"}>
+            {modal === "转为任务" && (
+              <p>
+                {tr(
+                  "确认后会将下方内容发送到新任务频道，项目大厅团队将参与讨论。原消息和代码保持不变。",
+                )}
+              </p>
+            )}
+            {!p.info?.ready && (
+              <div className="card">
+                {tr("聊天和浏览无需 Git。执行变更需要已提交的仓库。 ")}
+                <button type="button" onClick={() => act("inspect")}>
+                  {tr("重新检测 ")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        tr(
+                          "在所选文件夹初始化 Git 并创建空提交？已有文件不会自动加入，请自行检查并提交源码。",
+                        ),
+                      )
+                    )
+                      act("initialize");
+                  }}
+                >
+                  {tr("初始化 Git ")}
+                </button>
+              </div>
+            )}
+            <label>{tr("OpenSpec 变更 ID")}</label>
+            <input
+              disabled={delivery === "Chat"}
+              required
+              pattern="[a-z][a-z0-9\-]{1,55}"
+              name="slug"
+              placeholder="add-team-roles"
+            />
+            <small>
+              {tr(
+                "从项目大厅发起时会新建频道。使用已提交的版本创建独立分支和工作树。 ",
+              )}
+            </small>
+          </div>
         </>
       )}
       {modal.startsWith("交接") && (

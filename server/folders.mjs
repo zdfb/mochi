@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { check, git, head } from "./runtime.mjs";
+import { check, git, head, read } from "./runtime.mjs";
 export function files(root) {
   const result = [];
   function scan(dir, depth) {
@@ -30,6 +30,18 @@ export function files(root) {
   scan("", 0);
   return result.sort();
 }
+function specOnly(root) {
+  try {
+    return JSON.parse(read(root, "package.json")).name === "mochi-dev";
+  } catch {
+    return false;
+  }
+}
+export function deliveryMode(root, mode = "Spec") {
+  check(["Quick", "Task", "Spec"].includes(mode), "未知交付模式");
+  check(mode === "Spec" || !specOnly(root), "Mochi 自身开发固定使用 Spec");
+  return mode;
+}
 export async function inspect(root) {
   check(fs.statSync(root).isDirectory(), "请选择文件夹");
   const names = fs.readdirSync(root);
@@ -39,6 +51,7 @@ export async function inspect(root) {
       root;
   return {
     repo,
+    specOnly: specOnly(root),
     ready: !!(repo && (await head(root).catch(() => false))),
     detected: names.filter((n) =>
       [
