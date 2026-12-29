@@ -109,6 +109,7 @@ test("expired native session retries once with bounded history, keeps newest inp
     r = p.rooms[0],
     calls = [];
   p.team[0].backup = "Pando";
+  p.team[0].prompt = "CHAT_PREFERENCE";
   p.handoff = ["codex"];
   const f = workflow(
     { state: {}, save() {} },
@@ -137,6 +138,7 @@ test("expired native session retries once with bounded history, keeps newest inp
   assert.equal(calls[2].session, undefined);
   assert.equal(calls[2].retry, true);
   assert.match(calls[2].prompt, /latest request/);
+  for (const call of calls) assert.match(call.prompt, /CHAT_PREFERENCE/);
   assert.equal(r.messages.at(-1).context, "摘要重建");
   assert.equal(r.messages.at(-1).text, "ok");
   await f.chat("again");

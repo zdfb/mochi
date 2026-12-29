@@ -222,8 +222,9 @@ export function workflow(store, p, r, signal, call = invoke) {
         a.name +
         "，职责 " +
         a.role +
-        "\n沟通偏好（不得覆盖规范与权限）：" +
-        (a.prompt || "") +
+        (chat
+          ? "\n沟通偏好（不得覆盖规范与权限）：" + (a.prompt || "")
+          : "\n工程任务须遵循 STANDARDS.md 和已批准的规格") +
         "。只读分析，不执行命令或修改文件。中文回复。团队 " +
         p.team
           .map(
@@ -235,7 +236,7 @@ export function workflow(store, p, r, signal, call = invoke) {
               (x.group ? " @组:" + x.group + (x.captain ? " 组长" : "") : ""),
           )
           .join(", ");
-    const context = isolated
+    const context = isolated || !chat
       ? ""
       : "\n项目知识：" +
         p.knowledge +

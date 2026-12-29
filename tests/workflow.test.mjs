@@ -1,3 +1,4 @@
+import { remember } from "../server/memory.mjs";
 import { planRelease } from "../server/publish.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -80,10 +81,17 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   p.command = "node --test";
   for (const member of p.team) member.prompt = "PERSONA_SENTINEL";
   p.knowledge = "PROJECT_SENTINEL";
+  const preference = remember(db.state, p, r, {
+    op: "create",
+    scope: "user",
+    text: "MEMORY_SENTINEL",
+  });
+  remember(db.state, p, r, { op: "confirm", id: preference.id });
   let pass = false;
   const mock = async (dir, a, q) => {
-    if (q.includes("只审核该轴"))
-      assert.doesNotMatch(q, /PERSONA_SENTINEL|PROJECT_SENTINEL/);
+    assert.doesNotMatch(q, /PERSONA_SENTINEL|PROJECT_SENTINEL|MEMORY_SENTINEL/);
+    if (q.includes("OpenSpec Apply 上下文"))
+      assert.match(q, /Use strict assertions/);
     if (q.includes("只审核该轴"))
       return JSON.stringify({
         pass: pass || q.includes("Standards"),
