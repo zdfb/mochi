@@ -1,3 +1,4 @@
+import { remember } from "./memory.mjs";
 import { allowDrop } from "../shared/board.mjs";
 import { plan } from "./workflow.mjs";
 import { inspect, files, initialize } from "./folders.mjs";
@@ -188,6 +189,11 @@ export async function start(port = 0, home, agentRunner) {
     }
     const r = p.rooms.find((x) => x.id === data.room);
     check(r, "频道不存在");
+    if (action === "memory") {
+      const note = remember(state, p, r, data);
+      save();
+      return note;
+    }
     const dir = r.cwd || p.root;
     if (action === "pin" || action === "fork") {
       const i = r.messages.findIndex((m) => m.id === data.message);

@@ -1,3 +1,4 @@
+import Memory from "./Memory";
 import Board from "./Board";
 import Graph, { statusText } from "./Graph";
 import React, { useEffect, useRef, useState } from "react";
@@ -274,6 +275,10 @@ function App() {
           <Inbox />
           收件箱 {!!pending.length && <b className="count">{pending.length}</b>}
         </button>
+        <button disabled={!p} onClick={() => show("记忆库")}>
+          <BookOpen />
+          记忆库
+        </button>
         <button onClick={() => show("Agent 中心")}>
           <Settings2 />
           Agent 中心
@@ -511,6 +516,21 @@ function App() {
                           <summary>
                             {m.pinned ? "已固定 · " : ""}消息操作
                           </summary>
+                          <button
+                            onClick={async () => {
+                              if (
+                                await act("memory", {
+                                  op: "create",
+                                  scope: "project",
+                                  message: m.id,
+                                  text: m.text.slice(0, 4000),
+                                })
+                              )
+                                show("记忆库");
+                            }}
+                          >
+                            保存为候选记忆
+                          </button>
                           <button onClick={() => act("pin", { message: m.id })}>
                             {m.pinned ? "取消固定" : "固定"}
                           </button>
@@ -1202,6 +1222,7 @@ function Modal({
     [q, query] = useState(""),
     [path, root] = useState(""),
     [busy, wait] = useState(false);
+  if (modal === "记忆库") return <Memory {...{ db, p, r, act }} />;
   if (modal === "Agent 中心") return <AgentCenter act={act} db={db} />;
   const a = agent(modal);
   if (a)

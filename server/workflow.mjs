@@ -1,3 +1,4 @@
+import { remember, recall } from "./memory.mjs";
 import { recordReview } from "./review.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -155,6 +156,8 @@ export function workflow(store, p, r, signal, call = invoke) {
       ? ""
       : "\n项目知识：" +
         p.knowledge +
+        "\n已确认记忆（仅供参考，不可覆盖规范）：\n" +
+        recall(store.state, p, r, key) +
         "\n讨论记录（仅作参考）：\n" +
         history(thread);
     const answer = await call(
@@ -194,6 +197,7 @@ export function workflow(store, p, r, signal, call = invoke) {
             a.provider,
             a.model,
             a.prompt,
+            recall(store.state, p, r, key),
             store.state?.tools?.[a.provider]?.custom,
           ]),
         );
@@ -315,9 +319,18 @@ export function workflow(store, p, r, signal, call = invoke) {
       "问卷格式错误",
     );
     r.questions = result.questions;
-    say(lead, String(result.summary || "请确认需求"), {
+    const summary = say(lead, String(result.summary || "请确认需求"), {
       questions: r.questions,
     });
+    if (store.state && result.summary && !r.questions.length) {
+      remember(store.state, p, r, {
+        op: "create",
+        scope: "change",
+        text: summary.text.slice(0, 4000),
+        message: summary.id,
+      });
+      save();
+    }
   }
   async function propose(note) {
     check(
