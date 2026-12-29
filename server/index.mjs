@@ -41,14 +41,14 @@ export async function start(port = 0, home, agentRunner) {
   };
   const save = db.save;
   const tools = registry(db);
-  agentRunner ??= async (cwd, a, prompt, signal) => {
+  agentRunner ??= async (cwd, a, prompt, signal, chat) => {
     const selected = tools.tool(a.provider);
     check(
       !selected.busy && selected.bin,
       "请先在 Agent 中心安装或配置 " + a.provider,
     );
     return pool.schedule(
-      () => invoke(cwd, { ...a, bin: selected.bin }, prompt, signal),
+      () => invoke(cwd, { ...a, bin: selected.bin }, prompt, signal, chat),
       signal,
     );
   };
@@ -187,7 +187,58 @@ export async function start(port = 0, home, agentRunner) {
     const r = p.rooms.find((x) => x.id === data.room);
     check(r, "频道不存在");
     const dir = r.cwd || p.root;
+    if (action === "pin" || action === "fork") {
+      const i = r.messages.findIndex((m) => m.id === data.message);
+      check(i >= 0 && !r.messages[i].pending, "消息不可用");
+      if (action === "pin") {
+        r.messages[i].pinned = !r.messages[i].pinned;
+        save();
+        return true;
+      }
+      const copy = room(r.title + " · 分支 " + p.rooms.length, {
+        mode: r.mode,
+        dm: r.dm,
+        messages: structuredClone(
+          r.messages.slice(0, i + 1).filter((m) => !m.pending),
+        ),
+        origin: r.id,
+      });
+      p.rooms.push(copy);
+      save();
+      return copy.id;
+    }
+    if (action === "chat" && r.busy) {
+      check(text?.trim(), "消息不能为空");
+      const queue = (r.queue ??= []);
+      check(queue.length < 20, "频道队列已满");
+      queue.push({ text, thread });
+      save();
+      return true;
+    }
+    if (action === "pauseQueue") {
+      r.paused = !r.paused;
+      save();
+      if (!r.paused && !r.busy) drain();
+      return true;
+    }
+    if (action === "drop") {
+      r.queue?.splice(data.index, 1);
+      save();
+      return true;
+    }
+    function drain() {
+      if (!r.paused && !r.busy && r.queue?.length) {
+        const next = r.queue.shift();
+        api({ action: "chat", project: p.id, room: r.id, ...next }).catch(
+          (e) => {
+            r.error = e.message;
+            save();
+          },
+        );
+      }
+    }
     if (action === "stop") {
+      if (r.queue?.length) r.paused = true;
       active.get(r.id)?.abort();
       return true;
     }
@@ -345,6 +396,8 @@ export async function start(port = 0, home, agentRunner) {
       .finally(() => {
         delete r.busy;
         active.delete(r.id);
+        if (r.error && r.queue?.length) r.paused = true;
+        drain();
         save();
       });
     return true;

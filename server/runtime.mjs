@@ -1,3 +1,4 @@
+import { cliChat } from "./cli.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -84,6 +85,7 @@ export function run(cwd, bin, args = [], opts = {}) {
     child.stdout
       .on("data", (b) => {
         out += b;
+        opts.onData?.(b);
         if (out.length > 4000000) stop();
       })
       .setEncoding("utf8");
@@ -132,10 +134,20 @@ export const providers = {
   dsh: (p) => ["dsh", "--profile", "headless", p],
   pi: (p) => ["pi", "--no-session", "--tools", "read,grep,find,ls", "-p", p],
 };
-export async function invoke(cwd, member, prompt, signal) {
+export async function invoke(cwd, member, prompt, signal, chat) {
   const make = providers[member.provider];
   check(Object.hasOwn(providers, member.provider), "未知 Agent");
   check(Buffer.byteLength(prompt) < 250000, "上下文过大，请拆分变更");
+  if (chat && member.provider !== "dsh")
+    return cliChat(
+      run,
+      cwd,
+      member.bin || member.provider,
+      member,
+      prompt,
+      signal,
+      chat,
+    );
   const [bin, ...args] = make(prompt);
   if (member.model && member.provider !== "dsh") {
     const index = member.provider === "codex" ? 1 : 0;

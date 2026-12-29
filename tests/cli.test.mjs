@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cliEvents, cliArgs } from "../server/cli.mjs";
+test("CLI streaming parses fragmented JSON without exposing internal content", () => {
+  for (const [provider, items] of Object.entries({
+    codex: [
+      { type: "thread.started", thread_id: "abc" },
+      { type: "item.completed", item: { type: "agent_message", text: "你好" } },
+    ],
+    claude: [
+      {
+        type: "stream_event",
+        event: { delta: { type: "text_delta", text: "你好" } },
+      },
+      { type: "result", result: "你好" },
+    ],
+    pi: [
+      {
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", delta: "你好" },
+      },
+    ],
+  })) {
+    const chunks = [];
+    const event = cliEvents(provider, (x) => chunks.push(x));
+    const data = [{ type: "thinking", text: "private" }, ...items]
+      .map((x) => JSON.stringify(x))
+      .join("\n");
+    for (const c of data) event.feed(c);
+    assert.equal(event.end().text, "你好");
+    assert.deepEqual(chunks, ["你好"]);
+  }
+});
+test("resume commands retain read-only restrictions", () => {
+  for (const provider of ["claude", "codex", "pi"]) {
+    const args = cliArgs(provider, "test", "existing");
+    assert(args.includes("existing"));
+    assert(args.includes("test"));
+    assert(!args.some((a) => a.includes("dangerously")));
+  }
+});

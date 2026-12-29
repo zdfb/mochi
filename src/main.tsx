@@ -192,7 +192,7 @@ function App() {
     try {
       warn("");
       const out = await api(action, { project: p?.id, room: r?.id, ...data });
-      if (["project", "room", "workflow"].includes(action)) go(out);
+      if (["project", "room", "workflow", "fork"].includes(action)) go(out);
       await refresh();
       return out;
     } catch (e: any) {
@@ -224,7 +224,7 @@ function App() {
     input.current?.focus();
   };
   async function send() {
-    if (!text.trim() || r.busy) return;
+    if (!text.trim()) return;
     if (await act("chat", { text, thread })) draft("");
   }
   const ff = {
@@ -448,7 +448,19 @@ function App() {
                       <strong>
                         {a?.name || (m.from === "you" ? "我" : "Mochi")}
                       </strong>{" "}
-                      {a && <small>{a.role}</small>}
+                      {a && <small>{a.role}</small>}{" "}
+                      {m.context && (
+                        <small>
+                          {m.provider} · {m.context}
+                          {m.usage?.input != null
+                            ? " · " +
+                              m.usage.input +
+                              " 输入 / " +
+                              (m.usage.output ?? "—") +
+                              " 输出"
+                            : ""}
+                        </small>
+                      )}
                       <time>
                         {new Date(m.at).toLocaleTimeString("zh-CN", {
                           hour: "2-digit",
@@ -464,6 +476,48 @@ function App() {
                       >
                         {m.text}
                       </Markdown>
+                      {!m.pending && (
+                        <details className="message-tools">
+                          <summary>
+                            {m.pinned ? "已固定 · " : ""}消息操作
+                          </summary>
+                          <button onClick={() => act("pin", { message: m.id })}>
+                            {m.pinned ? "取消固定" : "固定"}
+                          </button>
+                          <button
+                            onClick={() => act("fork", { message: m.id })}
+                          >
+                            从这里分叉
+                          </button>
+                          <button
+                            onClick={() => {
+                              draft(m.text);
+                              input.current?.focus();
+                            }}
+                          >
+                            编辑重发
+                          </button>
+                          <button
+                            onClick={() => {
+                              draft(
+                                "> " + m.text.split("\n").join("\n> ") + "\n",
+                              );
+                              input.current?.focus();
+                            }}
+                          >
+                            引用
+                          </button>
+                          {m.from === "you" && (
+                            <button
+                              onClick={() =>
+                                act("chat", { text: m.text, thread })
+                              }
+                            >
+                              重新发送
+                            </button>
+                          )}
+                        </details>
+                      )}
                       {m.questions?.length > 0 && <Questions m={m} {...ff} />}
                       {!thread && (
                         <button
@@ -497,6 +551,24 @@ function App() {
                     停止
                   </button>
                 </div>
+              )}
+              {!!r.queue?.length && (
+                <details>
+                  <summary>
+                    等待发送 · {r.queue.length} {r.paused ? "已暂停" : ""}
+                  </summary>
+                  <button onClick={() => act("pauseQueue")}>
+                    {r.paused ? "继续发送" : "暂停队列"}
+                  </button>
+                  {r.queue.map((item, i) => (
+                    <div key={i}>
+                      {item.text.slice(0, 80)}
+                      <button onClick={() => act("drop", { index: i })}>
+                        移除
+                      </button>
+                    </div>
+                  ))}
+                </details>
               )}
               <div className="composer">
                 <textarea
@@ -566,7 +638,8 @@ function App() {
                   <div className="spacer" />
                   <button
                     className="primary send"
-                    disabled={!text.trim() || !!r.busy}
+                    disabled={!text.trim()}
+                    title={r.busy ? "排队发送" : "发送"}
                     onClick={send}
                   >
                     <ArrowUp />

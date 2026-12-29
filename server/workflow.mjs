@@ -136,7 +136,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       .map((m) => m.from + ": " + m.text.slice(-2500))
       .join("\n")
       .slice(-18000);
-  async function ask(key, prompt, dir = cwd(), thread, isolated = false) {
+  async function ask(key, prompt, dir = cwd(), thread, isolated = false, chat) {
     const a = member(key);
     check(a, "成员不存在");
     check((r.calls || 0) < p.budget, "已达频道调用上限，请调整项目预算");
@@ -161,6 +161,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       a,
       intro + context + "\n当前任务：" + prompt,
       signal,
+      chat,
     );
     signal.throwIfAborted();
     return answer;
@@ -182,7 +183,43 @@ export function workflow(store, p, r, signal, call = invoke) {
     async function reply(key, q) {
       const m = say(key, "正在思考…", { pending: true, thread });
       try {
-        m.text = await ask(key, q, cwd(), thread);
+        const a = member(key);
+        r.sessions ??= {};
+        const sid = digest(
+          JSON.stringify([
+            key,
+            thread,
+            cwd(),
+            a.provider,
+            a.model,
+            a.prompt,
+            store.state?.tools?.[a.provider]?.custom,
+          ]),
+        );
+        const session = r.sessions[sid];
+        m.context = session ? "原生续接" : "上下文重建";
+        m.provider = a.provider;
+        let partial = "",
+          last = 0;
+        m.text = await ask(key, q, cwd(), thread, false, {
+          session,
+          emit(delta) {
+            partial += delta;
+            if (Date.now() - last > 200) {
+              last = Date.now();
+              m.text = partial;
+              save();
+            }
+          },
+          done(next, usage) {
+            if (next && /^[a-zA-Z0-9_-]+$/.test(next)) r.sessions[sid] = next;
+            if (usage)
+              m.usage = {
+                input: usage.input_tokens ?? usage.input,
+                output: usage.output_tokens ?? usage.output,
+              };
+          },
+        });
         replies.push(m.text);
         return m.text;
       } catch (e) {

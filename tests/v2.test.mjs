@@ -98,3 +98,43 @@ test("memory pressure delays new jobs and leaves current agent alive", async () 
   await pool.pump();
   assert.equal(await second, 2);
 });
+test("queued chats run in order, fork copies history without sharing execution", async (t) => {
+  const dir = temp(t);
+  let release;
+  const gate = new Promise((ok) => (release = ok));
+  const app = await start(0, temp(t), async (_, a, prompt) => {
+    await gate;
+    return "ok";
+  });
+  t.after(() => app.stop());
+  let project, room;
+  async function send(action, data = {}) {
+    const res = await fetch(app.url + "/api", {
+      method: "POST",
+      headers: { "x-mochi": "local" },
+      body: JSON.stringify({ action, project, room, ...data }),
+    });
+    const body = await res.json();
+    assert(res.ok, body.error);
+    return body;
+  }
+  room = await send("project", { root: dir });
+  project = (await send("state")).projects[0].id;
+  await send("chat", { text: "one" });
+  await send("chat", { text: "two" });
+  release();
+  for (let i = 0; i < 40; i++) {
+    const r = (await send("state")).projects[0].rooms[0];
+    if (!r.busy && r.messages.length === 4) break;
+    await new Promise((ok) => setTimeout(ok, 10));
+  }
+  const r = (await send("state")).projects[0].rooms[0];
+  assert.deepEqual(
+    r.messages.map((x) => x.text),
+    ["one", "ok", "two", "ok"],
+  );
+  await send("fork", { message: r.messages[1].id });
+  const fork = (await send("state")).projects[0].rooms[1];
+  assert.equal(fork.messages.length, 2);
+  assert(!fork.cwd && !fork.sessions);
+});
