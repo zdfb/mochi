@@ -30,3 +30,8 @@
 - 桌面端由 Rust 读取私有描述文件、校验回环地址和随机挑战响应、启动独立服务并发送菜单操作。取消每次打开窗口和执行菜单命令时的 Node 控制进程。Rust 使用 macOS CommonCrypto，与 CLI 复用现有认证协议。桌面启动的新服务默认在无连接、无请求、无任务时空闲一分钟退出。显式关闭自动退出的设置优先，连接已有服务时不改变其策略。
 - cargo test 覆盖真实服务启动、重连、勿扰、恢复和停止，拒绝非本地地址、权限过宽的描述文件以及无效响应。npm run test:windows 验证原生第二窗口载入指定频道。tests/daemon.test.mjs 与 npm run test:lifecycle 覆盖默认值、显式常驻和关窗退出。
 - 桌面窗口仍依赖 Node 的 HTTP、数据层和任务调度。Rust 尚未接管 SQLite、PTY 和 Git，Q69 保留待办。
+
+## Q69 工作区写连接迁移
+- src-tauri/src/bin/mochi-store.rs 通过系统 SQLite 独占 service.lock 并持有 workspace.db 写连接。server/native-store.mjs 使用私有同步管道，SQLite 实际事务状态随响应返回，消息和快照仍在同一事务提交。桌面端和包内 CLI 均通过该服务启动。源码 Node 入口保留开发兼容实现。
+- tests/native-store.mjs 对调试版与打包版验证重复消息回滚、独占服务锁、10,000 条消息迁移、分页、54,000 字节附件往返、草稿、崩溃重连与数据库完整性。测试杀掉 Rust 父进程后原 HTTP 服务退出，重启仍能恢复草稿和历史。cargo test 和 npm run test:windows 通过。
+- tests/preview-macos.mjs 对本轮 Apple Silicon 临时签名预览包验证 DMG 与 ZIP、启动、认证及后台父子关系。仅发布预览，仍需最终版本验收。PTY、Git、队列及按需启动适配进程仍在迁移。

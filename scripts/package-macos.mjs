@@ -105,6 +105,7 @@ try {
     "playwright-core",
   ])
     include(name);
+  copy("src-tauri/target/release/mochi-store", root + "/bin/mochi-store");
   copy("src-tauri/target/release/mochi", contents + "/MacOS/mochi");
   const icon = tmp + "/Mochi.iconset";
   fs.mkdirSync(icon);
@@ -135,7 +136,12 @@ try {
   );
   const helper = root + "/node_modules/node-pty/prebuilds/darwin-arm64/";
   fs.chmodSync(helper + "spawn-helper", 0o755);
-  for (const target of [helper + "spawn-helper", helper + "pty.node", app])
+  for (const target of [
+    helper + "spawn-helper",
+    helper + "pty.node",
+    root + "/bin/mochi-store",
+    app,
+  ])
     run("codesign", "--force", "--sign", "-", target);
   run("codesign", "--verify", "--deep", "--strict", app);
   const env = {
@@ -163,6 +169,14 @@ try {
     console.log(smoke(...args));
   try {
     console.log(smoke("server/daemon.mjs", "status"));
+    const descriptor = JSON.parse(
+      fs.readFileSync(env.MOCHI_HOME + "/daemon.json"),
+    );
+    assert(Number.isInteger(descriptor.storePid) && descriptor.storePid > 1);
+    assert.equal(
+      Number(run("ps", "-p", String(descriptor.pid), "-o", "ppid=")),
+      descriptor.storePid,
+    );
   } finally {
     smoke("server/daemon.mjs", "stop");
   }

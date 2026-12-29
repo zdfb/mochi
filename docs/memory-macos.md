@@ -52,3 +52,9 @@ npm run test:memory:desktop -- release/Mochi-2.0-preview-DN9xUw --workspace clos
 新版 --workspace 会同时替换临时副本中的 Rust Release 可执行程序、dist、shared 和 server，再签名。关窗组加载万条历史的末页后，仅测试驱动将消息列表从辅助功能树隐藏，避免窗口自动化工具拷贝四万字符。确认 WebContent 消失后才预热。只有在服务描述文件已移除且原 PID 返回 ESRCH 时才允许后台进程缺席，仍统计桌面端和所有关联服务。
 
 以 562a3a7 加本轮 Rust 和桌面空闲策略改动为基础，在同一台 Apple M4 上使用原预览 ZIP 的副本进行测试。前两轮未确认 WebContent 退出，不作为样本。第三轮完成预热和全部 60 次采样。关窗后应用和完整树的 P95 均为 67.10 MB，峰值均为 67.14 MB，外部进程为 0。相较前次记录的 90.48 MB 降低 23.34 MB，超出目标 7.14 MB，测试按预算返回失败。峰值包含桌面进程 44.11 MB、WebKit Networking 7.85 MB、ThemeWidgetControlViewService 9.52 MB 和 SetStoreUpdateService 5.67 MB。没有剔除系统关联服务。此时无任务，Node 已正常退出。选择常驻或有运行中任务时不能套用此结果。
+
+## Rust 存储预览包后台复测
+
+在同一台 Apple M4 上运行 `npm run test:memory -- release/Mochi-2.0-preview-GANIPY`。ZIP 的 SHA-256 为 `57be832b81af69a2f2db3a8d57999d9792795d33cd8f46fb25b510d1ceb87193`。使用包内 CLI、Rust 存储服务和 Node v26.12.1，预置一万条消息，读取末页 80 条，预热 30 秒后每秒测量一次，共 60 次。
+
+后台应用及完整树 P95 和峰值均为 26,709,400 字节，低于 50 MB。峰值时 Rust 为 2,425,240 字节，Node 为 24,284,160 字节，无其他关联进程。未启动桌面窗口和外部 Agent，不能由这个数值推断关窗或前台场景达标。

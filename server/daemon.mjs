@@ -9,30 +9,52 @@ const script = fileURLToPath(import.meta.url);
 const directory = (home) => home || path.join(os.homedir(), ".mochi/database");
 const descriptor = (home) => path.join(directory(home), "daemon.json");
 async function serve(home, desktop) {
-  const { DatabaseSync } = await import("node:sqlite");
-  fs.mkdirSync(directory(home), { recursive: true, mode: 0o700 });
-  const lock = new DatabaseSync(path.join(directory(home), "service.lock"));
-  try {
-    lock.exec("BEGIN EXCLUSIVE");
-  } catch (e) {
-    if (e.errcode === 5) return;
-    throw e;
+  const native = process.argv[3] === "rust-store";
+  const storePid = native ? process.ppid : undefined;
+  let lock, database;
+  if (native) {
+    database = (await import("./native-store.mjs")).nativeStore();
+  } else {
+    const { DatabaseSync } = await import("node:sqlite");
+    fs.mkdirSync(directory(home), { recursive: true, mode: 0o700 });
+    lock = new DatabaseSync(path.join(directory(home), "service.lock"));
+    try {
+      lock.exec("BEGIN EXCLUSIVE");
+    } catch (e) {
+      if (e.errcode === 5) return;
+      throw e;
+    }
   }
   const { start } = await import("./index.mjs");
   const token = randomBytes(32).toString("hex");
-  const app = await start(0, home, undefined, token, undefined, desktop);
+  const app = await start(
+    0,
+    home,
+    undefined,
+    token,
+    undefined,
+    desktop,
+    database,
+  );
   const file = descriptor(home);
   const temp = file + "." + process.pid;
   fs.writeFileSync(
     temp,
-    JSON.stringify({ pid: process.pid, url: app.url, token }),
+    JSON.stringify({ pid: process.pid, storePid, url: app.url, token }),
     { mode: 0o600, flag: "wx" },
   );
   fs.renameSync(temp, file);
   process.once("exit", () => {
-    fs.rmSync(file, { force: true });
-    lock.close();
+    try {
+      if (JSON.parse(fs.readFileSync(file, "utf8")).token === token)
+        fs.rmSync(file, { force: true });
+    } catch {}
+    lock?.close();
   });
+  if (native)
+    setInterval(() => {
+      if (process.ppid !== storePid) process.exit(1);
+    }, 500).unref();
   process.once("SIGTERM", app.stop);
   process.once("SIGINT", app.stop);
 }
@@ -66,15 +88,21 @@ export async function connect(home = process.env.MOCHI_HOME) {
       const args = process.versions.electron
         ? [script, "serve"]
         : ["--optimize-for-size", "--max-semi-space-size=1", script, "serve"];
-      const child = spawn(process.execPath, args, {
-        detached: true,
-        stdio: "ignore",
-        env: {
-          ...process.env,
-          MOCHI_HOME: home || "",
-          ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+      const binDir = path.resolve(path.dirname(script), "../bin");
+      const packaged = process.execPath === path.join(binDir, "node");
+      const child = spawn(
+        packaged ? path.join(binDir, "mochi-store") : process.execPath,
+        packaged ? ["serve"] : args,
+        {
+          detached: true,
+          stdio: "ignore",
+          env: {
+            ...process.env,
+            MOCHI_HOME: home || "",
+            ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+          },
         },
-      });
+      );
       child.unref();
     }
     await delay(75);

@@ -276,13 +276,13 @@ export function project(root) {
     team: structuredClone(team),
   };
 }
-export function store(home, legacy) {
+export function store(home, legacy, database) {
   if (!home) {
     home = path.join(os.homedir(), ".mochi/database");
     legacy = path.join(os.homedir(), ".mochi-dev");
   }
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(path.join(home, "workspace.db"));
+  const db = database ?? new DatabaseSync(path.join(home, "workspace.db"));
   try {
     return initializeStore(db, home, legacy);
   } catch (error) {

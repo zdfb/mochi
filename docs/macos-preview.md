@@ -30,3 +30,21 @@ node tests/preview-macos.mjs release/Mochi-2.0-preview-XXXXXX
 等待任务完成，使用菜单栏“停止空闲服务并退出”。先备份 ~/.mochi 和旧版应用，再从已验证的安装包替换 Mochi.app，重新打开检查项目和任务。回退时先停止服务，使用匹配的应用和备份，保留更新后产生的数据。应用更新不会调用 Agent 中心的安装或升级操作。应用内置的 Pi 随应用包分发。
 
 发布约定为正式标签 vX.Y.Z，文件名 Mochi-X.Y.Z-arm64.dmg 和 Mochi-X.Y.Z-arm64.zip。版本与预览状态在 shared/mochi-version.mjs 定义，打包时检查 Tauri 版本一致。可运行 `node tests/updates-ui.mjs release/Mochi-2.0-preview-XXXXXX`，用本地 SHA256SUMS 作为测试发布记录，验证两个真实文件的浏览器校验流程。
+
+## 原生存储验证
+
+桌面程序和包内 CLI 启动的后台服务使用 `bin/mochi-store`。它持有独占服务锁和工作区 SQLite 写连接，启动 Node 适配进程，使用一对匿名管道传输带长度前缀的请求和结果。服务描述文件的 pid 指向本地 HTTP 进程，storePid 指向 Rust 父进程。不要分享描述文件，其中包含本机会话凭据。
+
+在源码目录使用以下命令验证调试版以及已打包的原生服务。先构建两个二进制文件，再运行原生联调测试。目录名替换为实际输出。
+
+```sh
+cargo build --locked --manifest-path src-tauri/Cargo.toml
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+npm run test:native-store
+node tests/native-store.mjs release/Mochi-2.0-preview-XXXXXX/Mochi.app/Contents/Resources/workspace/bin/mochi-store
+npm run test:memory -- release/Mochi-2.0-preview-XXXXXX
+```
+
+原生存储测试只使用临时数据库，包含重复消息导致的事务回滚、万条消息迁移、分页、附件读写、草稿恢复、并发启动和 Rust 进程异常退出。源码直接运行 Node 时保留原生 Node SQLite 路径用于开发和兼容测试。工作区写连接不会在 Rust 父进程崩溃时切换到 Node。旧版数据源只读连接仍由 Node 打开。
+
+当前服务尚未把 PTY、Git、HTTP 和任务队列迁入 Rust。Node 适配进程在服务启动时一同启动，仍需继续拆分。

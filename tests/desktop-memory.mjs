@@ -298,6 +298,12 @@ try {
       "src-tauri/target/release/mochi",
       path.join(app, "Contents/MacOS/mochi"),
     );
+    const storeBin = path.join(
+      app,
+      "Contents/Resources/workspace/bin/mochi-store",
+    );
+    fs.copyFileSync("src-tauri/target/release/mochi-store", storeBin);
+    run("codesign", "--force", "--sign", "-", storeBin);
     for (const folder of ["dist", "server", "shared"]) {
       const target = path.join(app, "Contents/Resources/workspace", folder);
       fs.rmSync(target, { recursive: true, force: true });

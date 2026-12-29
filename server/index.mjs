@@ -72,8 +72,9 @@ export async function start(
   token,
   measurePressure,
   desktop = false,
+  database,
 ) {
-  const db = store(home),
+  const db = store(home, undefined, database),
     active = new Map();
   const { state } = db;
   if (desktop) state.stopWhenIdle ??= true;

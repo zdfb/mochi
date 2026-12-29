@@ -141,20 +141,23 @@ fn launch(home: &Path) -> Result<()> {
             .ok_or("Missing app Contents")?
             .join("Resources/workspace")
     };
-    let node = if cfg!(debug_assertions) {
-        PathBuf::from("node")
+    let daemon = if cfg!(debug_assertions) {
+        root.join("src-tauri/target/debug/mochi-store")
     } else {
-        root.join("bin/node")
+        root.join("bin/mochi-store")
     };
-    let mut child = Command::new(node)
-        .args([
-            "--optimize-for-size",
-            "--max-semi-space-size=1",
-            "server/daemon.mjs",
-            "desktop",
-        ])
+    let default_home = env::var_os("HOME").map(|p| PathBuf::from(p).join(".mochi/database"));
+    let mut child = Command::new(daemon)
+        .arg("desktop")
         .current_dir(root)
-        .env("MOCHI_HOME", home)
+        .env(
+            "MOCHI_HOME",
+            if default_home.as_deref() == Some(home) && env::var_os("MOCHI_HOME").is_none() {
+                Path::new("")
+            } else {
+                home
+            },
+        )
         .env(
             "PATH",
             format!(

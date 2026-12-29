@@ -1,3 +1,4 @@
+import { measure } from "./process-tree.mjs";
 import { connect, request } from "../server/daemon.mjs";
 import { store, project } from "../server/runtime.mjs";
 import fs from "node:fs";
@@ -9,6 +10,9 @@ import assert from "node:assert/strict";
 assert.equal(process.platform, "darwin");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-memory-"));
 let client;
+const packaged =
+  process.argv[2] &&
+  path.resolve(process.argv[2], "Mochi.app/Contents/Resources/workspace");
 try {
   const db = store(home),
     p = project(home);
@@ -21,7 +25,19 @@ try {
   }));
   db.save();
   db.close();
-  client = await connect(home);
+  if (packaged) {
+    execFileSync(
+      path.join(packaged, "bin/node"),
+      ["server/daemon.mjs", "status"],
+      {
+        cwd: packaged,
+        env: { ...process.env, MOCHI_HOME: home },
+        timeout: 30000,
+      },
+    );
+    client = JSON.parse(fs.readFileSync(path.join(home, "daemon.json")));
+    assert(client.storePid > 1);
+  } else client = await connect(home);
   const view = await request(client, { action: "state", view: {} });
   assert.equal(view.projects[0].rooms[0].messageCount, 10000);
   assert.equal(view.projects[0].rooms[0].messages.length, 80);
@@ -30,20 +46,49 @@ try {
     "clang",
     "-Wall",
     "-Werror",
-    "tests/footprint.c",
+    packaged ? "tests/tree-meter.c" : "tests/footprint.c",
     "-o",
     meter,
   ]);
-  const read = () =>
-    Number(execFileSync(meter, [String(client.pid)], { encoding: "utf8" }));
+  let peak = 0,
+    parts;
+  const read = () => {
+    if (!packaged)
+      return Number(
+        execFileSync(meter, [String(client.pid)], { encoding: "utf8" }),
+      );
+    const rows = execFileSync(
+      meter,
+      [String(client.storePid), String(client.pid)],
+      { encoding: "utf8" },
+    )
+      .trim()
+      .split("\n")
+      .map((line) => line.split(" ").map((s, i) => (i < 4 ? Number(s) : s)));
+    const current = measure(
+      rows,
+      client.storePid,
+      client.pid,
+      new Set(),
+      false,
+    );
+    if (current.total > peak) {
+      peak = current.total;
+      const { desktop, daemon, ...helpers } = current.parts;
+      parts = { rust: desktop, node: daemon, ...helpers };
+    }
+    return current.total;
+  };
   const first = read();
   assert(first > 0);
   console.log("initial footprint", first);
+  peak = 0;
   await wait(30000);
   const samples = [],
     start = performance.now();
   for (let i = 0; i < 60; i++) {
     await wait(Math.max(0, start + i * 1000 - performance.now()));
+    assert(performance.now() - start - i * 1000 < 1000, "missed sample");
     const bytes = read();
     assert(bytes > 0);
     samples.push(bytes);
@@ -56,7 +101,12 @@ try {
       macOS: execFileSync("sw_vers", ["-productVersion"], {
         encoding: "utf8",
       }).trim(),
-      node: process.version,
+      node: packaged
+        ? execFileSync(path.join(packaged, "bin/node"), ["--version"], {
+            encoding: "utf8",
+          }).trim()
+        : process.version,
+      partsAtPeak: parts,
       samples: samples.length,
       p95: samples[56],
       peak: samples[59],
