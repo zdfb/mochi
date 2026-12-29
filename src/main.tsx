@@ -1107,6 +1107,21 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                   <Markdown>{val.report}</Markdown>
                 </details>
               ))}
+              {r.reviewHistory?.map((entry, i) => (
+                <details key={i}>
+                  <summary>
+                    审查历史 #{i + 1} · {entry.commit.slice(0, 8)}
+                  </summary>
+                  {Object.entries(entry.reviews).map(([axis, val]: any) => (
+                    <div key={axis}>
+                      <b>
+                        {axis} · {val.pass ? "通过" : "阻塞"}
+                      </b>
+                      <p>{val.report}</p>
+                    </div>
+                  ))}
+                </details>
+              ))}
               {r.approved && !r.final && (
                 <button
                   disabled={r.busy}

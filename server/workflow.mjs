@@ -1,3 +1,4 @@
+import { recordReview } from "./review.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -685,7 +686,7 @@ export function workflow(store, p, r, signal, call = invoke) {
               "\n" +
               "你是独立的 " +
               axis +
-              ' 审查员。只审核该轴，不要再委派。引用具体条款和文件行号，逐项检查遗漏、错误和越界。仅返回 JSON {"pass":true,"report":"中文报告"}，有阻塞时 pass 为 false。\n来源：' +
+              ' 审查员。只审核该轴，不要再委派。引用具体条款和文件行号，逐项检查遗漏、错误和越界。仅返回 JSON {"pass":true,"report":"中文报告","kind":"decision"}，有阻塞时 pass 为 false。只有有明确规格依据、能用回归测试复现且不涉及新增需求的纯实现缺陷，才设置 kind 为 defect，其他情况保持 decision。\n来源：' +
               source +
               "\n提交 " +
               r.start +
@@ -715,7 +716,26 @@ export function workflow(store, p, r, signal, call = invoke) {
       }),
     );
     for (const x of results) if (x.status === "rejected") throw x.reason;
-    if (axes.every(([k]) => r.reviews[k].pass)) r.stage = "accept";
+    const result = recordReview(r);
+    if (result === "accept") {
+      r.stage = "accept";
+      return;
+    }
+    if (result === "manual") {
+      say(
+        "system",
+        r.repairRounds >= 3
+          ? "已达到三轮自动修复上限，等待人工处理。"
+          : "存在需要判断的审查意见，请确认规格或手动分配修复。",
+      );
+      return;
+    }
+    r.stage = "implement";
+    say(
+      "system",
+      "已分配明确缺陷，开始第 " + r.repairRounds + " 轮修复和重新验证。",
+    );
+    await execute();
   }
   async function archive() {
     check(

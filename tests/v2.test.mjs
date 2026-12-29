@@ -138,3 +138,37 @@ test("queued chats run in order, fork copies history without sharing execution",
   assert.equal(fork.messages.length, 2);
   assert(!fork.cwd && !fork.sessions);
 });
+import { recordReview } from "../server/review.mjs";
+test("only explicit implementation defects auto-repair, then stop with all reports", () => {
+  const r = {
+    tasks: [{ id: 1, owner: "Dudu" }],
+    stage: "review",
+    reviews: {
+      Standards: { pass: true },
+      Spec: {
+        pass: false,
+        kind: "defect",
+        report: "missing invalid input test",
+      },
+    },
+  };
+  for (let i = 0; i < 3; i++) {
+    r.tested = "sha" + i;
+    assert.equal(recordReview(r), "repair");
+  }
+  r.tested = "sha3";
+  assert.equal(recordReview(r), "manual");
+  assert.equal(r.tasks.length, 4);
+  assert.equal(r.reviewHistory.length, 4);
+  for (const entry of r.reviewHistory)
+    assert(entry.reviews.Standards && entry.reviews.Spec);
+  const other = {
+    ...r,
+    repairRounds: 0,
+    reviews: {
+      Standards: { pass: false, kind: "decision" },
+      Spec: { pass: true },
+    },
+  };
+  assert.equal(recordReview(other), "manual");
+});
