@@ -111,7 +111,11 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   const f = workflow(db, p, r, new AbortController().signal, mock);
   await f.init();
   await f.propose();
+  const taskFile = "openspec/changes/add-sum/tasks.md";
+  write(r.cwd, taskFile, read(r.cwd, taskFile) + "\n- [x] 1.2 prior work");
   await f.approve(fingerprint(r));
+  assert.equal(r.approved, fingerprint(r));
+  assert.equal(r.tasks.length, 1);
   write(r.cwd, "STANDARDS.md", "changed");
   await assert.rejects(f.execute(), /变更/);
   write(r.cwd, "STANDARDS.md", read(root, "STANDARDS.md"));
@@ -145,6 +149,7 @@ test("parallel tasks, isolated failure, retry and dependent integration", async 
   await git(root, "commit", "-m", "base");
   Object.assign(r, { slug: "create-letters", requirement: "implement a b c" });
   p.command = "node --test";
+  p.tempLimit = 1;
   let fail = true;
   const started = new Set();
   const mock = async (dir, a, q) => {
@@ -157,7 +162,7 @@ test("parallel tasks, isolated failure, retry and dependent integration", async 
           "## Why\nLetters\n## What Changes\n- Add letters\n## Capabilities\n### New Capabilities\n- letters\n## Impact\nwords",
         "design.md": "## Context\nletters",
         "tasks.md":
-          "## 1. letters\n- [ ] 1.1 a | @Pando | | a\n- [ ] 1.2 b | @Dudu | | b\n- [ ] 1.3 c | @Momo | 1,2 | c",
+          "## 1. letters\n- [ ] 1.1 a | @temp-1 | | a\n- [ ] 1.2 b | @temp-2 | | b\n- [ ] 1.3 c | @Momo | 1,2 | c",
         "specs/letters/spec.md":
           "## ADDED Requirements\n### Requirement: Three letters\nThe system SHALL support a, b and c.\n#### Scenario: Letters\n- **WHEN** selecting a letter\n- **THEN** return its name\n",
       });
@@ -189,7 +194,14 @@ test("parallel tasks, isolated failure, retry and dependent integration", async 
   await f.init();
   await f.propose();
   const approval = fingerprint(r);
-  await f.approve(approval);
+  await assert.rejects(f.approve(approval), /临时成员/);
+  assert(!r.approved);
+  assert(!r.tasks);
+  await f.approve(approval, 2);
+  assert.equal(r.roster.team.length, 7);
+  assert.equal(p.team.length, 5);
+  assert.notEqual(r.tasks[0].owner, r.tasks[1].owner);
+  assert.equal(r.roster.team.at(-1).provider, "codex");
   await assert.rejects(f.execute(), /interrupted/);
   assert.deepEqual(
     r.tasks.map((t) => t.status),

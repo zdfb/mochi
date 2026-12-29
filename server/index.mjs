@@ -1,3 +1,4 @@
+import { roster, template, staffing } from "./teams.mjs";
 import { resolveAccount } from "./profiles.mjs";
 import { notify } from "./alerts.mjs";
 import { createHmac } from "node:crypto";
@@ -194,7 +195,7 @@ export async function start(port = 0, home, agentRunner, token) {
       save();
       return p.rooms[0].id;
     }
-    const p = state.projects.find((x) => x.id === data.project);
+    let p = state.projects.find((x) => x.id === data.project);
     check(p, "请先选择项目");
     if (action === "initialize") {
       check(!p.rooms.some((x) => x.busy), "请等待任务完成");
@@ -210,9 +211,22 @@ export async function start(port = 0, home, agentRunner, token) {
     if (action === "room") {
       check(title?.trim(), "请填写频道名称");
       const dm = data.dm;
-      const existing = dm && p.rooms.find((r) => r.dm === dm);
+      const source = p.rooms.find((x) => x.id === data.room);
+      const local = dm && source?.roster;
+      if (dm)
+        check(
+          (local?.team || p.team).some((a) => a.id === dm),
+          "私信成员不存在",
+        );
+      const parent = local ? source.parent || source.id : undefined;
+      const existing =
+        dm && p.rooms.find((r) => r.dm === dm && r.parent === parent);
       if (existing) return existing.id;
-      const r = room(title, { dm });
+      const r = room(title, {
+        dm,
+        parent,
+        roster: local ? structuredClone(local) : undefined,
+      });
       p.rooms.push(r);
       save();
       return r.id;
@@ -228,47 +242,18 @@ export async function start(port = 0, home, agentRunner, token) {
           budget >= 1,
         "预算或并发设置无效",
       );
+      const handoff = data.config.handoff ?? p.handoff ?? [];
       check(
-        team.length >= p.team.length &&
-          team.length <= 40 &&
-          new Set(team.map((a) => a.id)).size === team.length &&
-          team.every(
-            (a, i) =>
-              (p.team[i]
-                ? a.id === p.team[i].id
-                : /^member-[a-z0-9-]+$/.test(a.id)) &&
-              Object.hasOwn(providers, a.provider) &&
-              a.name.trim(),
-          ) &&
-          new Set(team.map((a) => a.name)).size === team.length,
-        "成员设置无效",
+        Array.isArray(handoff) &&
+          handoff.every((k) => Object.hasOwn(providers, k)),
+        "交接授权无效",
       );
-      for (const member of team) {
-        check(!member.env && !member.bin, "成员不能指定执行环境");
-        resolveAccount(state, member, p.id);
-      }
-      for (const key of ["lead", "worker", "standards", "spec"])
-        check(
-          team.some(
-            (a) =>
-              a.id ===
-              (data.config[key] ||
-                p[key] ||
-                {
-                  lead: "Momo",
-                  worker: "Pando",
-                  standards: "Olli",
-                  spec: "Pip",
-                }[key]),
-          ),
-          "角色不存在",
-        );
+      const tempLimit = data.config.tempLimit ?? 4;
       check(
-        data.config.standards !== data.config.spec || !data.config.spec,
-        "两位审查员必须不同",
+        Number.isInteger(tempLimit) && tempLimit >= 0 && tempLimit <= 16,
+        "临时成员上限为 0–16",
       );
-      for (const key of ["lead", "worker", "standards", "spec"])
-        if (data.config[key]) p[key] = data.config[key];
+      const members = roster(state, p, data.config);
       Object.assign(p, {
         previewCommand: String(data.config.previewCommand || ""),
         command,
@@ -276,13 +261,45 @@ export async function start(port = 0, home, agentRunner, token) {
         limit,
         knowledge,
         budget,
-        team,
+        ...members,
+        tempLimit,
+        handoff,
       });
       save();
       return true;
     }
     const r = p.rooms.find((x) => x.id === data.room);
     check(r, "频道不存在");
+    if (action === "library") {
+      const library = (state.library ??= []);
+      if (data.op === "save") {
+        const entry = template(data.member);
+        check(!library.some((x) => x.name === entry.name), "同名模板已存在");
+        library.push(entry);
+      } else {
+        check(data.op === "remove", "未知模板操作");
+        state.library = library.filter((x) => x.name !== data.name);
+      }
+      save();
+      return true;
+    }
+    if (action === "roster") {
+      check(
+        !r.busy && !r.approved && !r.tasks?.length,
+        "运行或批准后团队已锁定",
+      );
+      if (data.reset) {
+        check(
+          !r.dm || p.team.some((a) => a.id === r.dm),
+          "频道成员私信不能恢复为项目团队",
+        );
+        delete r.roster;
+      } else r.roster = roster(state, { ...p, ...r.roster }, data.config);
+      r.sessions = {};
+      save();
+      return true;
+    }
+    if (r.roster) p = { ...p, ...r.roster };
     if (action === "memory") {
       const note = remember(state, p, r, data);
       save();
@@ -304,6 +321,7 @@ export async function start(port = 0, home, agentRunner, token) {
           r.messages.slice(0, i + 1).filter((m) => !m.pending),
         ),
         origin: r.id,
+        roster: structuredClone(r.roster),
       });
       p.rooms.push(copy);
       save();
@@ -351,8 +369,18 @@ export async function start(port = 0, home, agentRunner, token) {
       } catch {
         docs["STANDARDS.md"] = "";
       }
+      let temporary = 0,
+        staffingError;
+      try {
+        temporary = staffing(docs["tasks.md"] || "", p, r).count;
+      } catch (error) {
+        staffingError = error.message;
+      }
       return {
         docs,
+        temporary,
+        staffingError,
+        limit: p.tempLimit ?? 4,
         hash: docs["STANDARDS.md"] && !r.snapshot ? fingerprint(r) : "",
       };
     }
@@ -368,7 +396,7 @@ export async function start(port = 0, home, agentRunner, token) {
     const flow = workflow(db, p, r, ctl.signal, agentRunner);
     if (action === "workflow") {
       check(!r.dm && !r.cwd && data.slug && text.trim(), "需求信息不完整");
-      const change = room(data.slug);
+      const change = room(data.slug, { roster: structuredClone(r.roster) });
       p.rooms.push(change);
       save();
       await api({
@@ -398,7 +426,7 @@ export async function start(port = 0, home, agentRunner, token) {
         write(dir, "openspec/changes/" + r.slug + "/" + data.name, text);
         if (data.name === "tasks.md") {
           try {
-            r.preview = plan(text, p);
+            r.preview = plan(text, { ...p, team: staffing(text, p, r).team });
           } catch {
             r.preview = [];
           }
@@ -481,7 +509,7 @@ export async function start(port = 0, home, agentRunner, token) {
         return flow.clarify(text);
       },
       propose: () => flow.propose(text),
-      approve: () => flow.approve(data.hash),
+      approve: () => flow.approve(data.hash, data.authorizedCount),
       execute: flow.execute,
       review: flow.review,
       archive: flow.archive,

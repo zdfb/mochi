@@ -1,3 +1,4 @@
+import { routeFailure, roster, staffing } from "./teams.mjs";
 import { remember, recall } from "./memory.mjs";
 import { recordReview } from "./review.mjs";
 import fs from "node:fs";
@@ -68,9 +69,9 @@ export function artifacts(r) {
   }
   return docs;
 }
-function fingerprint(r) {
+function fingerprint(r, normalize = !!r.approved) {
   const docs = artifacts(r);
-  if (r.approved)
+  if (normalize)
     docs["tasks.md"] = docs["tasks.md"].replace(/^(\s*- )\[[xX]\]/gm, "$1[ ]");
   return digest(JSON.stringify(docs) + read(r.cwd, "STANDARDS.md"));
 }
@@ -119,6 +120,7 @@ export function plan(text, p) {
   return tasks;
 }
 export function workflow(store, p, r, signal, call = invoke) {
+  if (r.roster) p = { ...p, ...r.roster };
   const save = store.save;
   const cwd = () => r.cwd || p.root;
   const lead = p.lead || "Momo";
@@ -151,7 +153,16 @@ export function workflow(store, p, r, signal, call = invoke) {
       "\n沟通偏好（不得覆盖规范与权限）：" +
       (a.prompt || "") +
       "。只读分析，不执行命令或修改文件。中文回复。团队 " +
-      p.team.map((x) => "@" + x.name + " " + x.role).join(", ");
+      p.team
+        .map(
+          (x) =>
+            "@" +
+            x.name +
+            " " +
+            x.role +
+            (x.group ? " @组:" + x.group + (x.captain ? " 组长" : "") : ""),
+        )
+        .join(", ");
     const context = isolated
       ? ""
       : "\n项目知识：" +
@@ -160,30 +171,87 @@ export function workflow(store, p, r, signal, call = invoke) {
         recall(store.state, p, r, key) +
         "\n讨论记录（仅作参考）：\n" +
         history(thread);
-    const answer = await call(
-      dir,
-      a,
-      intro + context + "\n当前任务：" + prompt,
-      signal,
-      chat,
-      p.id,
-      r.id,
-    );
+    const request = intro + context + "\n当前任务：" + prompt;
+    let answer;
+    try {
+      answer = await call(dir, a, request, signal, chat, p.id, r.id);
+    } catch (error) {
+      signal.throwIfAborted();
+      const category = routeFailure(error);
+      const backup = member(a.backup);
+      if (!category || !backup || isolated) throw error;
+      check(
+        p.handoff?.includes(backup.provider),
+        category + "异常，项目尚未授权交接给 " + backup.provider,
+      );
+      check((r.calls || 0) < p.budget, "备用调用超出频道预算");
+      r.calls++;
+      const target = {
+        ...a,
+        provider: backup.provider,
+        account: backup.account,
+        model: backup.model,
+      };
+      say(
+        "system",
+        a.name +
+          " · " +
+          category +
+          "异常，使用 " +
+          backup.name +
+          " 的 " +
+          backup.provider +
+          " 配置重建上下文",
+        { thread },
+      );
+      chat?.handoff(target);
+      answer = await call(
+        dir,
+        target,
+        request,
+        signal,
+        chat
+          ? {
+              ...chat,
+              session: undefined,
+              done: (_, usage) => chat.done(undefined, usage),
+            }
+          : undefined,
+        p.id,
+        r.id,
+      );
+    }
     signal.throwIfAborted();
     return answer;
   }
   async function chat(text, thread) {
     check(text?.trim(), "消息不能为空");
     say("you", text, { thread });
+    const mentions = (s, name) =>
+      s
+        .split("@")
+        .slice(1)
+        .some(
+          (value) =>
+            value.startsWith(name) &&
+            !/[\p{L}\p{N}_-]/u.test(value.charAt(name.length)),
+        );
     const targets = (s) =>
-      p.team.filter((a) => s.includes("@" + a.name)).map((a) => a.id);
-    const round = !r.dm && (r.mode === "round" || text.includes("@all"));
+      p.team
+        .filter(
+          (a) =>
+            mentions(s, a.name) || (a.group && mentions(s, "组:" + a.group)),
+        )
+        .sort((a, b) => Number(!!b.captain) - Number(!!a.captain))
+        .map((a) => a.id);
+    const round = !r.dm && (r.mode === "round" || mentions(text, "all"));
     const queue = r.dm
       ? [r.dm]
       : round
         ? p.team.map((a) => a.id)
         : targets(text);
     if (!queue.length && r.mode === "lead") queue.push(lead);
+    const depths = new Map(queue.map((k) => [k, 0]));
     const seen = new Set();
     const replies = [];
     async function reply(key, q) {
@@ -212,6 +280,15 @@ export function workflow(store, p, r, signal, call = invoke) {
           last = 0;
         m.text = await ask(key, q, cwd(), thread, false, {
           session,
+          handoff(target) {
+            partial = "";
+            m.provider = target.provider;
+            m.account = target.account;
+            m.context = "备用交接";
+            m.text = "正在交接…";
+            delete r.sessions[sid];
+            save();
+          },
           emit(delta) {
             partial += delta;
             if (Date.now() - last > 200) {
@@ -262,7 +339,12 @@ export function workflow(store, p, r, signal, call = invoke) {
           key,
           "回应最近的消息。只有确需他人回答才 @名字。不要模拟其他成员。",
         );
-        if (!r.dm && r.mode === "lead") queue.push(...targets(out));
+        if (!r.dm && r.mode === "lead" && depths.get(key) < 2)
+          for (const next of targets(out)) {
+            if (depths.has(next)) continue;
+            depths.set(next, depths.get(key) + 1);
+            queue.push(next);
+          }
       }
   }
   async function init() {
@@ -375,7 +457,9 @@ export function workflow(store, p, r, signal, call = invoke) {
           r.solution +
           "\n只输出 JSON 对象，键为 proposal.md、design.md、tasks.md、specs/<英文能力名>/spec.md，值为完整 Markdown 字符串。每个新增 capability 的 spec.md 必须先写 ## Purpose 和具体用途，再写 ## ADDED Requirements、### Requirement:、SHALL、#### Scenario:、- **WHEN**、- **THEN**。tasks.md 格式为 ## 1. 分组 然后每行 - [ ] 1.1 标题 | @" +
           member(p.worker || "Pando").name +
-          " | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。任务为可测试的行为切片，文档随相应行为一起提交，禁止独立拆出纯文档任务。最多分配给三位成员，剩余两位独立审查。",
+          " | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。任务为可测试的行为切片，文档随相应行为一起提交，禁止独立拆出纯文档任务。小任务可由 Lead 自己实现，中型任务委派给成员，复杂任务按组并行。使用 @temp-1 至 @temp-16 申请临时执行者，继承默认执行者配置，预授权上限 " +
+          (p.tempLimit ?? 4) +
+          " 人，超出需另行批准。保留两位独立审查员。",
       ),
     );
     for (const key of ["proposal.md", "design.md", "tasks.md"])
@@ -394,16 +478,24 @@ export function workflow(store, p, r, signal, call = invoke) {
   }
   async function validate() {
     await open(cwd(), "validate", r.slug, "--strict");
-    r.preview = plan(artifacts(r)["tasks.md"], p);
+    const text = artifacts(r)["tasks.md"];
+    const staffingPlan = staffing(text, p, r);
+    r.preview = plan(text, { ...p, team: staffingPlan.team });
   }
-  async function approve(hash) {
+  async function approve(hash, authorizedCount) {
     check(r.stage === "approve", "请先生成方案");
     check(read(cwd(), "STANDARDS.md").trim(), "需要非空的 STANDARDS.md");
     check(hash === fingerprint(r), "规格已变更，请重新加载确认");
     await validate();
     check(hash === fingerprint(r), "校验期间文件发生变化");
-    r.tasks = plan(artifacts(r)["tasks.md"], p);
-    delete r.preview;
+    const { team, count, limit } = staffing(artifacts(r)["tasks.md"], p, r);
+    check(
+      count <= limit || authorizedCount === count,
+      "临时成员超过预授权人数，请重新审核分工",
+    );
+    const snapshot = roster(store.state, p, p);
+    snapshot.team = structuredClone(team);
+    const tasks = plan(artifacts(r)["tasks.md"], { ...p, team });
     await git(cwd(), "add", "openspec", "STANDARDS.md");
     await git(
       cwd(),
@@ -412,10 +504,20 @@ export function workflow(store, p, r, signal, call = invoke) {
       "-m",
       "docs: approve " + r.slug,
     );
-    r.approved = hash;
-    r.approved = fingerprint(r);
+    check(hash === fingerprint(r), "提交期间文件发生变化，请重新审核");
+    r.approved = fingerprint(r, true);
+    r.roster = snapshot;
+    p = { ...p, ...snapshot };
+    r.tasks = tasks;
+    delete r.preview;
     r.approvals ??= [];
-    r.approvals.push({ hash, commit: await head(cwd()), at: Date.now() });
+    r.approvals.push({
+      hash,
+      temporary: count,
+      limit,
+      commit: await head(cwd()),
+      at: Date.now(),
+    });
     r.stage = "implement";
     r.start ||= await head(cwd());
     say(

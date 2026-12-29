@@ -15,9 +15,11 @@ export function registry(db, execute = run) {
   const deferred = new Map();
   const versionPattern = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/;
   const inUse = (key) =>
-    db.state.projects.some(
-      (p) =>
-        p.rooms.some((r) => r.busy) && p.team.some((a) => a.provider === key),
+    db.state.projects.some((p) =>
+      p.rooms.some(
+        (r) =>
+          r.busy && (r.roster?.team || p.team).some((a) => a.provider === key),
+      ),
     );
   async function flush() {
     await Promise.all(
@@ -117,7 +119,9 @@ export function registry(db, execute = run) {
       else if (op === "removeAccount") {
         check(
           !db.state.projects.some((p) =>
-            p.team.some((a) => a.provider === key && a.account === value),
+            [p.team, ...p.rooms.map((r) => r.roster?.team || [])].some((team) =>
+              team.some((a) => a.provider === key && a.account === value),
+            ),
           ),
           "仍有成员使用此账号",
         );

@@ -114,7 +114,7 @@ function App() {
       db.projects.find((x) => x.rooms.some((y) => y.id === selected)) ||
       db.projects[0],
     r = p?.rooms.find((x) => x.id === selected) || p?.rooms[0];
-  const team = p?.team || [],
+  const team = r?.roster?.team || p?.team || [],
     agent = (k) => team.find((x) => x.id === k);
   const counts = React.useMemo(() => {
     const index = new Map();
@@ -228,8 +228,12 @@ function App() {
       (x) =>
         x.messages.some((m) => m.pending && m.from === a.id) ||
         x.tasks?.some((t) => t.owner === a.id && t.status === "running") ||
-        (x.busy === "review" && ["Olli", "Pip"].includes(a.id)) ||
-        (a.id === (p.lead || "Momo") &&
+        (x.busy === "review" &&
+          [
+            x.roster?.standards || p.standards || "Olli",
+            x.roster?.spec || p.spec || "Pip",
+          ].includes(a.id)) ||
+        (a.id === (x.roster?.lead || p.lead || "Momo") &&
           ["init", "clarify", "propose"].includes(x.busy)),
     );
     return channel
@@ -680,7 +684,13 @@ function App() {
                 />
                 {/@[^\s]*$/.test(text) && !r.dm && (
                   <div className="mentions">
-                    {[...team, { name: "all" }]
+                    {[
+                      ...team,
+                      ...Array.from(
+                        new Set(team.map((a) => a.group).filter(Boolean)),
+                      ).map((group) => ({ name: "组:" + group })),
+                      { name: "all" },
+                    ]
                       .filter((a) =>
                         a.name
                           .toLowerCase()
@@ -981,6 +991,13 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
     return (
       <>
         <h4>小队成员 · {team.length}</h4>
+        <button className="pill" onClick={() => show("频道团队")}>
+          {r.approved
+            ? "查看已锁定团队"
+            : r.roster
+              ? "编辑频道团队"
+              : "自定义频道团队"}
+        </button>
         {team.map((a) => (
           <button className="member" key={a.id} onClick={() => show(a.id)}>
             <Face
@@ -991,9 +1008,12 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
             <div>
               <b>
                 {a.name}
-                {a.id === (p.lead || "Momo") ? " · Lead" : ""}
+                {a.id === (r.roster?.lead || p.lead || "Momo") ? " · Lead" : ""}
               </b>
-              <small>{a.role}</small>
+              <small>
+                {a.group && a.group + (a.captain ? "组长" : "") + " · "}
+                {a.role}
+              </small>
             </div>
             <span>{activity(a)}</span>
           </button>
@@ -1069,14 +1089,42 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                   </button>
                   <button
                     className="primary"
-                    disabled={changed || !docs.hash || r.busy}
-                    onClick={() => act("approve", { hash: docs.hash })}
+                    disabled={
+                      changed || !docs.hash || r.busy || !!docs.staffingError
+                    }
+                    onClick={() => {
+                      if (
+                        docs.temporary > docs.limit &&
+                        !confirm(
+                          "本次需要 " +
+                            docs.temporary +
+                            " 名临时成员，超过预授权的 " +
+                            docs.limit +
+                            " 名。仅为本次变更批准扩员？",
+                        )
+                      )
+                        return;
+                      act("approve", {
+                        hash: docs.hash,
+                        authorizedCount:
+                          docs.temporary > docs.limit
+                            ? docs.temporary
+                            : undefined,
+                      });
+                    }}
                   >
                     批准实施
                   </button>
                 </>
               )}
             </div>
+            {docs.staffingError && <p className="bad">{docs.staffingError}</p>}
+            {!!docs.temporary && (
+              <p>
+                临时成员 {docs.temporary} 名 · 预授权 {docs.limit} 名 ·
+                继承默认执行者配置
+              </p>
+            )}
             {!docs.hash && r.stage === "approve" && (
               <p className="bad">请先填写并保存 STANDARDS.md</p>
             )}
@@ -1253,7 +1301,10 @@ function Modal({
   go,
   show,
 }) {
-  const [cfg, update] = useState<any>(() => structuredClone(p)),
+  const scoped = modal === "频道团队";
+  const [cfg, update] = useState<any>(() =>
+      structuredClone({ ...p, rooms: [], ...(scoped ? r.roster : {}) }),
+    ),
     [q, query] = useState(""),
     [path, root] = useState(""),
     [busy, wait] = useState(false);
@@ -1375,13 +1426,15 @@ function Modal({
         新频道: "room",
         发起需求: r === p?.rooms[0] ? "workflow" : "init",
         项目设置: "settings",
+        频道团队: "roster",
         修复任务: "repair",
         修改方案: "propose",
       }[modal] || "assign";
     const out = await act(which, {
       ...info,
       task: Number(modal.split(" T")[1]),
-      config: which === "settings" ? { ...cfg, rooms: [] } : undefined,
+      config:
+        which === "settings" || scoped ? { ...cfg, rooms: [] } : undefined,
     });
     if (out) show("");
     wait(false);
@@ -1471,177 +1524,341 @@ function Modal({
         ["修复任务", "修改方案"].includes(modal)) && (
         <textarea required name="text" placeholder="补充说明…" />
       )}
-      {modal === "项目设置" && (
+      {(modal === "项目设置" || scoped) && (
         <>
-          <label>
-            技能 ·{" "}
-            {Object.entries(db.skills)
-              .map(([key, v]) => key + (v ? " ✓" : " 内置流程"))
-              .join(" · ")}
-            <br />
-            团队 · 名字 / 职责 / CLI
-          </label>
-          <div className="roles">
-            {Object.entries({
-              lead: "Lead · 负责人",
-              worker: "默认执行者",
-              standards: "规范审查",
-              spec: "规格审查",
-            }).map(([k, v]) => (
-              <label key={k}>
-                {v}
-                <select
-                  value={
-                    cfg[k] ||
-                    {
-                      lead: "Momo",
-                      worker: "Pando",
-                      standards: "Olli",
-                      spec: "Pip",
-                    }[k]
-                  }
-                  onChange={(e) => update({ ...cfg, [k]: e.target.value })}
-                >
-                  {cfg.team.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name} · {labels[x.provider]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-          {cfg.team.map((a, i) => (
-            <div key={a.id}>
-              <div className="config" key={a.id}>
-                <Face who={a.id} size={32} />
-                {["name", "role", "provider"].map((k) => {
-                  const onChange = (e) => {
-                    a[k] = e.target.value;
-                    if (k === "provider") {
-                      a.model = "";
-                      a.account = "";
-                    }
-                    update({ ...cfg });
-                  };
-                  return k === "provider" ? (
-                    <select key={k} value={a[k]} onChange={onChange}>
-                      {Object.keys(labels).map((id) => (
-                        <option value={id} key={id}>
-                          {labels[id]}
-                          {db.available[id] ? "" : " · 未安装"}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input key={k} value={a[k]} required onChange={onChange} />
-                  );
-                })}
-              </div>
-              <details>
-                <summary>{a.name} · 高级设置</summary>
-                <label>
-                  CLI 账号
-                  <select
-                    aria-label={a.name + " 的 CLI 账号"}
-                    value={a.account || ""}
-                    onChange={(e) => {
-                      a.account = e.target.value;
-                      update({ ...cfg });
+          {scoped && (
+            <p>
+              {r.approved
+                ? "团队已随规格审批锁定。"
+                : "保存后本频道使用独立配置，项目默认团队保持不变。"}
+            </p>
+          )}
+          {scoped && r.roster && !r.approved && (
+            <button
+              type="button"
+              onClick={async () => {
+                if (
+                  confirm("恢复项目团队？将移除本频道的独立设置。") &&
+                  (await act("roster", { reset: true }))
+                )
+                  show("");
+              }}
+            >
+              恢复项目团队
+            </button>
+          )}
+          <fieldset disabled={scoped && !!r.approved}>
+            <details>
+              <summary>全局成员库 · {db.library?.length || 0}</summary>
+              <p>
+                在成员高级设置中保存模板。添加时创建独立身份，不复制账号与记忆。
+              </p>
+              {db.library?.map((x) => (
+                <div key={x.name} className="account">
+                  <b>
+                    {x.name} · {x.role}
+                  </b>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let name = x.name,
+                        i = 1;
+                      while (cfg.team.some((a) => a.name === name))
+                        name = x.name + "-" + ++i;
+                      update({
+                        ...cfg,
+                        team: [
+                          ...cfg.team,
+                          { ...x, id: "member-" + crypto.randomUUID(), name },
+                        ],
+                      });
                     }}
                   >
-                    <option value="">默认 · 继承本机 CLI 配置</option>
-                    {db.tools?.[a.provider]?.accounts
-                      ?.filter((x) => !x.project || x.project === cfg.id)
-                      .map((x) => (
-                        <option value={x.id} key={x.id}>
-                          {x.name} · {x.model || "跟随 CLI"}
-                        </option>
-                      ))}
+                    添加到团队
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (confirm("删除此全局模板？现有成员不受影响。"))
+                        act("library", { op: "remove", name: x.name });
+                    }}
+                  >
+                    删除模板
+                  </button>
+                </div>
+              ))}
+            </details>
+            <label>
+              技能 ·{" "}
+              {Object.entries(db.skills)
+                .map(([key, v]) => key + (v ? " ✓" : " 内置流程"))
+                .join(" · ")}
+              <br />
+              团队 · 名字 / 职责 / CLI
+            </label>
+            <div className="roles">
+              {Object.entries({
+                lead: "Lead · 负责人",
+                worker: "默认执行者",
+                standards: "规范审查",
+                spec: "规格审查",
+              }).map(([k, v]) => (
+                <label key={k}>
+                  {v}
+                  <select
+                    value={
+                      cfg[k] ||
+                      {
+                        lead: "Momo",
+                        worker: "Pando",
+                        standards: "Olli",
+                        spec: "Pip",
+                      }[k]
+                    }
+                    onChange={(e) => update({ ...cfg, [k]: e.target.value })}
+                  >
+                    {cfg.team.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name} · {labels[x.provider]}
+                      </option>
+                    ))}
                   </select>
                 </label>
-                {a.provider !== "dsh" && (
-                  <input
-                    placeholder="覆盖模型 ID（留空跟随账号）"
-                    value={a.model || ""}
+              ))}
+            </div>
+            {cfg.team.map((a, i) => (
+              <div key={a.id}>
+                <div className="config" key={a.id}>
+                  <Face who={a.id} size={32} />
+                  {["name", "role", "provider"].map((k) => {
+                    const onChange = (e) => {
+                      a[k] = e.target.value;
+                      if (k === "provider") {
+                        a.model = "";
+                        a.account = "";
+                      }
+                      update({ ...cfg });
+                    };
+                    return k === "provider" ? (
+                      <select key={k} value={a[k]} onChange={onChange}>
+                        {Object.keys(labels).map((id) => (
+                          <option value={id} key={id}>
+                            {labels[id]}
+                            {db.available[id] ? "" : " · 未安装"}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        key={k}
+                        value={a[k]}
+                        required
+                        onChange={onChange}
+                      />
+                    );
+                  })}
+                </div>
+                <details>
+                  <summary>{a.name} · 高级设置</summary>
+                  <div className="roles">
+                    <label>
+                      备用配置
+                      <select
+                        value={a.backup || ""}
+                        onChange={(e) => {
+                          a.backup = e.target.value;
+                          update({ ...cfg });
+                        }}
+                      >
+                        <option value="">不自动交接</option>
+                        {cfg.team
+                          .filter((x) => x.id !== a.id)
+                          .map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {x.name} · {labels[x.provider]}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <label>
+                      小组
+                      <input
+                        placeholder="默认不分组"
+                        value={a.group || ""}
+                        onChange={(e) => {
+                          a.group = e.target.value;
+                          if (!a.group) a.captain = false;
+                          update({ ...cfg });
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {a.group && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!a.captain}
+                        onChange={(e) => {
+                          a.captain = e.target.checked;
+                          update({ ...cfg });
+                        }}
+                      />
+                      担任组长
+                    </label>
+                  )}
+                  <label>
+                    CLI 账号
+                    <select
+                      aria-label={a.name + " 的 CLI 账号"}
+                      value={a.account || ""}
+                      onChange={(e) => {
+                        a.account = e.target.value;
+                        update({ ...cfg });
+                      }}
+                    >
+                      <option value="">默认 · 继承本机 CLI 配置</option>
+                      {db.tools?.[a.provider]?.accounts
+                        ?.filter((x) => !x.project || x.project === cfg.id)
+                        .map((x) => (
+                          <option value={x.id} key={x.id}>
+                            {x.name} · {x.model || "跟随 CLI"}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {a.provider !== "dsh" && (
+                    <input
+                      placeholder="覆盖模型 ID（留空跟随账号）"
+                      value={a.model || ""}
+                      onChange={(e) => {
+                        a.model = e.target.value;
+                        update({ ...cfg });
+                      }}
+                    />
+                  )}
+                  <textarea
+                    placeholder="人格、职责与偏好"
+                    value={a.prompt || ""}
                     onChange={(e) => {
-                      a.model = e.target.value;
+                      a.prompt = e.target.value;
                       update({ ...cfg });
                     }}
                   />
-                )}
-                <textarea
-                  placeholder="人格、职责与偏好"
-                  value={a.prompt || ""}
-                  onChange={(e) => {
-                    a.prompt = e.target.value;
-                    update({ ...cfg });
-                  }}
-                />
+                  <button
+                    type="button"
+                    disabled={db.library?.some((x) => x.name === a.name)}
+                    onClick={() => act("library", { op: "save", member: a })}
+                  >
+                    {db.library?.some((x) => x.name === a.name)
+                      ? "已有同名模板"
+                      : "存为全局成员模板"}
+                  </button>
+                </details>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="pill"
+              onClick={() =>
+                update({
+                  ...cfg,
+                  team: [
+                    ...cfg.team,
+                    {
+                      id: "member-" + crypto.randomUUID(),
+                      name: "Worker" + cfg.team.length,
+                      role: "工程师",
+                      provider: "codex",
+                    },
+                  ],
+                })
+              }
+            >
+              ＋ 添加成员
+            </button>
+          </fieldset>
+          {!scoped && (
+            <>
+              <details>
+                <summary>
+                  备用交接授权 · {cfg.handoff?.length || 0} 个 CLI
+                </summary>
+                <p>
+                  仅在登录、网络、额度或上下文异常时尝试一次。将向所选 CLI
+                  发送当前任务和项目上下文。独立审查不交接。
+                </p>
+                {Object.keys(labels).map((key) => (
+                  <label key={key}>
+                    <input
+                      type="checkbox"
+                      checked={!!cfg.handoff?.includes(key)}
+                      onChange={(e) =>
+                        update({
+                          ...cfg,
+                          handoff: e.target.checked
+                            ? [...(cfg.handoff || []), key]
+                            : cfg.handoff.filter((x) => x !== key),
+                        })
+                      }
+                    />
+                    {labels[key]}{" "}
+                  </label>
+                ))}
               </details>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="pill"
-            onClick={() =>
-              update({
-                ...cfg,
-                team: [
-                  ...cfg.team,
-                  {
-                    id: "member-" + crypto.randomUUID(),
-                    name: "Worker" + cfg.team.length,
-                    role: "工程师",
-                    provider: "codex",
-                  },
-                ],
-              })
-            }
-          >
-            ＋ 添加成员
-          </button>
-          {Object.entries({
-            setup: "工作树初始化命令（可选）",
-            command: "验证命令 · 例如 npm test",
-            previewCommand:
-              '预览启动命令 · 例如 npm run dev -- --host "$HOST" --port "$PORT" --strictPort，留空提供静态 index.html',
-            limit: "并行任务上限 · 1–8",
-            budget: "每频道 Agent 调用上限",
-          }).map(([k, v]) => (
-            <label key={k}>
-              {v}
-              <input
-                type={["limit", "budget"].includes(k) ? "number" : "text"}
-                value={cfg[k] ?? ""}
-                onChange={(e) =>
-                  update({
-                    ...cfg,
-                    [k]:
-                      e.target.type === "number"
-                        ? Number(e.target.value)
-                        : e.target.value,
-                  })
-                }
-              />
-            </label>
-          ))}
-          <label>
-            项目知识 · 随消息提供给成员
-            <textarea
-              value={cfg.knowledge}
-              onChange={(e) => update({ ...cfg, knowledge: e.target.value })}
-            />
-          </label>
-          <small>命令将在本机工作树中执行。请勿填写密钥或不可信脚本。</small>
+              {Object.entries({
+                setup: "工作树初始化命令（可选）",
+                command: "验证命令 · 例如 npm test",
+                previewCommand:
+                  '预览启动命令 · 例如 npm run dev -- --host "$HOST" --port "$PORT" --strictPort，留空提供静态 index.html',
+                limit: "并行任务上限 · 1–8",
+                tempLimit: "临时成员预授权上限 · 0–16",
+                budget: "每频道 Agent 调用上限",
+              }).map(([k, v]) => (
+                <label key={k}>
+                  {v}
+                  <input
+                    type={
+                      ["limit", "tempLimit", "budget"].includes(k)
+                        ? "number"
+                        : "text"
+                    }
+                    value={cfg[k] ?? (k === "tempLimit" ? 4 : "")}
+                    onChange={(e) =>
+                      update({
+                        ...cfg,
+                        [k]:
+                          e.target.type === "number"
+                            ? Number(e.target.value)
+                            : e.target.value,
+                      })
+                    }
+                  />
+                </label>
+              ))}
+              <label>
+                项目知识 · 随消息提供给成员
+                <textarea
+                  value={cfg.knowledge}
+                  onChange={(e) =>
+                    update({ ...cfg, knowledge: e.target.value })
+                  }
+                />
+              </label>
+              <small>
+                命令将在本机工作树中执行。请勿填写密钥或不可信脚本。
+              </small>
+            </>
+          )}
         </>
       )}
-      <button className="primary" disabled={busy}>
-        {modal === "项目设置"
-          ? "保存设置"
-          : modal === "打开文件夹"
-            ? "打开文件夹"
-            : "确认"}
+      <button className="primary" disabled={busy || (scoped && !!r.approved)}>
+        {scoped
+          ? "保存频道团队"
+          : modal === "项目设置"
+            ? "保存设置"
+            : modal === "打开文件夹"
+              ? "打开文件夹"
+              : "确认"}
       </button>
     </form>
   );

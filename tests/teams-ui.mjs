@@ -1,0 +1,63 @@
+import { chromium } from "playwright-core";
+import { start } from "../server/index.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-team-ui-"));
+const calls = [];
+const app = await start(0, home, async (_, a) => {
+  calls.push(a);
+  return "收到 " + a.name;
+});
+let browser;
+try {
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const page = await browser.newPage({
+    viewport: { width: 1360, height: 830 },
+  });
+  page.setDefaultTimeout(4500);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(app.url);
+  const click = (text) =>
+    page
+      .getByText(text, { exact: true })
+      .filter({ visible: true })
+      .last()
+      .click();
+  await click("打开文件夹");
+  await page.locator("input[name=root]").fill(process.cwd());
+  await page.locator("section form .primary").click();
+  await click("自定义频道团队");
+  await click("Momo · 高级设置");
+  await click("存为全局成员模板");
+  await click("全局成员库 · 1");
+  await click("添加到团队");
+  await page
+    .locator(".roles select")
+    .first()
+    .selectOption({ label: "Momo-2 · Claude Code" });
+  await click("保存频道团队");
+  await page.getByText("Momo-2 · Lead").waitFor();
+  const send = async (text) => {
+    await page.locator(".composer textarea").fill(text);
+    await page.locator(".composer textarea").press("Enter");
+  };
+  await send("hello");
+  await page.getByText("收到 Momo-2", { exact: true }).waitFor();
+  assert.match(calls[0].id, /^member-/);
+  await click("新建频道");
+  await page.locator("input[name=title]").fill("Clean");
+  await click("确认");
+  await page.getByText("Momo · Lead", { exact: true }).waitFor();
+  await send("again");
+  await page.getByText("收到 Momo", { exact: true }).waitFor();
+  assert.equal(calls[1].id, "Momo");
+  assert.deepEqual(errors, []);
+  console.log("Template reuse and room routing passed");
+} finally {
+  await browser?.close();
+  app.stop();
+  fs.rmSync(home, { recursive: true, force: true });
+}
