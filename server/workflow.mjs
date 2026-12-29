@@ -133,7 +133,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     return m;
   }
   const history = (thread) =>
-    r.messages
+    (store.history?.context(r, thread) ?? r.messages)
       .filter(
         (m) => !m.pending && !m.error && (!m.thread || m.thread === thread),
       )
@@ -440,12 +440,18 @@ export function workflow(store, p, r, signal, call = invoke) {
       questions: r.questions,
     });
     if (store.state && result.summary && !r.questions.length) {
-      remember(store.state, p, r, {
-        op: "create",
-        scope: "change",
-        text: summary.text.slice(0, 4000),
-        message: summary.id,
-      });
+      remember(
+        store.state,
+        p,
+        r,
+        {
+          op: "create",
+          scope: "change",
+          text: summary.text.slice(0, 4000),
+          message: summary.id,
+        },
+        store.history,
+      );
       save();
     }
   }

@@ -211,12 +211,13 @@ export async function start(
       save();
       return true;
     }
-    if (action === "searchMessages") return search(state, data.query);
+    if (action === "searchMessages")
+      return search(state, data.query, db.history);
     if (action === "state") {
       const catalog = tools.list();
       for (const t of catalog) available[t.key] = !!t.bin;
       return {
-        ...(data.view ? snapshot(state, data.view) : state),
+        ...snapshot(state, data.view || { allRooms: true }, db.history),
         catalog,
         available,
         skills,
@@ -348,36 +349,32 @@ export async function start(
         (n) => n.id === data.note && (n.project === p.id || n.scope === "user"),
       );
       check(note, "记忆不存在");
-      return (
-        state.projects
-          .find((x) => x.id === note.project)
-          ?.rooms.find((x) => x.id === note.room)
-          ?.messages.find((m) => m.id === note.message) || null
-      );
+      const source = state.projects
+        .find((x) => x.id === note.project)
+        ?.rooms.find((x) => x.id === note.room);
+      return source
+        ? db.history.find(source, note.message)?.message || null
+        : null;
     }
     if (action === "memory") {
-      const note = remember(state, p, r, data);
+      const note = remember(state, p, r, data, db.history);
       save();
       return note;
     }
     const dir = r.cwd || p.root;
     if (action === "pin" || action === "fork") {
-      const i = r.messages.findIndex((m) => m.id === data.message);
-      check(i >= 0 && !r.messages[i].pending, "消息不可用");
       if (action === "pin") {
-        r.messages[i].pinned = !r.messages[i].pinned;
+        db.history.pin(r, data.message);
         save();
         return true;
       }
       const copy = room(r.title + " · 分支 " + p.rooms.length, {
         mode: r.mode,
         dm: r.dm,
-        messages: structuredClone(
-          r.messages.slice(0, i + 1).filter((m) => !m.pending),
-        ),
         origin: r.id,
         roster: structuredClone(r.roster),
       });
+      db.history.fork(r, copy, data.message);
       p.rooms.push(copy);
       save();
       return copy.id;

@@ -51,7 +51,7 @@ function page(room, view) {
     thread: thread || "",
   };
 }
-export function snapshot(state, view) {
+export function snapshot(state, view, history) {
   const selected = state.projects.find((p) =>
     p.rooms.some((r) => r.id === view.room),
   )
@@ -64,18 +64,31 @@ export function snapshot(state, view) {
       rooms: p.rooms.map((r) => ({
         ...r,
         messages: [],
-        messageCount: r.messages.length,
+        messageCount: history ? history.count(r) : r.messages.length,
         pendingMembers:
           r.busy || r.id === selected
             ? r.messages.filter((m) => m.pending).map((m) => m.from)
             : [],
-        ...(r.id === selected ? page(r, view) : {}),
+        ...(r.id === selected || view.allRooms
+          ? history
+            ? history.page(r, view)
+            : page(r, view)
+          : {}),
       })),
     })),
   };
 }
-export function search(state, query) {
+export function search(state, query, history) {
   if (typeof query !== "string" || !query.trim()) return [];
+  if (history) {
+    const rooms = new Map();
+    for (const p of state.projects)
+      for (const r of p.rooms)
+        rooms.set(r.id, { project: p.name, title: r.title });
+    return history
+      .search(query)
+      .map((hit) => ({ ...hit, ...rooms.get(hit.room) }));
+  }
   const hits = [];
   for (const p of state.projects)
     for (const r of p.rooms) {

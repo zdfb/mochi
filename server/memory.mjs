@@ -4,6 +4,7 @@ export function remember(
   p,
   r,
   { op, scope, text, owner, message, id: noteId },
+  history,
 ) {
   const notes = (state.notes ??= []);
   if (op === "create" || op === "edit")
@@ -18,11 +19,12 @@ export function remember(
         p.team.some((a) => a.id === owner),
         "成员不存在",
       );
-    if (message)
-      check(
-        r.messages.some((m) => m.id === message && !m.pending),
-        "消息不存在",
-      );
+    if (message) {
+      const source =
+        r.messages.find((m) => m.id === message) ||
+        history?.find(r, message)?.message;
+      check(source && !source.pending, "消息不存在");
+    }
     const note = {
       id: id(),
       scope,

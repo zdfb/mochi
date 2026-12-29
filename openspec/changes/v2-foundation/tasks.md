@@ -13,5 +13,7 @@
 
 ## Q70 阶段验证
 - tests/history-ui.mjs 使用 10,000 条约 500 字符的频道消息和 1 条子讨论回复。Chrome 首次状态响应实测 47,301 字节，显示 80 条消息。验证前页、最新页、跨页搜索、原帖和增量回复。
-- tests/history.test.mjs 验证非活动频道省略历史、分页边界、搜索结果上限以及流式片段不逐次写入 SQLite。最终回复仍由持久化快照保存。
-- 以上数据仅衡量传输和渲染范围。当前 Node 服务仍将完整历史驻留在内存中，macOS physical footprint 预算未验收。
+- tests/history.test.mjs 验证非活动频道省略历史、分页边界、搜索结果上限以及流式片段不逐次写入 SQLite。最终回复写入独立的 transcript 表。
+- tests/storage.test.mjs 验证旧快照拆分、迁移回滚、历史分叉、固定、线程检索和中断恢复。频道在内存中只保留待完成消息，读取时分页查询 SQLite。
+- npm run test:memory 在 Apple M4、16 GiB、macOS 27.2.1、Node v26.12.1 上使用独立数据目录。预置单频道 10,000 条约 500 字符的消息，后台启动后请求最新 80 条，再空闲预热 30 秒。通过 macOS proc_pid_rusage 读取 ri_phys_footprint，每秒一次，共 60 次。仅后台服务 P95 27,512,168 字节，采样峰值 27,544,936 字节，低于 50 MB。
+- 该结果仅针对当前 Node 后台空闲状态，不含首次迁移、桌面、WebKit、CLI 任务或测试驱动进程。完整内存门禁仍待其余场景和发布版本复测。

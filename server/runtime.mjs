@@ -1,3 +1,4 @@
+import { transcript } from "./transcript.mjs";
 import { options } from "../shared/capabilities.mjs";
 import { ledger } from "./usage.mjs";
 import { cliChat } from "./cli.mjs";
@@ -205,9 +206,18 @@ export function store(home, legacy) {
   }
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path.join(home, "workspace.db"));
+  try {
+    return initializeStore(db, home, legacy);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+function initializeStore(db, home, legacy) {
   db.exec(
     "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS snapshot(id INTEGER PRIMARY KEY, body TEXT);",
   );
+  const history = transcript(db);
   if (legacy && !db.prepare("SELECT id FROM snapshot WHERE id=1").get()) {
     const source = path.join(legacy, "workspace.db");
     if (fs.existsSync(source)) {
@@ -216,7 +226,27 @@ export function store(home, legacy) {
         const row = old.prepare("SELECT body FROM snapshot WHERE id=1").get();
         if (row) {
           check(Array.isArray(JSON.parse(row.body).projects), "旧工作空间无效");
-          db.prepare("INSERT INTO snapshot VALUES(1,?)").run(row.body);
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            if (
+              old
+                .prepare(
+                  "SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcript'",
+                )
+                .get()
+            ) {
+              const insert = db.prepare(
+                "INSERT INTO transcript VALUES(?,?,?,?,?)",
+              );
+              for (const m of old.prepare("SELECT * FROM transcript").iterate())
+                insert.run(m.room, m.seq, m.id, m.thread, m.body);
+            }
+            db.prepare("INSERT INTO snapshot VALUES(1,?)").run(row.body);
+            db.exec("COMMIT");
+          } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+          }
         }
       } finally {
         old.close();
@@ -228,8 +258,9 @@ export function store(home, legacy) {
       '{"projects":[]}',
   );
   const persist = db.prepare("INSERT OR REPLACE INTO snapshot VALUES(1,?)");
+  history.initialize(state);
   function save() {
-    persist.run(JSON.stringify(state));
+    history.save(state, persist);
   }
   for (const p of state.projects)
     for (const r of p.rooms) {
@@ -246,5 +277,12 @@ export function store(home, legacy) {
         }
     }
   save();
-  return { home, state, save, usage: ledger(db), close: () => db.close() };
+  return {
+    home,
+    state,
+    save,
+    history,
+    usage: ledger(db),
+    close: () => db.close(),
+  };
 }
