@@ -39,6 +39,19 @@ import {
   file,
 } from "./runtime.mjs";
 import { workflow, artifacts, fingerprint, skillStatus } from "./workflow.mjs";
+const deliveryStages = {
+  clarify: ["clarify"],
+  propose: ["clarify", "approve"],
+  approve: ["approve"],
+  execute: ["implement"],
+  review: ["review"],
+  archive: ["accept"],
+  merge: ["archived"],
+  publish: ["archived"],
+  repair: ["implement", "review", "accept"],
+  assign: ["implement"],
+  reopen: ["implement", "review", "accept"],
+};
 const base = fileURLToPath(new URL("../", import.meta.url));
 process.env.PATH = [
   base + "node_modules/.bin",
@@ -655,12 +668,23 @@ export async function start(
     const ctl = new AbortController();
     const flow = workflow(db, p, r, ctl.signal, agentRunner);
     if (action === "releasePlan") return planRelease(p, r, data.op);
+    if (Object.hasOwn(deliveryStages, action)) {
+      check(deliveryStages[action].includes(r.stage), "当前阶段不能执行此操作");
+      if (action === "approve")
+        check(
+          data.hash && data.hash === fingerprint(r),
+          "规格已变更，请重新加载确认",
+        );
+    }
     if (action === "workflow" || action === "init") {
       deliveryMode(p.root, data.delivery);
       checkChangeId(p, r, data.slug);
+      check(
+        !r.dm && !r.cwd && typeof text === "string" && text.trim(),
+        "需求信息不完整",
+      );
     }
     if (action === "workflow") {
-      check(!r.dm && !r.cwd && data.slug && text.trim(), "需求信息不完整");
       const change = room(data.slug, { roster: structuredClone(r.roster) });
       if (data.origin) {
         const from = p.rooms.find((item) => item.id === data.origin.room);
