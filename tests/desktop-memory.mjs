@@ -1,0 +1,312 @@
+import { execFileSync } from "node:child_process";
+import { setTimeout as wait } from "node:timers/promises";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import assert from "node:assert/strict";
+import { request } from "../server/daemon.mjs";
+import { project, room, store } from "../server/runtime.mjs";
+import { measure, summarize } from "./process-tree.mjs";
+
+const budgets = {
+  home: 120,
+  chat: 180,
+  multi: 250,
+  office: 300,
+  editor: 350,
+  closed: 60,
+};
+const source = path.resolve(process.argv[2], "Mochi-2.0-preview-arm64.zip");
+const quick = process.argv.includes("--smoke");
+const workspace = process.argv.includes("--workspace");
+const scenarios = process.argv
+  .slice(3)
+  .filter((x) => !["--smoke", "--workspace"].includes(x));
+assert(process.platform === "darwin" && process.arch === "arm64");
+const run = (bin, ...args) =>
+  execFileSync(bin, args, { encoding: "utf8", maxBuffer: 4000000 }).trim();
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-tree-"));
+const app = path.join(temp, "Mochi.app"),
+  meter = path.join(temp, "meter");
+const dist = path.join(app, "Contents/Resources/workspace/dist");
+const index = path.join(dist, "index.html");
+async function until(fn) {
+  for (let i = 0; i < 100; i++) {
+    const result = await fn();
+    if (result) return result;
+    await wait(200);
+  }
+  throw Error("scene timed out");
+}
+function driver(target, id) {
+  const api = async (data) =>
+    (
+      await fetch("/api", {
+        method: "POST",
+        headers: { "x-mochi": sessionStorage.getItem("mochi") },
+        body: JSON.stringify(data),
+      })
+    ).json();
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function ready(fn) {
+    for (let i = 0; i < 120; i++) {
+      const el = fn();
+      if (el) return el;
+      await delay(100);
+    }
+    throw Error("missing " + fn);
+  }
+  const click = async (label) =>
+    (
+      await ready(() =>
+        [...document.querySelectorAll("button")].find(
+          (b) => b.textContent.trim() === label,
+        ),
+      )
+    ).click();
+  async function start() {
+    if (target === "home") {
+      await ready(() => document.querySelector("main.center h1"));
+      await api({ action: "lifecycle", notifications: "silent" });
+      return;
+    }
+    await ready(() => document.querySelectorAll(".feed .msg").length === 80);
+    if (target === "editor") {
+      await click("代码工作台");
+      await click("example.js");
+      await ready(() =>
+        document
+          .querySelector(".monaco-editor .view-lines")
+          ?.textContent.includes("example"),
+      );
+    }
+    if (target === "office") {
+      await click("小队办公室");
+      await ready(
+        () =>
+          Number(
+            document.querySelector(".officeScene canvas")?.dataset.frames,
+          ) > 2,
+      );
+    }
+    if (target === "multi") {
+      for (let i = 0; i < 12; i++) {
+        const name = "project" + ((i + 1) % 3);
+        await click(name);
+        await ready(
+          () =>
+            document.querySelector("main header strong")?.textContent ===
+            name + " room",
+        );
+        await click(name + " dev");
+        await ready(
+          () =>
+            document.querySelector("main header strong")?.textContent ===
+            name + " dev",
+        );
+        await click(name + " room");
+        await ready(
+          () =>
+            document.querySelector("main header strong")?.textContent ===
+            name + " room",
+        );
+      }
+    }
+    await api({
+      action: "workspaceView",
+      kind: "draft",
+      room: id,
+      thread: "meter",
+      value: "ready",
+    });
+  }
+  start().catch((e) =>
+    api({
+      action: "workspaceView",
+      kind: "draft",
+      room: id,
+      thread: "meter",
+      value: String(e),
+    }),
+  );
+}
+async function scene(name) {
+  assert(Object.hasOwn(budgets, name));
+  const home = path.join(temp, name);
+  const db = store(home);
+  let id;
+  if (name !== "home") {
+    for (let i = 0; i < (name === "multi" ? 3 : 1); i++) {
+      const root = path.join(home, "project" + i);
+      fs.mkdirSync(root);
+      fs.writeFileSync(
+        path.join(root, "example.js"),
+        "export const example = 42;\n",
+      );
+      const p = project(root);
+      p.rooms[0].title = p.name + " room";
+      id ??= p.rooms[0].id;
+      if (name === "multi") p.rooms.push(room(p.name + " dev"));
+      for (const channel of p.rooms)
+        channel.messages = Array.from(
+          { length: i === 0 && channel.id === id ? 10000 : 100 },
+          (_, n) => ({
+            id: channel.id + "-" + n,
+            from: n % 2 ? "you" : p.lead,
+            text: "Row " + n + " " + "a".repeat(500),
+            at: n,
+          }),
+        );
+      db.state.projects.push(p);
+    }
+  }
+  db.save();
+  db.close();
+  fs.writeFileSync(
+    path.join(dist, "assets/probe.js"),
+    "(" +
+      driver.toString() +
+      ")(" +
+      JSON.stringify(name) +
+      "," +
+      JSON.stringify(id) +
+      ")",
+  );
+  if (name === "closed")
+    run(
+      "plutil",
+      "-replace",
+      "CFBundleIdentifier",
+      "-string",
+      "local.mochi.closebench",
+      path.join(app, "Contents/Info.plist"),
+    );
+  run("codesign", "--force", "--sign", "-", app);
+  let desktop, client;
+  try {
+    run("open", "-n", "--env", "MOCHI_HOME=" + home, app);
+    const exec = fs.realpathSync(path.join(app, "Contents/MacOS/mochi"));
+    desktop = await until(() =>
+      Number(
+        run("ps", "-Ao", "pid,comm")
+          .split("\n")
+          .find(
+            (line) =>
+              line.endsWith(exec) ||
+              line.endsWith(path.join(app, "Contents/MacOS/mochi")),
+          )
+          ?.trim()
+          .split(/ +/)[0],
+      ),
+    );
+    const file = path.join(home, "daemon.json");
+    await until(() => fs.existsSync(file));
+    client = JSON.parse(fs.readFileSync(file));
+    await until(async () => {
+      if (name === "home")
+        return (
+          (await request(client, { action: "state" })).notifications ===
+          "silent"
+        );
+      const status = await request(client, {
+        action: "workspaceView",
+        kind: "draft",
+        room: id,
+        thread: "meter",
+      });
+      if (status) assert.equal(status, "ready");
+      return status;
+    });
+    const read = () => {
+      const rows = run(meter, String(desktop), String(client.pid))
+        .split("\n")
+        .map((line) => line.split(" ").map((v, i) => (i < 4 ? Number(v) : v)));
+      return measure(rows, desktop, client.pid, new Set(), name !== "closed");
+    };
+    console.log("ready", name, read().parts);
+    if (name === "closed") {
+      console.log("Close the isolated test window within 90 seconds:", app);
+      for (let n = 0; n < 180 && read().parts.WebContent; n++) await wait(500);
+      assert(!read().parts.WebContent, "could not confirm WebContent exit");
+    }
+    await wait(quick ? 3000 : name === "closed" ? 60000 : 30000);
+    const samples = [],
+      start = performance.now();
+    for (let i = 0; i < (quick ? 2 : 60); i++) {
+      await wait(Math.max(0, start + i * 1000 - performance.now()));
+      const elapsed = performance.now() - start;
+      assert(elapsed - i * 1000 < 1000, "missed sampling interval");
+      const sample = read();
+      if (process.env.MOCHI_MEMORY_TRACE === "1")
+        console.log(JSON.stringify({ name, elapsed, ...sample }));
+      if (name === "closed")
+        assert(!sample.parts.WebContent, "window still open");
+      samples.push(sample);
+    }
+    const stats = {};
+    for (const k of ["application", "total", "external"])
+      stats[k] = summarize(samples.map((s) => s[k]));
+    const peak = samples.find((s) => s.total === stats.total.peak);
+    console.log(
+      JSON.stringify({
+        name,
+        quick,
+        count: samples.length,
+        ...stats,
+        partsAtPeak: peak.parts,
+        helpersAtPeak: peak.helpers,
+        budgetMB: budgets[name],
+      }),
+    );
+    if (!quick && stats.application.peak > budgets[name] * 1000000)
+      process.exitCode = 1;
+  } finally {
+    if (desktop)
+      try {
+        process.kill(desktop, "SIGTERM");
+      } catch {}
+    if (client) await request(client, { action: "shutdown" }).catch(() => {});
+    await wait(700);
+  }
+}
+try {
+  run("xcrun", "clang", "-Wall", "-Werror", "tests/tree-meter.c", "-o", meter);
+  run("ditto", "-x", "-k", source, temp);
+  run("codesign", "--verify", "--deep", "--strict", app);
+  if (workspace) {
+    for (const folder of ["dist", "server", "shared"]) {
+      const target = path.join(app, "Contents/Resources/workspace", folder);
+      fs.rmSync(target, { recursive: true, force: true });
+      fs.cpSync(folder, target, { recursive: true });
+    }
+  }
+  fs.writeFileSync(
+    index,
+    fs
+      .readFileSync(index, "utf8")
+      .replace(
+        "</body>",
+        '<script defer src="/assets/probe.js"></script></body>',
+      ),
+  );
+  console.log(
+    workspace ? "workspace" : "packaged",
+    os.cpus()[0].model,
+    os.totalmem(),
+    run("sw_vers", "-productVersion"),
+    run("git", "rev-parse", "--short", "HEAD"),
+    run("shasum", "-a", "256", source).split(" ")[0],
+  );
+  for (const name of scenarios.length
+    ? scenarios
+    : Object.keys(budgets).filter((k) => k !== "closed")) {
+    try {
+      await scene(name);
+    } catch (e) {
+      console.error(name, e.message);
+      process.exitCode = 1;
+    }
+  }
+} finally {
+  fs.rmSync(temp, { recursive: true, force: true });
+}

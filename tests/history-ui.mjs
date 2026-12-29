@@ -15,6 +15,7 @@ r.messages = Array.from({ length: 10000 }, (_, i) => ({
   at: i,
   from: "you",
 }));
+r.messages[9919].text = "**formatted**";
 r.messages.push({
   id: "hit",
   text: "buried reply",
@@ -43,6 +44,12 @@ try {
   page.setDefaultTimeout(5000);
   await page.goto(app.url);
   await page.locator("#message-m9999").waitFor();
+  assert.equal(await page.locator(".message-tools button").count(), 0);
+  const last = page.locator("#message-m9999 .message-tools");
+  await last.locator("summary").click();
+  await last.getByText("引用", { exact: true }).waitFor();
+  await last.locator("summary").click();
+  await last.locator("button").first().waitFor({ state: "detached" });
   const bytes = await page.evaluate(() =>
     performance
       .getEntriesByType("resource")
@@ -54,6 +61,10 @@ try {
   await page.getByText("查看更早消息").click();
   await page.locator("#message-m9919").waitFor();
   assert.equal(await page.locator("article").count(), 80);
+  await page
+    .locator("#message-m9919 p strong")
+    .filter({ hasText: "formatted" })
+    .waitFor();
   await page.getByText("回到最新").click();
   await page.locator("#message-m9999").waitFor();
   await page.keyboard.press("Meta+k");

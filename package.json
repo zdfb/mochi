@@ -18,6 +18,7 @@
     "mochi": "node server/daemon.mjs",
     "desktop:legacy": "electron .",
     "test:lifecycle": "node tests/daemon-ui.mjs",
+    "test:memory:desktop": "node tests/desktop-memory.mjs",
     "test:memory": "node tests/daemon-memory.mjs"
   },
   "license": "UNLICENSED",

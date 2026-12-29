@@ -63,7 +63,10 @@ export async function connect(home = process.env.MOCHI_HOME) {
     const existing = await discover(home);
     if (existing) return existing;
     if (i % 40 === 0) {
-      const child = spawn(process.execPath, [script, "serve"], {
+      const args = process.versions.electron
+        ? [script, "serve"]
+        : ["--optimize-for-size", "--max-semi-space-size=1", script, "serve"];
+      const child = spawn(process.execPath, args, {
         detached: true,
         stdio: "ignore",
         env: {

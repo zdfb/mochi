@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parse } from "yaml";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 
 const limit = 32000;
 function ensure(value, message = "技能格式无效") {
@@ -40,7 +41,7 @@ function metadata(body) {
   );
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]+)$/.exec(body);
   ensure(match && match[2].trim(), "需要包含 YAML 头的 SKILL.md");
-  const data = parse(match[1], { maxAliasCount: 0 });
+  const data = require("yaml").parse(match[1], { maxAliasCount: 0 });
   ensure(
     typeof data?.name === "string" &&
       /^[a-z0-9][a-z0-9-]{0,63}$/.test(data.name),

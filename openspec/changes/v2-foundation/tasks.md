@@ -18,6 +18,8 @@
 - npm run test:memory 在 Apple M4、16 GiB、macOS 27.2.1、Node v26.12.1 上使用独立数据目录。预置单频道 10,000 条约 500 字符的消息，后台启动后请求最新 80 条，再空闲预热 30 秒。通过 macOS proc_pid_rusage 读取 ri_phys_footprint，每秒一次，共 60 次。仅后台服务 P95 27,512,168 字节，采样峰值 27,544,936 字节，低于 50 MB。
 - 该结果仅针对当前 Node 后台空闲状态，不含首次迁移、桌面、WebKit、CLI 任务或测试驱动进程。完整内存门禁仍待其余场景和发布版本复测。
 
+- tests/desktop-memory.mjs 在预览包副本中驱动 Tauri 实测，tests/tree-meter.c 通过责任归属与父 PID 关联 WebKit 和后台，tests/process-tree.test.mjs 验证排除其他应用、外部子树分列、缺失进程拒绝和 P95。优化组聊天、多频道、办公室和编辑器稳态峰值低于预算。首页和关窗仍超标。详细数据和限制见 docs/memory-macos.md，尚未完成 Q70。
+
 ## Q57 配置与钥匙串
 - tests/project-config.test.mjs 和 tests/onboarding-ui.mjs 验证 mochi.config.json 显式读写、取消与过期预览、私有字段排除、链接保护、导入后不保存不生效。tests/v2.test.mjs 与 tests/storage.test.mjs 覆盖旧库导入、重复启动及回滚。
 - 独立账号可引用 macOS 钥匙串，执行前校验项目授权。注入式测试覆盖跨项目拒绝、模拟凭据读取、失败脱敏及 CLI 分段回显。未使用个人真实密钥。详见 docs/project-settings.md。

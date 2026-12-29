@@ -1202,3 +1202,8 @@ footer details[open] {
   font: inherit;
   letter-spacing: inherit;
 }
+/* Avoid a full-window filtered compositor layer behind the animated office. */
+.overlay:has(.modal.office) {
+  backdrop-filter: none;
+  background: #14271f66;
+}

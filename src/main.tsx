@@ -21,7 +21,12 @@ import Board from "./Board";
 import Graph, { statusText } from "./Graph";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import Markdown from "react-markdown";
+import {
+  MessageBody,
+  MessageTools,
+  Markdown,
+  messageTime,
+} from "./MessageBody";
 import {
   ChartColumn,
   Plus,
@@ -864,12 +869,7 @@ function App({ resume }) {
                               : ""}
                           </small>
                         )}
-                      <time>
-                        {new Date(m.at).toLocaleTimeString("zh-CN", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </time>
+                      <time>{messageTime(m.at)}</time>
                       {settings.events === "full" && m.context && (
                         <div className="eventLog">
                           {tr("调用开始")} ·{" "}
@@ -887,129 +887,127 @@ function App({ resume }) {
                           )}
                         </div>
                       )}
-                      <Markdown
-                        skipHtml
-                        components={{
-                          img: () => null,
-                          a: ({ children }) => <span>{children}</span>,
-                        }}
-                      >
-                        {m.text}
-                      </Markdown>
+                      <MessageBody text={m.text} />
                       <AttachmentList files={m.attachments} act={act} />
                       {!m.pending && (
-                        <details className="message-tools">
-                          <summary>
-                            {m.pinned ? tr("已固定 · ") : ""}
-                            {tr("消息操作 ")}
-                          </summary>
-                          <button
-                            onClick={async () => {
-                              if (
-                                await act("memory", {
-                                  op: "create",
-                                  scope: "project",
-                                  message: m.id,
-                                  text: m.text.slice(0, 4000),
-                                })
-                              )
-                                show("记忆库");
-                            }}
-                          >
-                            {tr("保存为候选记忆 ")}
-                          </button>
-                          {m.checkpoint && (
-                            <button
-                              onClick={() => {
-                                setSnapshotMessage(m);
-                                show("Git 快照");
-                              }}
-                            >
-                              {tr("消息快照")}
-                            </button>
-                          )}
-                          <button onClick={() => act("pin", { message: m.id })}>
-                            {m.pinned ? tr("取消固定") : tr("固定")}
-                          </button>
-                          <button
-                            onClick={() => act("fork", { message: m.id })}
-                          >
-                            {tr("从这里分叉 ")}
-                          </button>
-                          <button
-                            onClick={() => {
-                              draft(m.text, m.attachments || []);
-                              input.current?.focus();
-                            }}
-                          >
-                            {tr("编辑重发 ")}
-                          </button>
-                          <button
-                            onClick={() => {
-                              draft(
-                                "> " + m.text.split("\n").join("\n> ") + "\n",
-                              );
-                              input.current?.focus();
-                            }}
-                          >
-                            {tr("引用 ")}
-                          </button>
-                          {m.questionId && (
-                            <button
-                              onClick={() => act("replay", { message: m.id })}
-                            >
-                              {tr("重试")}
-                            </button>
-                          )}
-                          {!r.dm && (m.questionId || m.from === "you") && (
-                            <select
-                              aria-label={tr("换人回答")}
-                              value=""
-                              onChange={(e) =>
-                                act("replay", {
-                                  message: m.id,
-                                  member: e.target.value,
-                                })
-                              }
-                            >
-                              <option value="" disabled>
-                                {tr("换人回答")}
-                              </option>
-                              {team
-                                .filter((a) => a.id !== m.from)
-                                .map((a) => (
-                                  <option key={a.id} value={a.id}>
-                                    {a.name}
+                        <MessageTools pinned={m.pinned}>
+                          {() => (
+                            <>
+                              <button
+                                onClick={async () => {
+                                  if (
+                                    await act("memory", {
+                                      op: "create",
+                                      scope: "project",
+                                      message: m.id,
+                                      text: m.text.slice(0, 4000),
+                                    })
+                                  )
+                                    show("记忆库");
+                                }}
+                              >
+                                {tr("保存为候选记忆 ")}
+                              </button>
+                              {m.checkpoint && (
+                                <button
+                                  onClick={() => {
+                                    setSnapshotMessage(m);
+                                    show("Git 快照");
+                                  }}
+                                >
+                                  {tr("消息快照")}
+                                </button>
+                              )}
+                              <button
+                                onClick={() => act("pin", { message: m.id })}
+                              >
+                                {m.pinned ? tr("取消固定") : tr("固定")}
+                              </button>
+                              <button
+                                onClick={() => act("fork", { message: m.id })}
+                              >
+                                {tr("从这里分叉 ")}
+                              </button>
+                              <button
+                                onClick={() => {
+                                  draft(m.text, m.attachments || []);
+                                  input.current?.focus();
+                                }}
+                              >
+                                {tr("编辑重发 ")}
+                              </button>
+                              <button
+                                onClick={() => {
+                                  draft(
+                                    "> " +
+                                      m.text.split("\n").join("\n> ") +
+                                      "\n",
+                                  );
+                                  input.current?.focus();
+                                }}
+                              >
+                                {tr("引用 ")}
+                              </button>
+                              {m.questionId && (
+                                <button
+                                  onClick={() =>
+                                    act("replay", { message: m.id })
+                                  }
+                                >
+                                  {tr("重试")}
+                                </button>
+                              )}
+                              {!r.dm && (m.questionId || m.from === "you") && (
+                                <select
+                                  aria-label={tr("换人回答")}
+                                  value=""
+                                  onChange={(e) =>
+                                    act("replay", {
+                                      message: m.id,
+                                      member: e.target.value,
+                                    })
+                                  }
+                                >
+                                  <option value="" disabled>
+                                    {tr("换人回答")}
                                   </option>
-                                ))}
-                            </select>
+                                  {team
+                                    .filter((a) => a.id !== m.from)
+                                    .map((a) => (
+                                      <option key={a.id} value={a.id}>
+                                        {a.name}
+                                      </option>
+                                    ))}
+                                </select>
+                              )}
+                              <button
+                                onClick={() => {
+                                  setTaskSource({
+                                    text: m.text,
+                                    room: r.id,
+                                    message: m.id,
+                                  });
+                                  show("转为任务");
+                                }}
+                              >
+                                {tr("转为任务")}
+                              </button>
+                              {m.from === "you" && (
+                                <button
+                                  onClick={() =>
+                                    act("chat", {
+                                      text: m.text,
+                                      thread,
+                                      attachments: m.attachments,
+                                    })
+                                  }
+                                >
+                                  {tr("重新发送 ")}
+                                </button>
+                              )}
+                            </>
                           )}
-                          <button
-                            onClick={() => {
-                              setTaskSource({
-                                text: m.text,
-                                room: r.id,
-                                message: m.id,
-                              });
-                              show("转为任务");
-                            }}
-                          >
-                            {tr("转为任务")}
-                          </button>
-                          {m.from === "you" && (
-                            <button
-                              onClick={() =>
-                                act("chat", {
-                                  text: m.text,
-                                  thread,
-                                  attachments: m.attachments,
-                                })
-                              }
-                            >
-                              {tr("重新发送 ")}
-                            </button>
-                          )}
-                        </details>
+                        </MessageTools>
                       )}
                       {m.questions?.length > 0 && <Questions m={m} {...ff} />}
                       {!thread && (
