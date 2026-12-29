@@ -7,6 +7,7 @@ const labels = {
   user: "个人偏好 · 所有项目",
 };
 export default function Memory({ db, p, r, act }) {
+  const [sources, setSources] = useState<any>({});
   const [scope, choose] = useState("project"),
     [owner, pick] = useState(p.team[0].id),
     [text, set] = useState(""),
@@ -85,7 +86,8 @@ export default function Memory({ db, p, r, act }) {
       {notes.map((n) => {
         const source = db.projects.find((x) => x.id === n.project);
         const channel = source?.rooms.find((x) => x.id === n.room);
-        const message = channel?.messages.find((m) => m.id === n.message);
+        const message =
+          channel?.messages.find((m) => m.id === n.message) || sources[n.id];
         return (
           <div key={n.id} className="card">
             <b>
@@ -93,13 +95,31 @@ export default function Memory({ db, p, r, act }) {
               · {n.approved ? tr("已确认") : tr("候选")}
             </b>
             <p style={{ whiteSpace: "pre-wrap" }}>{n.text}</p>
-            <details>
+            <details
+              onToggle={async (e) => {
+                if (!n.message) return;
+                if (e.currentTarget.open && !message) {
+                  const result = await act("memorySource", { note: n.id });
+                  if (result)
+                    setSources((prev) => ({ ...prev, [n.id]: result }));
+                } else if (!e.currentTarget.open)
+                  setSources((prev) => {
+                    const next = { ...prev };
+                    delete next[n.id];
+                    return next;
+                  });
+              }}
+            >
               <summary>
                 {tr("来源 · ")}
                 {source?.name} / {channel?.title} ·{" "}
                 {new Date(n.at).toLocaleString()}
               </summary>
-              {message ? message.from + " · " + message.text : tr("手动记录")}
+              {message
+                ? message.from + " · " + message.text
+                : n.message
+                  ? "…"
+                  : tr("手动记录")}
             </details>
             {!n.approved && (
               <button

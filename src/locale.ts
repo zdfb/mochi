@@ -1,6 +1,8 @@
 const english: Record<string, string> = {
   "Mochi · 研发小队": "Mochi · Development team",
   "内存压力较高，新任务暂缓启动": "Memory pressure · New tasks waiting",
+  查看较新消息: "Newer messages",
+  回到最新: "Jump to latest",
   文件读取测试通过: "File read test passed",
   请先登录或配置凭据: "Sign in or configure credentials first",
   连接超时: "Connection timed out",

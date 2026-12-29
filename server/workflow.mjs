@@ -308,6 +308,7 @@ export function workflow(store, p, r, signal, call = invoke) {
           session,
           handoff(target) {
             partial = "";
+            delete m.partialLength;
             m.provider = target.provider;
             m.account = target.account;
             m.context = "备用交接";
@@ -319,8 +320,11 @@ export function workflow(store, p, r, signal, call = invoke) {
             partial += delta;
             if (Date.now() - last > 200) {
               last = Date.now();
+              const offset = m.partialLength || 0;
               m.text = partial;
-              save();
+              m.partialLength = partial.length;
+              if (store.progress) store.progress(r.id, m, offset);
+              else save();
             }
           },
           done(next, usage) {
@@ -339,6 +343,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         m.error = true;
         throw e;
       } finally {
+        delete m.partialLength;
         m.pending = false;
         save();
       }

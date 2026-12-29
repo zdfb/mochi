@@ -860,3 +860,7 @@ fieldset {
   display: block;
   margin: 5px 0;
 }
+.feed article.located {
+  background: var(--mint);
+  border-radius: 12px;
+}

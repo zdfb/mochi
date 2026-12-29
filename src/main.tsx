@@ -106,9 +106,9 @@ function App() {
     [selected, select] = useState(localStorage.room || ""),
     [modal, show] = useState(""),
     [panel, open] = useState(innerWidth > 1020 ? "团队" : ""),
-    [thread, reply] = useState(""),
+    [thread, setThread] = useState(""),
     [text, draft] = useState(""),
-    [shown, more] = useState(80),
+    [cursor, page] = useState<any>({}),
     [error, warn] = useState(""),
     [mobile, toggle] = useState(false),
     [dark, theme] = useState(localStorage.dark === "true");
@@ -120,18 +120,16 @@ function App() {
     r = p?.rooms.find((x) => x.id === selected) || p?.rooms[0];
   const team = r?.roster?.team || p?.team || [],
     agent = (k) => team.find((x) => x.id === k);
-  const counts = React.useMemo(() => {
-    const index = new Map();
-    for (const m of r?.messages || [])
-      if (m.thread) index.set(m.thread, (index.get(m.thread) || 0) + 1);
-    return index;
-  }, [r?.messages]);
-  const visible = (r?.messages || []).filter((m) =>
-    thread ? m.id === thread || m.thread === thread : !m.thread,
-  );
+  const visible = r?.thread === thread ? r.messages : [];
+  function reply(id) {
+    setThread(id);
+    page({});
+  }
+  const view = useRef<any>(null),
+    generation = useRef(0);
+  view.current = { room: selected, thread, ...cursor };
   const draftKey = r?.id && "draft-" + r.id + "-" + thread;
   useEffect(() => {
-    more(80);
     draft(draftKey ? localStorage.getItem(draftKey) || "" : "");
   }, [draftKey]);
   useEffect(() => {
@@ -153,7 +151,9 @@ function App() {
   );
   const refresh = async () => {
     try {
-      const next = await api("state");
+      const ticket = ++generation.current;
+      const next = await api("state", { view: view.current });
+      if (ticket !== generation.current) return;
       document.documentElement.lang = next.language || "zh-CN";
       document.title = tr("Mochi · 研发小队");
       setDB(next);
@@ -163,6 +163,8 @@ function App() {
   };
   useEffect(() => {
     refresh();
+  }, [selected, thread, cursor]);
+  useEffect(() => {
     const events = new EventSource("/events?session=" + session);
     let timer;
     function update() {
@@ -170,6 +172,39 @@ function App() {
       if (!document.hidden) timer = setTimeout(refresh, 100);
     }
     events.onmessage = update;
+    events.addEventListener("progress", (event) => {
+      if (document.hidden) return;
+      const { room, id, offset, delta } = JSON.parse(event.data);
+      setDB((previous) => {
+        const project = previous.projects.find((p) =>
+          p.rooms.some((r) => r.id === room),
+        );
+        const channel = project?.rooms.find((r) => r.id === room);
+        const message = channel?.messages.find((m) => m.id === id && m.pending);
+        if (!message || (message.partialLength || 0) !== offset)
+          return previous;
+        const next = {
+          ...message,
+          text: (offset ? message.text : "") + delta,
+          partialLength: offset + delta.length,
+        };
+        const updated = {
+          ...channel,
+          messages: channel.messages.map((m) => (m === message ? next : m)),
+        };
+        return {
+          ...previous,
+          projects: previous.projects.map((p) =>
+            p === project
+              ? {
+                  ...p,
+                  rooms: p.rooms.map((r) => (r === channel ? updated : r)),
+                }
+              : p,
+          ),
+        };
+      });
+    });
     document.addEventListener("visibilitychange", update);
     return () => {
       clearTimeout(timer);
@@ -178,8 +213,15 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
-  }, [r?.id, r?.messages.length, r?.busy, thread]);
+    const target =
+      cursor.target && document.getElementById("message-" + cursor.target);
+    if (target) target.scrollIntoView({ block: "center" });
+    else if (cursor.after !== undefined)
+      document
+        .querySelector(".feed article")
+        ?.scrollIntoView({ block: "start" });
+    else bottom.current?.scrollIntoView({ block: "end" });
+  }, [r?.id, visible.at(-1)?.id, visible[0]?.id, r?.busy, thread, cursor]);
   useEffect(() => {
     document.body.classList.toggle("dark", dark);
     localStorage.dark = dark;
@@ -202,14 +244,15 @@ function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  function go(id) {
+  function go(id, hit?: any) {
     if (!leave()) return;
     setBoard(false);
     if (draftKey && text) localStorage.setItem(draftKey, text);
     localStorage.room = id;
     select(id);
     show("");
-    reply("");
+    setThread(hit?.thread || "");
+    page(hit ? { target: hit.id } : {});
     open(innerWidth > 1020 ? "团队" : "");
     toggle(false);
     draft("");
@@ -233,7 +276,7 @@ function App() {
   function activity(a) {
     const channel = p.rooms.find(
       (x) =>
-        x.messages.some((m) => m.pending && m.from === a.id) ||
+        x.pendingMembers?.includes(a.id) ||
         x.tasks?.some((t) => t.owner === a.id && t.status === "running") ||
         (x.busy === "review" &&
           [
@@ -256,7 +299,10 @@ function App() {
   };
   async function send() {
     if (!text.trim()) return;
-    if (await act("chat", { text, thread })) draft("");
+    if (await act("chat", { text, thread })) {
+      draft("");
+      page({});
+    }
   }
   const ff = {
     p,
@@ -492,7 +538,7 @@ function App() {
               </div>
             )}
             <div className="feed">
-              {!r.messages.length && (
+              {!r.messageCount && (
                 <div className="intro">
                   {r.dm ? <Face who={r.dm} size={90} /> : <Squad />}
                   <h2>
@@ -531,16 +577,22 @@ function App() {
                   </div>
                 </div>
               )}
-              {visible.length > shown && (
-                <button onClick={() => more(shown + 80)}>
+              {r.older !== undefined && (
+                <button onClick={() => page({ before: r.older })}>
                   {tr("查看更早消息")}
                 </button>
               )}
-              {visible.slice(-shown).map((m) => {
+              {visible.map((m) => {
                 const a = agent(m.from),
-                  n = counts.get(m.id) || 0;
+                  n = m.replies || 0;
                 return (
-                  <article key={m.id} className={m.error ? "bad" : ""}>
+                  <article
+                    id={"message-" + m.id}
+                    key={m.id}
+                    className={
+                      cursor.target === m.id ? "located" : m.error ? "bad" : ""
+                    }
+                  >
                     {a ? (
                       <button className="avatar" onClick={() => show(a.id)}>
                         <Face who={a.id} active={m.pending} />
@@ -654,6 +706,14 @@ function App() {
                   </article>
                 );
               })}
+              {r.newer !== undefined && (
+                <div className="row">
+                  <button onClick={() => page({ after: r.newer })}>
+                    {tr("查看较新消息")}
+                  </button>
+                  <button onClick={() => page({})}>{tr("回到最新")}</button>
+                </div>
+              )}
               {thread.startsWith("task-") && (
                 <h3>
                   {r.tasks?.find((t) => "task-" + t.id === thread)?.title}
@@ -861,9 +921,7 @@ function App() {
 }
 function Questions({ m, r, act }) {
   const [answers, set] = useState({});
-  const enabled =
-    r.stage === "clarify" &&
-    r.messages.filter((x) => x.questions).at(-1).id === m.id;
+  const enabled = r.stage === "clarify" && r.question === m.id;
   return (
     <div className="card">
       <b>{tr("需求确认")}</b>
@@ -1457,25 +1515,7 @@ function Modal({
           value={q}
           onChange={(e) => query(e.target.value)}
         />
-        {q &&
-          db.projects
-            .flatMap((p) =>
-              p.rooms.flatMap((r) =>
-                r.messages
-                  .filter((m) => m.text.includes(q))
-                  .map((m) => (
-                    <button
-                      className="item"
-                      key={m.id}
-                      onClick={() => go(r.id)}
-                    >
-                      {p.name} / {r.title}
-                      <small>{m.text.slice(0, 120)}</small>
-                    </button>
-                  )),
-              ),
-            )
-            .slice(-40)}
+        {q && <Results query={q} go={go} />}
       </>
     );
   async function submit(e) {
@@ -2289,4 +2329,31 @@ function Accounts({ t, db, change }) {
       )}
     </details>
   );
+}
+
+function Results({ query, go }) {
+  const [hits, setHits] = useState<any[]>([]);
+  useEffect(() => {
+    let live = true;
+    setHits([]);
+    const timer = setTimeout(
+      () =>
+        api("searchMessages", { query })
+          .then((rows) => {
+            if (live) setHits(rows);
+          })
+          .catch(() => {}),
+      120,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  return hits.map((m) => (
+    <button className="item" key={m.room + m.id} onClick={() => go(m.room, m)}>
+      {m.project} / {m.title}
+      <small>{m.text}</small>
+    </button>
+  ));
 }

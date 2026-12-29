@@ -1,0 +1,77 @@
+import { chromium } from "playwright-core";
+import { start } from "../server/index.mjs";
+import { store, project } from "../server/runtime.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import assert from "node:assert/strict";
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-history-"));
+const db = store(home),
+  p = project(home),
+  r = p.rooms[0];
+r.messages = Array.from({ length: 10000 }, (_, i) => ({
+  id: "m" + i,
+  text: "Row " + i + " " + "a".repeat(500),
+  at: i,
+  from: "you",
+}));
+r.messages.push({
+  id: "hit",
+  text: "buried reply",
+  at: 10000,
+  thread: "m3",
+  from: "you",
+});
+db.state.projects.push(p);
+db.save();
+db.close();
+let finish;
+const gate = new Promise((ok) => (finish = ok));
+const app = await start(0, home, async (_, a, q, s, chat) => {
+  chat.emit("first chunk");
+  await new Promise((ok) => setTimeout(ok, 600));
+  chat.emit(" next chunk");
+  await gate;
+  return "complete";
+});
+let browser;
+try {
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const page = await browser.newPage({
+    viewport: { width: 1360, height: 820 },
+  });
+  page.setDefaultTimeout(5000);
+  await page.goto(app.url);
+  await page.locator("#message-m9999").waitFor();
+  const bytes = await page.evaluate(() =>
+    performance
+      .getEntriesByType("resource")
+      .filter((x) => x.name.endsWith("/api"))
+      .map((x) => x.decodedBodySize),
+  );
+  assert(bytes.length && Math.max(...bytes) < 100000);
+  console.log("10k history initial API bytes", bytes);
+  await page.getByText("查看更早消息").click();
+  await page.locator("#message-m9919").waitFor();
+  assert.equal(await page.locator("article").count(), 80);
+  await page.getByText("回到最新").click();
+  await page.locator("#message-m9999").waitFor();
+  await page.keyboard.press("Meta+k");
+  await page.getByPlaceholder("搜索所有项目中的消息").fill("buried");
+  await page.locator("section .item").click();
+  await page.locator("#message-hit.located").waitFor();
+  await page.locator("#message-m3").waitFor();
+  await page.getByText("返回频道").click();
+  await page.locator("#message-m9999").waitFor();
+  await page.locator(".composer textarea").fill("stream");
+  await page.locator(".composer textarea").press("Enter");
+  await page.getByText("first chunk next chunk", { exact: true }).waitFor();
+  finish();
+  await page.getByText("complete", { exact: true }).waitFor();
+  console.log("History navigation and streaming passed");
+} finally {
+  finish();
+  await browser?.close();
+  app.stop();
+  fs.rmSync(home, { recursive: true, force: true });
+}

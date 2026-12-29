@@ -1,3 +1,4 @@
+import { snapshot, search } from "./history.mjs";
 import { roster, template, staffing } from "./teams.mjs";
 import { resolveAccount } from "./profiles.mjs";
 import { notify } from "./alerts.mjs";
@@ -51,6 +52,13 @@ export async function start(
   const subscribers = new Set();
   const refresh = () => {
     for (const res of subscribers) res.write("data: refresh\n\n");
+  };
+  db.progress = (room, m, offset) => {
+    const event =
+      "event: progress\ndata: " +
+      JSON.stringify({ room, id: m.id, offset, delta: m.text.slice(offset) }) +
+      "\n\n";
+    for (const res of subscribers) if (!res.writableNeedDrain) res.write(event);
   };
   const pool = scheduler(state, measurePressure, refresh);
   const persist = db.save;
@@ -203,10 +211,17 @@ export async function start(
       save();
       return true;
     }
+    if (action === "searchMessages") return search(state, data.query);
     if (action === "state") {
       const catalog = tools.list();
       for (const t of catalog) available[t.key] = !!t.bin;
-      return { ...state, catalog, available, skills, resources: pool.status() };
+      return {
+        ...(data.view ? snapshot(state, data.view) : state),
+        catalog,
+        available,
+        skills,
+        resources: pool.status(),
+      };
     }
     if (action === "project") {
       const root = fs.realpathSync(data.root);
@@ -328,6 +343,18 @@ export async function start(
       return true;
     }
     if (r.roster) p = { ...p, ...r.roster };
+    if (action === "memorySource") {
+      const note = state.notes?.find(
+        (n) => n.id === data.note && (n.project === p.id || n.scope === "user"),
+      );
+      check(note, "记忆不存在");
+      return (
+        state.projects
+          .find((x) => x.id === note.project)
+          ?.rooms.find((x) => x.id === note.room)
+          ?.messages.find((m) => m.id === note.message) || null
+      );
+    }
     if (action === "memory") {
       const note = remember(state, p, r, data);
       save();
