@@ -12,7 +12,7 @@ import { preferences } from "../shared/layout.mjs";
 import { snapshot, search } from "./history.mjs";
 import { roster, template, staffing } from "./teams.mjs";
 import { resolveAccount, executionAccount } from "./profiles.mjs";
-import { notify } from "./alerts.mjs";
+import { notify, probe } from "./alerts.mjs";
 import { createHmac } from "node:crypto";
 import { workbench } from "./code.mjs";
 import { remember } from "./memory.mjs";
@@ -214,13 +214,21 @@ export async function start(
   scheduleIdle();
   async function api(data) {
     const { action, title, text, thread } = data;
+    if (action === "testNotification") return probe(state);
     if (action === "lifecycle") {
       if (data.notifications !== undefined) {
         check(
           ["critical", "all", "silent"].includes(data.notifications),
           "通知设置无效",
         );
+        if (data.notifications === "silent" && state.notifications !== "silent")
+          state.beforeSilent = state.notifications || "critical";
         state.notifications = data.notifications;
+      } else if (
+        data.restoreAlerts === true &&
+        state.notifications === "silent"
+      ) {
+        state.notifications = state.beforeSilent === "all" ? "all" : "critical";
       }
       if (typeof data.stopWhenIdle === "boolean")
         state.stopWhenIdle = data.stopWhenIdle;
@@ -948,6 +956,7 @@ export async function start(
       },
     };
     check(Object.hasOwn(actions, action), "未知操作");
+    const previousStage = r.stage;
     r.busy = action;
     r.error = "";
     active.set(r.id, ctl);
@@ -962,7 +971,7 @@ export async function start(
         db.sessions.trim();
         active.delete(r.id);
         if (r.error && r.queue?.length) r.paused = true;
-        if (token && !closing) notify(state, r);
+        if (token && !closing) notify(state, r, previousStage);
         drain();
         if (!closing) void tools.flush();
         save();

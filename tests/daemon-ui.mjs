@@ -13,10 +13,27 @@ try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
-  await page.goto(client.url + "/#session=" + client.token);
-  await page.getByText("收件箱", { exact: true }).click();
+  await page.goto(client.url + "/#session=" + client.token + "&inbox=1");
   const settings = page.locator("fieldset").filter({ hasText: "后台与通知" });
+  assert.equal(await settings.locator("select").inputValue(), "critical");
+  assert.equal(new URL(page.url()).hash, "");
+  await page.keyboard.press("Escape");
+  await settings.waitFor({ state: "hidden" });
+  await page.evaluate(() => window.dispatchEvent(new Event("mochi-inbox")));
+  await settings.waitFor();
+  const other = await browser.newPage();
+  await other.goto(client.url + "/#session=" + client.token + "&inbox=1");
+  const mirror = other
+    .locator("fieldset")
+    .filter({ hasText: "后台与通知" })
+    .locator("select");
+  await mirror.waitFor();
   await settings.locator("select").selectOption("silent");
+  await other.waitForFunction(
+    () => document.querySelector('option[value="silent"]')?.selected,
+  );
+  assert.equal(await mirror.inputValue(), "silent");
+  await other.close();
   await page.waitForFunction(
     () => document.querySelector('option[value="silent"]')?.selected,
   );

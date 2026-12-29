@@ -136,7 +136,7 @@ function App({ resume }) {
   const [db, setDB] = useState<any>({ projects: [] }),
     [board, setBoard] = useState(resume?.mode === "board"),
     [selected, select] = useState(resume?.room || localStorage.room || ""),
-    [modal, show] = useState(""),
+    [modal, show] = useState(fragment.get("inbox") === "1" ? "收件箱" : ""),
     [snapshotMessage, setSnapshotMessage] = useState<any>(null),
     [taskSource, setTaskSource] = useState<any>(null),
     [panel, open] = useState(innerWidth > 1020 ? "团队" : ""),
@@ -331,6 +331,13 @@ function App({ resume }) {
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
+  }, []);
+  useEffect(() => {
+    function inbox() {
+      show((current) => current || "收件箱");
+    }
+    window.addEventListener("mochi-inbox", inbox);
+    return () => window.removeEventListener("mochi-inbox", inbox);
   }, []);
   function go(id, hit?: any) {
     if (!leave()) return;
@@ -1953,6 +1960,7 @@ function Modal({
   go,
   show,
 }) {
+  const [notificationResult, setNotificationResult] = useState("");
   const scoped = modal === "频道团队";
   const [requestText, setRequestText] = useState(
     modal === "转为任务" ? taskSource?.text || "" : "",
@@ -2024,13 +2032,36 @@ function Modal({
       <>
         <fieldset>
           <legend>{tr("后台与通知")}</legend>
+          <button
+            disabled={busy || db.notifications === "silent"}
+            onClick={async () => {
+              wait(true);
+              setNotificationResult("");
+              const result = await act("testNotification");
+              wait(false);
+              if (result)
+                setNotificationResult(
+                  {
+                    submitted:
+                      "已提交给 macOS。若未显示，请检查通知权限和专注模式。",
+                    failed: "通知提交失败，请检查系统设置。",
+                    silent: "勿扰",
+                    unsupported: "仅支持 macOS 系统通知。",
+                  }[result] || "",
+                );
+            }}
+          >
+            {tr("发送测试通知")}
+          </button>
+          {notificationResult && <p role="status">{tr(notificationResult)}</p>}
           <label>
             {tr("系统通知 ")}
             <select
               value={db.notifications || "critical"}
-              onChange={(e) =>
-                act("lifecycle", { notifications: e.target.value })
-              }
+              onChange={(e) => {
+                setNotificationResult("");
+                act("lifecycle", { notifications: e.target.value });
+              }}
             >
               <option value="critical">{tr("仅错误、审批与验收")}</option>
               <option value="all">{tr("所有任务结束时")}</option>

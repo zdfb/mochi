@@ -101,12 +101,19 @@ if (process.argv[1] === script) {
       console.log(client.url + "/#session=" + client.token);
     else if (command === "status")
       console.log(JSON.stringify(await request(client, { action: "status" })));
+    else if (command === "quiet" || command === "restore-alerts")
+      await request(client, {
+        action: "lifecycle",
+        ...(command === "quiet"
+          ? { notifications: "silent" }
+          : { restoreAlerts: true }),
+      });
     else if (command === "api")
       console.log(
         JSON.stringify(
           await request(client, JSON.parse(fs.readFileSync(0, "utf8"))),
         ),
       );
-    else throw Error("web | status | stop | api");
+    else throw Error("web | status | stop | quiet | restore-alerts | api");
   }
 }

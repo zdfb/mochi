@@ -407,6 +407,12 @@ const english: Record<string, string> = {
   重新开放规格: "Reopen specs",
   发送私信: "Send direct message",
   配置成员: "Configure member",
+  发送测试通知: "Send test notification",
+  "已提交给 macOS。若未显示，请检查通知权限和专注模式。":
+    "Submitted to macOS. If no banner appears, check notification permissions and Focus.",
+  "通知提交失败，请检查系统设置。":
+    "Could not submit the notification. Check System Settings.",
+  "仅支持 macOS 系统通知。": "System notifications require macOS.",
   后台与通知: "Background and notifications",
   系统通知: "System notifications",
   "仅错误、审批与验收": "Errors, approvals and acceptance only",

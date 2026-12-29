@@ -68,3 +68,66 @@ test("critical alerts omit user data, respect do not disturb and ignore ordinary
   );
   assert.equal(alertText({ notifications: "all" }, {}), "任务已结束");
 });
+
+test("ordinary actions at a pending gate don't repeat approval alerts", async () => {
+  const { alertText } = await import("../server/alerts.mjs");
+  for (const stage of ["approve", "accept"]) {
+    assert.equal(alertText({}, { stage }, stage), undefined);
+    assert.ok(alertText({}, { stage }, "apply"));
+    assert.equal(
+      alertText({}, { stage, error: "secret" }, stage),
+      "任务需要处理",
+    );
+    assert.equal(
+      alertText({ notifications: "all" }, { stage }, stage),
+      "任务已结束",
+    );
+  }
+});
+test("tray quiet mode persists and restores the previous notification choice", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-quiet-"));
+  const { execFileSync } = await import("node:child_process");
+  const live = await connect(home);
+  t.after(async () => {
+    await request(live, { action: "shutdown" });
+    await delay(150);
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const tray = (command) =>
+    execFileSync(process.execPath, ["server/daemon.mjs", command], {
+      env: { ...process.env, MOCHI_HOME: home },
+    });
+  const mode = async () =>
+    (await request(live, { action: "state" })).notifications;
+  tray("quiet");
+  assert.equal(await mode(), "silent");
+  tray("restore-alerts");
+  assert.equal(await mode(), "critical");
+  await request(live, { action: "lifecycle", notifications: "all" });
+  tray("quiet");
+  tray("quiet");
+  assert.equal(await mode(), "silent");
+  tray("restore-alerts");
+  tray("restore-alerts");
+  assert.equal(await mode(), "all");
+});
+
+test("notification probe uses a fixed message and reports OS acceptance separately from delivery", async () => {
+  const { probe } = await import("../server/alerts.mjs");
+  const calls = [];
+  const send = async (...args) => calls.push(args);
+  assert.equal(await probe({ notifications: "silent" }, send), "silent");
+  assert.equal(calls.length, 0);
+  assert.equal(
+    await probe({ language: "en", project: "sensitive" }, send),
+    "submitted",
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "Mochi test notification");
+  assert.equal(
+    await probe({}, async () => {
+      throw Error("private");
+    }),
+    "failed",
+  );
+});

@@ -39,13 +39,23 @@ fn service(_app: &AppHandle, action: &str) -> Result<String, Box<dyn std::error:
     Ok(String::from_utf8(response.stdout)?.trim().to_owned())
 }
 fn open(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    open_main(app, false)
+}
+fn open_main(app: &AppHandle, inbox: bool) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(window) = app.get_webview_window("main") {
         window.show()?;
         window.unminimize()?;
         window.set_focus()?;
+        if inbox {
+            window.eval("window.dispatchEvent(new Event('mochi-inbox'))")?;
+        }
         return Ok(());
     }
-    let url = service(app, "web")?.parse::<tauri::Url>()?;
+    let mut url = service(app, "web")?.parse::<tauri::Url>()?;
+    if inbox {
+        let fragment = format!("{}&inbox=1", url.fragment().unwrap_or_default());
+        url.set_fragment(Some(&fragment));
+    }
     if url.scheme() != "http" || url.host_str() != Some("127.0.0.1") || url.port().is_none() {
         return Err("Invalid local address".into());
     }
@@ -105,18 +115,24 @@ fn build_window(
         .build()?;
     Ok(())
 }
-struct TrayLabels([MenuItem<tauri::Wry>; 3]);
+struct TrayLabels([MenuItem<tauri::Wry>; 6]);
 impl TrayLabels {
     fn update(&self, english: bool) {
         let labels = if english {
             [
                 "Open Mochi",
+                "Inbox and notifications",
+                "Turn on Do Not Disturb",
+                "Restore notifications",
                 "Quit desktop and keep tasks running",
                 "Stop idle service and quit",
             ]
         } else {
             [
                 "打开 Mochi",
+                "收件箱与通知",
+                "开启勿扰",
+                "恢复通知",
                 "退出桌面端，保留后台任务",
                 "停止空闲服务并退出",
             ]
@@ -130,11 +146,14 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "打开 Mochi", true, None::<&str>)?;
+            let inbox=MenuItem::with_id(app,"inbox","收件箱与通知",true,None::<&str>)?;
+            let quiet=MenuItem::with_id(app,"quiet","开启勿扰",true,None::<&str>)?;
+            let restore=MenuItem::with_id(app,"restore-alerts","恢复通知",true,None::<&str>)?;
             let quit =
                 MenuItem::with_id(app, "quit", "退出桌面端，保留后台任务", true, None::<&str>)?;
             let stop = MenuItem::with_id(app, "stop", "停止空闲服务并退出", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit, &stop])?;
-            app.manage(TrayLabels([show,quit,stop]));
+            let menu = Menu::with_items(app, &[&show,&inbox,&quiet,&restore,&quit,&stop])?;
+            app.manage(TrayLabels([show,inbox,quiet,restore,quit,stop]));
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().ok_or("Missing app icon")?.clone())
                 .menu(&menu)
@@ -142,6 +161,15 @@ fn main() {
                     "show" => {
                         if let Err(error) = open(app) {
                             eprintln!("{error}")
+                        }
+                    }
+                    "inbox" => {
+                        if let Err(error) = open_main(app,true) { eprintln!("{error}") }
+                    }
+                    "quiet" | "restore-alerts" => {
+                        if service(app,event.id.as_ref()).is_err() {
+                            let _=open_main(app,true);
+                            eprintln!("Could not change notifications");
                         }
                     }
                     "quit" => app.exit(0),
