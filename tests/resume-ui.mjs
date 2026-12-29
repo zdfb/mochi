@@ -33,6 +33,14 @@ try {
   await click("second");
   await page.locator("main header").getByText("second room").waitFor();
   await input.fill("second draft");
+  await click("任务看板");
+  await page.locator("[aria-label=返回频道]").click();
+  assert.equal(await input.inputValue(), "second draft");
+  await click("小队办公室");
+  await page.locator(".officeScene canvas").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".overlay").waitFor({ state: "hidden" });
+  assert.equal(await input.inputValue(), "second draft");
   await click("代码工作台");
   await click("removed.txt");
   await page.locator(".codeTabs").getByText("removed.txt").waitFor();

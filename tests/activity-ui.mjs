@@ -28,6 +28,7 @@ fixture.state.tools = {
   },
 };
 p.team.find((a) => a.id === p.lead).provider = "codex";
+p.team[1].group = p.team[2].group = "API";
 fixture.state.projects.push(p);
 fixture.save();
 fixture.close();
@@ -48,6 +49,10 @@ try {
   await input.fill("@Mo");
   await input.press("Enter");
   assert.equal(await input.inputValue(), "@Momo ");
+  await input.fill("@组:A");
+  assert.equal(await page.locator(".mentions button").count(), 1);
+  await input.press("Tab");
+  assert.equal(await input.inputValue(), "@组:API ");
   await input.fill("/diff");
   await input.press("Enter");
   await page
