@@ -1,3 +1,4 @@
+import { planRelease } from "./publish.mjs";
 import { allocate } from "./workers.mjs";
 import { options } from "../shared/capabilities.mjs";
 import { routeFailure, roster, staffing } from "./teams.mjs";
@@ -440,6 +441,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       "需要在所选目录初始化 Git",
     );
     r.base = await head(p.root);
+    r.baseBranch = await git(p.root, "branch", "--show-current");
     r.branch = "mochi/" + r.slug + "-" + r.id;
     const dir = path.join(store.home, "trees", p.id, r.id);
     await git(p.root, "worktree", "add", "-b", r.branch, dir, r.base);
@@ -1013,7 +1015,12 @@ export function workflow(store, p, r, signal, call = invoke) {
     r.stage = "archived";
     say("system", "已验收归档 · " + r.branch);
   }
-  async function merge() {
+  async function merge(data) {
+    check(
+      data?.confirmed === true &&
+        data.hash === (await planRelease(p, r, "merge")).hash,
+      "请确认合并目标",
+    );
     check(
       r.stage === "archived" &&
         r.base === (await head(p.root)) &&

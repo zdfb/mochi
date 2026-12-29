@@ -1,3 +1,4 @@
+import { planRelease } from "../server/publish.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -135,7 +136,9 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   assert.equal(r.stage, "accept");
   await f.archive();
   assert.equal(await head(root), base);
-  await f.merge();
+  await assert.rejects(f.merge(), /确认/);
+  const plan = await planRelease(p, r, "merge");
+  await f.merge({ ...plan, confirmed: true });
   assert.equal(await head(root), r.final);
   assert.match(read(root, "openspec/specs/sum/spec.md"), /Sum numbers/);
 });

@@ -1,4 +1,15 @@
 const english: Record<string, string> = {
+  发布: "Publishing",
+  远端已合并: "Merged remotely",
+  已推送: "Pushed",
+  推送变更分支: "Push change branch",
+  "创建 PR": "Create PR",
+  "合并 PR": "Merge PR",
+  "Git 交付策略": "Git delivery policy",
+  本地快进合并: "Local fast-forward",
+  "GitHub PR · 需要 gh 登录": "GitHub PR · gh sign-in required",
+  "仅自动提交通过验证的任务。合并、推送和创建 PR 均需逐次确认。":
+    "Verified tasks commit automatically. Each merge, push and PR creation requires confirmation.",
   "工作树已复用于 T": "Worktree reused for T",
   失败现场: "Failed attempt",
   "Git 快照": "Git snapshots",

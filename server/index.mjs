@@ -1,3 +1,4 @@
+import { planRelease, publish, policy } from "./publish.mjs";
 import { changes, preview, restore } from "./checkpoints.mjs";
 import { preferences } from "../shared/layout.mjs";
 import { snapshot, search } from "./history.mjs";
@@ -325,6 +326,7 @@ export async function start(
       );
       const members = roster(state, p, data.config);
       Object.assign(p, {
+        gitPolicy: policy(data.config.gitPolicy ?? p.gitPolicy),
         previewCommand: String(data.config.previewCommand || ""),
         command,
         setup,
@@ -547,6 +549,7 @@ export async function start(
     check(!r.busy, "当前频道正在执行任务");
     const ctl = new AbortController();
     const flow = workflow(db, p, r, ctl.signal, agentRunner);
+    if (action === "releasePlan") return planRelease(p, r, data.op);
     if (action === "workflow") {
       check(!r.dm && !r.cwd && data.slug && text.trim(), "需求信息不完整");
       const change = room(data.slug, { roster: structuredClone(r.roster) });
@@ -679,7 +682,18 @@ export async function start(
       execute: flow.execute,
       review: flow.review,
       archive: flow.archive,
-      merge: flow.merge,
+      merge: () => flow.merge(data),
+      publish: async () => {
+        await publish(p, r, data);
+        flow.say(
+          "system",
+          data.op === "push"
+            ? "已推送 " + r.branch
+            : data.op === "createPR"
+              ? "已创建 " + r.prUrl
+              : "已合并 " + r.prUrl,
+        );
+      },
       terminal: async () => {
         const res = await run(dir, "/bin/sh", ["-c", text], {
           result: true,

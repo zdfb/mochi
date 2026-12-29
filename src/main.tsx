@@ -71,6 +71,7 @@ const ops = {
   review: "独立审查",
   archive: "归档",
   merge: "合并",
+  publish: "发布",
   terminal: "执行命令",
 };
 const panels = [
@@ -1188,6 +1189,67 @@ function Questions({ m, r, act }) {
     </div>
   );
 }
+function Release({ p, r, act }) {
+  const mode = p.gitPolicy || "local";
+  if (r.remoteMerged)
+    return (
+      <small>
+        {tr("远端已合并")} · #{r.pr}
+      </small>
+    );
+  if (mode === "branch" && r.pushed === r.final)
+    return (
+      <small>
+        {tr("已推送")} · {r.branch}
+      </small>
+    );
+  const op =
+    mode === "local"
+      ? "merge"
+      : !r.pushed
+        ? "push"
+        : !r.pr
+          ? "createPR"
+          : "mergePR";
+  const label = tr(
+    {
+      merge: "快进合并 ",
+      push: "推送变更分支",
+      createPR: "创建 PR",
+      mergePR: "合并 PR",
+    }[op],
+  );
+  return (
+    <button
+      className="primary"
+      disabled={!!r.busy}
+      onClick={async () => {
+        const plan = await act("releasePlan", { op });
+        if (!plan) return;
+        const route =
+          op === "push" ? plan.branch : plan.branch + " → " + plan.base;
+        if (
+          confirm(
+            [
+              label + (plan.number ? " #" + plan.number : ""),
+              plan.destination,
+              route,
+              plan.final,
+            ].join("\n"),
+          )
+        )
+          await act(op === "merge" ? "merge" : "publish", {
+            op,
+            hash: plan.hash,
+            confirmed: true,
+          });
+      }}
+    >
+      {label}
+      {op === "mergePR" ? " #" + r.pr : ""}
+    </button>
+  );
+}
 function Progress({ p, r, act, open, show }) {
   const s = r.stage;
   return (
@@ -1277,17 +1339,7 @@ function Progress({ p, r, act, open, show }) {
             {tr("验收并归档 ")}
           </button>
         )}
-        {s === "archived" && (
-          <button
-            className="primary"
-            disabled={r.busy}
-            onClick={() => {
-              if (confirm(tr("快进合并到原仓库当前分支？"))) act("merge");
-            }}
-          >
-            {tr("快进合并 ")}
-          </button>
-        )}
+        {s === "archived" && <Release {...{ r, p, act }} />}
         <button onClick={() => open("任务")}>
           {tr("工作区 ")}
           <ChevronRight />
@@ -2241,6 +2293,25 @@ function Modal({
                   </label>
                 ))}
               </details>
+              <label>
+                {tr("Git 交付策略")}
+                <select
+                  aria-label={tr("Git 交付策略")}
+                  value={cfg.gitPolicy || "local"}
+                  onChange={(e) =>
+                    update({ ...cfg, gitPolicy: e.target.value })
+                  }
+                >
+                  <option value="local">{tr("本地快进合并")}</option>
+                  <option value="branch">{tr("推送变更分支")}</option>
+                  <option value="pr">{tr("GitHub PR · 需要 gh 登录")}</option>
+                </select>
+              </label>
+              <small>
+                {tr(
+                  "仅自动提交通过验证的任务。合并、推送和创建 PR 均需逐次确认。",
+                )}
+              </small>
               {Object.entries({
                 setup: "工作树初始化命令（可选）",
                 command: "验证命令 · 例如 npm test",

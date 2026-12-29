@@ -59,6 +59,13 @@ try {
   await page.locator("[name=root]").fill(root);
   await page.locator("form .primary").click();
   await click("项目设置");
+  const policy = page.getByLabel("Git 交付策略");
+  assert.equal(await policy.inputValue(), "local");
+  await policy.selectOption("pr");
+  await click("保存设置");
+  await click("项目设置");
+  assert.equal(await policy.inputValue(), "pr");
+  await policy.selectOption("local");
   await page
     .locator("label")
     .filter({ hasText: "验证命令" })
@@ -141,6 +148,15 @@ try {
   await page.locator("[title=任务]").click();
   await page.locator(".graph").waitFor();
   await click("验收并归档");
+  const dialog = page.waitForEvent("dialog");
+  const clickMerge = click("快进合并");
+  const prompt = await dialog;
+  const confirmation = prompt.message();
+  await prompt.dismiss();
+  await clickMerge;
+  assert.ok(confirmation.includes(root));
+  assert.match(confirmation, /mochi\/add-number/);
+  assert.equal(fs.existsSync(path.join(root, "number.cjs")), false);
   page.once("dialog", (d) => d.accept());
   await click("快进合并");
   await page
