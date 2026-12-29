@@ -2,7 +2,7 @@ import { addAccount, resolveAccount } from "./profiles.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { check, id, run, invoke, git } from "./runtime.mjs";
+import { check, id, run, invoke, git, bundled } from "./runtime.mjs";
 export const packages = {
   codex: "@openai/codex",
   claude: "@anthropic-ai/claude-code",
@@ -12,6 +12,30 @@ export const packages = {
 export function registry(db, execute = run) {
   const config = (db.state.tools ??= {});
   const busy = new Set();
+  const deferred = new Map();
+  const versionPattern = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/;
+  const inUse = (key) =>
+    db.state.projects.some(
+      (p) =>
+        p.rooms.some((r) => r.busy) && p.team.some((a) => a.provider === key),
+    );
+  async function flush() {
+    await Promise.all(
+      [...deferred].map(async ([key, version]) => {
+        if (inUse(key) || busy.has(key)) return;
+        deferred.delete(key);
+        try {
+          await manage({ key, op: "install", value: version });
+        } catch {
+          config[key].installError =
+            "延后安装失败，原版本保留。请检查网络和版本后重试。";
+        } finally {
+          db.save();
+        }
+      }),
+    );
+  }
+
   function system(key) {
     return process.env.PATH.split(":")
       .filter((d) => path.isAbsolute(d) && !d.includes("node_modules/.bin"))
@@ -30,38 +54,63 @@ export function registry(db, execute = run) {
     const item = config[key] || {};
     const native = system(key);
     const installed = item.versions?.[0]?.bin;
-    const fallback = native || (key === "pi" ? "pi" : null);
-    const bin = item.custom || (!item.system && installed) || fallback;
+    const builtin = key === "pi" && fs.existsSync(bundled.pi) ? key : null;
+    const fallback = native || builtin;
+    const bin =
+      item.custom ||
+      (item.preferBundle && builtin) ||
+      (!item.system && installed) ||
+      fallback;
     return {
       ...item,
       key,
       bin,
       native,
+      builtin,
       source: item.custom
         ? "自定义"
         : bin === installed && bin
           ? "托管"
-          : native
+          : native && bin === native
             ? "系统"
             : bin
               ? "内置"
               : "未安装",
       busy: busy.has(key),
+      pending: deferred.get(key),
     };
   }
   const list = () => Object.keys(packages).map(tool);
   async function manage({ key, op, value }) {
     const current = tool(key);
     check(!busy.has(key), "正在操作");
-    check(
-      !db.state.projects.some(
-        (p) =>
-          p.rooms.some((r) => r.busy) && p.team.some((a) => a.provider === key),
-      ),
-      "有任务使用该工具，请结束后再试",
-    );
-    busy.add(key);
     const item = (config[key] ??= { versions: [] });
+    if (op === "cancelInstall") {
+      deferred.delete(key);
+      db.save();
+      return list();
+    }
+    if (op === "repair") {
+      const detected = item.versions[0]?.version?.match(
+        /\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?/,
+      )?.[0];
+      check(detected, "没有可修复的托管版本");
+      op = "install";
+      value = detected;
+    }
+    if (op === "install") {
+      value = value || item.pin || "latest";
+      check(value === "latest" || versionPattern.test(value), "请指定完整版本");
+      delete item.installError;
+      if (inUse(key)) {
+        deferred.set(key, value);
+        db.save();
+        return list();
+      }
+      deferred.delete(key);
+    }
+    check(!inUse(key), "有任务使用该工具，请结束后再试");
+    busy.add(key);
     const root = path.join(db.home, "agents", key);
     try {
       if (op === "addAccount") addAccount(db.state, key, item, value);
@@ -110,8 +159,7 @@ export function registry(db, execute = run) {
           fs.rmSync(tmp, { recursive: true, force: true });
         }
       } else if (op === "install") {
-        const version = value || item.pin || "latest";
-        check(/^(latest|\d+\.\d+\.\d+)$/.test(version), "请指定完整版本");
+        const version = value;
         const dir = path.join(root, id());
         fs.mkdirSync(dir, { recursive: true });
         try {
@@ -136,6 +184,7 @@ export function registry(db, execute = run) {
           item.versions.unshift({ bin, version: detected, dir });
           item.custom = "";
           item.system = false;
+          item.preferBundle = false;
           item.version = detected;
         } catch (e) {
           fs.rmSync(dir, { recursive: true, force: true });
@@ -147,7 +196,7 @@ export function registry(db, execute = run) {
           timeout: 15000,
         });
       } else if (op === "pin") {
-        check(!value || /^\d+\.\d+\.\d+$/.test(value), "需要完整版本号");
+        check(!value || versionPattern.test(value), "需要完整版本号");
         item.pin = value;
       } else if (op === "rollback") {
         check(item.versions.length > 1, "暂无可回退版本");
@@ -156,6 +205,7 @@ export function registry(db, execute = run) {
         item.versions.splice(1, 1);
         item.versions.unshift(prev);
         item.system = false;
+        item.preferBundle = false;
         item.custom = "";
         item.version = prev.version;
       } else if (op === "remove") {
@@ -164,13 +214,17 @@ export function registry(db, execute = run) {
         item.version = "";
       } else if (op === "source") {
         if (value === "custom") throw Error("请填写可执行文件路径");
-        if (value && !["native", "managed"].includes(value)) {
+        if (value === "bundled") check(current.builtin, "没有内置版本");
+        if (value === "managed") check(item.versions.length, "没有托管版本");
+        if (value && !["native", "managed", "bundled"].includes(value)) {
           check(path.isAbsolute(value), "请使用绝对路径");
           fs.accessSync(value, fs.constants.X_OK);
+          check(fs.statSync(value).isFile(), "请选择 CLI 可执行文件");
           item.custom = value;
         } else {
           item.custom = "";
           item.system = value === "native";
+          item.preferBundle = value === "bundled";
         }
         item.version = "";
       } else throw Error("未知操作");
@@ -184,5 +238,5 @@ export function registry(db, execute = run) {
     }
     return list();
   }
-  return { tool, list, manage };
+  return { tool, list, manage, flush };
 }

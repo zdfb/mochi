@@ -1693,7 +1693,7 @@ function AgentCenter({ act, db }) {
           </b>
           <small>{t.bin === "pi" ? "随应用提供" : t.bin}</small>
           <p>
-            {busy === t.key ? "执行中…" : t.version || "版本未检测"}{" "}
+            {busy === t.key || t.busy ? "执行中…" : t.version || "版本未检测"}{" "}
             {t.pin && "锁定 " + t.pin}
           </p>
           {t.health && (
@@ -1701,7 +1701,16 @@ function AgentCenter({ act, db }) {
               {t.health.text} · {new Date(t.health.at).toLocaleString()}
             </small>
           )}
-          <fieldset disabled={!!busy || t.busy}>
+          {t.installError && <small role="alert">{t.installError}</small>}
+          {t.pending && (
+            <p>
+              任务结束后安装 {t.pending}{" "}
+              <button onClick={() => change(t.key, "cancelInstall")}>
+                取消排队
+              </button>
+            </p>
+          )}
+          <fieldset disabled={!!busy || t.busy || !!t.pending}>
             <button
               disabled={!t.bin}
               onClick={() => {
@@ -1719,8 +1728,17 @@ function AgentCenter({ act, db }) {
               className="primary"
               onClick={() => change(t.key, "install")}
             >
-              {t.versions?.length ? (t.pin ? "修复" : "升级") : "安装托管版"}
+              {t.versions?.length
+                ? t.pin
+                  ? "安装锁定版本"
+                  : "升级"
+                : "安装托管版"}
             </button>
+            {!!t.versions?.length && (
+              <button onClick={() => change(t.key, "repair")}>
+                修复托管版
+              </button>
+            )}
             <button disabled={!t.bin} onClick={() => change(t.key, "probe")}>
               检测版本
             </button>
@@ -1735,6 +1753,12 @@ function AgentCenter({ act, db }) {
             <Accounts {...{ t, db, change }} />
             <details>
               <summary>来源与维护</summary>
+              <small>系统路径 · {t.native || "未检测到"}</small>
+              {t.builtin && (
+                <button onClick={() => change(t.key, "source", "bundled")}>
+                  使用内置
+                </button>
+              )}
               <button onClick={() => change(t.key, "source", "native")}>
                 系统优先
               </button>

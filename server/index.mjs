@@ -512,6 +512,7 @@ export async function start(port = 0, home, agentRunner, token) {
         if (r.error && r.queue?.length) r.paused = true;
         if (token && !closing) notify(state, r);
         drain();
+        if (!closing) void tools.flush();
         save();
       });
     return true;

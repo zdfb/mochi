@@ -172,3 +172,58 @@ test("only explicit implementation defects auto-repair, then stop with all repor
   };
   assert.equal(recordReview(other), "manual");
 });
+test("deferred upgrade is cancellable, single-shot and respects prerelease pins and repair versions", async (t) => {
+  const db = store(temp(t));
+  t.after(db.close);
+  const p = project(db.home);
+  db.state.projects.push(p);
+  const installed = [];
+  const tools = registry(db, async (_, bin, args) => {
+    if (bin === "npm") installed.push(args.at(-1));
+    return "dsh 0.4.0-rc.1";
+  });
+  const act = (op, value) => tools.manage({ key: "dsh", op, value });
+  await act("pin", "0.4.0-rc.1");
+  p.rooms[0].busy = "chat";
+  await act("install");
+  assert(tools.tool("dsh").pending);
+  await tools.flush();
+  assert.equal(installed.length, 0);
+  await act("cancelInstall");
+  assert(!tools.tool("dsh").pending);
+  await act("install");
+  await act("install");
+  delete p.rooms[0].busy;
+  await Promise.all([tools.flush(), tools.flush()]);
+  assert.deepEqual(installed, ["@deepseek-ai/dsh@0.4.0-rc.1"]);
+  await act("pin", "");
+  await act("repair");
+  assert.equal(installed[1], installed[0]);
+});
+test("native, bundled, managed and custom Pi stay independently selectable", async (t) => {
+  const db = store(temp(t));
+  t.after(db.close);
+  const original = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = original;
+  });
+  const executable = path.join(db.home, "pi");
+  fs.writeFileSync(executable, "#!/bin/sh\nexit 0", { mode: 0o700 });
+  process.env.PATH = db.home + ":" + original;
+  const tools = registry(db, async () => "1.0.0");
+  const select = (value) => tools.manage({ key: "pi", op: "source", value });
+  assert.equal(tools.tool("pi").source, "系统");
+  await select("bundled");
+  assert.equal(tools.tool("pi").source, "内置");
+  await tools.manage({ key: "pi", op: "install" });
+  assert.equal(tools.tool("pi").source, "托管");
+  await select(executable);
+  assert.equal(tools.tool("pi").source, "自定义");
+  await select("native");
+  assert.equal(tools.tool("pi").bin, executable);
+  await select("managed");
+  assert.equal(tools.tool("pi").source, "托管");
+  await tools.manage({ key: "pi", op: "remove" });
+  assert.equal(tools.tool("pi").bin, executable);
+  assert.equal(fs.readFileSync(executable, "utf8"), "#!/bin/sh\nexit 0");
+});
