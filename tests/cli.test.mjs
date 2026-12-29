@@ -72,3 +72,38 @@ test("expert options are provider specific and cannot enable writes", () => {
   assert.throws(() => cliArgs("codex", "x", null, null, { access: "none" }));
   assert.throws(() => cliArgs("dsh", "x", null, null, { effort: "high" }));
 });
+test("CLI nonzero exit preserves structured errors without exposing unrelated stdout", async () => {
+  const { cliChat } = await import("../server/cli.mjs");
+  for (const [provider, event] of Object.entries({
+    codex: {
+      type: "turn.failed",
+      error: { message: "context_length_exceeded" },
+    },
+    claude: {
+      type: "result",
+      is_error: true,
+      result: "context_length_exceeded",
+    },
+    pi: {
+      type: "message_end",
+      message: { role: "assistant", errorMessage: "context_length_exceeded" },
+    },
+  })) {
+    const run = async (_, bin, args, opts) => {
+      opts.onData(JSON.stringify(event));
+      throw Error("unrelated stdout");
+    };
+    await assert.rejects(
+      cliChat(
+        run,
+        ".",
+        provider,
+        { provider },
+        "prompt",
+        new AbortController().signal,
+        {},
+      ),
+      { message: "context_length_exceeded" },
+    );
+  }
+});

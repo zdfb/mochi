@@ -84,6 +84,18 @@ export function roster(state, base, config) {
 export function routeFailure(error) {
   const msg = error.message || "";
   if (
+    /verification failed|tests? failed|failed tests?|测试失败|回归失败|assertionerror/i.test(
+      msg,
+    )
+  )
+    return null;
+  if (
+    /context_length_exceeded|context window|too many tokens|prompt is too long|no conversation found with session|(?:thread|session) (?:not found|expired)|no rollout found for thread/i.test(
+      msg,
+    )
+  )
+    return "上下文";
+  if (
     /insufficient_quota|rate.limit|quota exceeded|\b429\b|credit balance/i.test(
       msg,
     )
@@ -95,8 +107,7 @@ export function routeFailure(error) {
     )
   )
     return "登录";
-  if (/context_length_exceeded|context window|too many tokens/i.test(msg))
-    return "上下文";
+
   if (
     /ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|network unreachable|fetch failed/i.test(
       msg,

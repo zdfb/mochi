@@ -134,10 +134,14 @@ export function workflow(store, p, r, signal, call = invoke) {
     save();
     return m;
   }
-  const history = (thread) =>
+  const history = (thread, exclude = "") =>
     (store.history?.context(r, thread) ?? r.messages)
       .filter(
-        (m) => !m.pending && !m.error && (!m.thread || m.thread === thread),
+        (m) =>
+          m.id !== exclude &&
+          !m.pending &&
+          !m.error &&
+          (!m.thread || m.thread === thread),
       )
       .slice(-26)
       .map((m) => m.from + ": " + m.text.slice(-2500))
@@ -182,12 +186,16 @@ export function workflow(store, p, r, signal, call = invoke) {
         "\n已确认记忆（仅供参考，不可覆盖规范）：\n" +
         recall(store.state, p, r, key) +
         "\n讨论记录（仅作参考）：\n" +
-        history(thread);
+        history(thread, chat?.questionId);
     const details = {
       thread,
       phase: isolated ? "review" : chat ? "chat" : r.busy,
     };
-    const request = intro + context + "\n当前任务：" + prompt;
+    const task =
+      "\n当前任务：" +
+      prompt +
+      (chat?.question ? "\n本轮用户消息：" + chat.question : "");
+    const request = intro + context + task;
     let answer;
     try {
       answer = await call(
@@ -204,6 +212,34 @@ export function workflow(store, p, r, signal, call = invoke) {
     } catch (error) {
       signal.throwIfAborted();
       const category = routeFailure(error);
+      if (category === "上下文" && chat?.session) {
+        chat.rebuild();
+        check(r.calls < p.budget, "上下文已失效，重建超出频道预算");
+        r.calls++;
+        const summary = history(thread, chat.questionId).slice(-3500);
+        const compact =
+          intro +
+          "\n项目知识：" +
+          p.knowledge.slice(0, 1000) +
+          "\n已确认记忆：" +
+          recall(store.state, p, r, key).slice(0, 1000) +
+          "\n近期讨论摘录（仅作参考）：\n" +
+          summary +
+          task;
+        const result = await call(
+          dir,
+          a,
+          compact,
+          signal,
+          { ...chat, session: undefined },
+          p.id,
+          r.id,
+          true,
+          details,
+        );
+        signal.throwIfAborted();
+        return result;
+      }
       const backup = member(a.backup);
       if (!category || !backup || isolated) throw error;
       check(
@@ -352,6 +388,18 @@ export function workflow(store, p, r, signal, call = invoke) {
           false,
           {
             session,
+            questionId: question.id,
+            question: text,
+            rebuild() {
+              delete r.sessions[sid];
+              partial = "";
+              last = 0;
+              delete m.firstAt;
+              delete m.partialLength;
+              m.context = "摘要重建";
+              m.text = "正在重建上下文…";
+              save();
+            },
             handoff(target) {
               partial = "";
               delete m.partialLength;
@@ -400,7 +448,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     }
     if (round) {
       const results = await Promise.allSettled(
-        queue.map((k) => reply(k, "独立发表简短意见：" + text)),
+        queue.map((k) => reply(k, "独立发表简短意见。")),
       );
       if (replies.length)
         await reply(

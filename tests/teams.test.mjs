@@ -104,3 +104,79 @@ test("fallback cannot silently widen the original tool policy", async () => {
   await assert.rejects(flow.chat("test"), /无法落实/);
   assert.deepEqual(calls, ["claude"]);
 });
+test("expired native session retries once with bounded history, keeps newest input and resumes replacement", async () => {
+  const p = project("/test"),
+    r = p.rooms[0],
+    calls = [];
+  p.team[0].backup = "Pando";
+  p.handoff = ["codex"];
+  const f = workflow(
+    { state: {}, save() {} },
+    p,
+    r,
+    new AbortController().signal,
+    async (_, a, prompt, signal, chat, project, room, retry) => {
+      calls.push({
+        provider: a.provider,
+        prompt,
+        session: chat.session,
+        retry,
+      });
+      if (chat.session === "expired") {
+        chat.emit("stale");
+        throw Error("No conversation found with session ID expired");
+      }
+      chat.done(calls.length === 1 ? "expired" : "fresh");
+      return "ok";
+    },
+  );
+  await f.chat("hello");
+  await f.chat("x".repeat(3000) + "latest request");
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].provider, "claude");
+  assert.equal(calls[2].session, undefined);
+  assert.equal(calls[2].retry, true);
+  assert.match(calls[2].prompt, /latest request/);
+  assert.equal(r.messages.at(-1).context, "摘要重建");
+  assert.equal(r.messages.at(-1).text, "ok");
+  await f.chat("again");
+  assert.equal(calls[3].session, "fresh");
+});
+test("test output containing HTTP errors cannot trigger provider handoff", () => {
+  for (const msg of [
+    "verification failed: 429",
+    "tests failed ECONNRESET",
+    "集成测试失败 401",
+  ])
+    assert.equal(routeFailure(Error(msg)), null);
+});
+test("context recovery respects budget and cannot cascade into a fallback", async () => {
+  for (const budget of [2, 3]) {
+    const p = project("/test"),
+      r = p.rooms[0],
+      calls = [];
+    p.budget = budget;
+    p.team[0].backup = "Pando";
+    p.handoff = ["codex"];
+    const flow = workflow(
+      { save() {}, state: {} },
+      p,
+      r,
+      new AbortController().signal,
+      async (_, a, prompt, signal, chat) => {
+        calls.push(a.provider);
+        if (calls.length === 1) {
+          chat.done("old");
+          return "ok";
+        }
+        if (chat.session) throw Error("context_length_exceeded");
+        throw Error("quota exceeded");
+      },
+    );
+    await flow.chat("one");
+    await assert.rejects(flow.chat("two"), budget === 2 ? /预算/ : /quota/);
+    assert.deepEqual(calls, Array(budget).fill("claude"));
+    assert.equal(r.calls, budget);
+    assert.deepEqual(Object.keys(r.sessions), []);
+  }
+});

@@ -526,6 +526,7 @@ const english: Record<string, string> = {
   托管: "Managed",
   内置: "Bundled",
   原生续接: "Resumed",
+  摘要重建: "Rebuilt from excerpts",
   上下文重建: "Rebuilt context",
   备用交接: "Fallback",
   "只读沙箱 · 工具由 Codex 管理": "Read-only sandbox · Codex manages tools",

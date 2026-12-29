@@ -131,16 +131,22 @@ export async function cliChat(run, cwd, bin, member, prompt, signal, chat) {
     chat.session ||
     (provider === "pi" && !chat.ephemeral ? randomUUID() : undefined);
   const events = cliEvents(provider, chat.emit);
-  await run(
-    cwd,
-    bin,
-    cliArgs(provider, prompt, session, member.model, member),
-    {
-      signal,
-      env: member.env,
-      onData: events.feed,
-    },
-  );
+  try {
+    await run(
+      cwd,
+      bin,
+      cliArgs(provider, prompt, session, member.model, member),
+      {
+        signal,
+        env: member.env,
+        onData: events.feed,
+      },
+    );
+  } catch (error) {
+    signal?.throwIfAborted();
+    events.end();
+    throw error;
+  }
   const result = events.end();
   if (!result.text.trim()) throw Error("CLI 未返回可展示的消息");
   chat.done(result.session || session, result.usage);
