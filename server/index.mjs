@@ -50,7 +50,16 @@ export async function start(port = 0, home, agentRunner, token) {
   };
   const save = db.save;
   const tools = registry(db);
-  agentRunner ??= async (cwd, a, prompt, signal, chat, projectId, roomId) => {
+  agentRunner ??= async (
+    cwd,
+    a,
+    prompt,
+    signal,
+    chat,
+    projectId,
+    roomId,
+    retry,
+  ) => {
     a = resolveAccount(state, a, projectId);
     const selected = tools.tool(a.provider);
     check(
@@ -89,6 +98,7 @@ export async function start(port = 0, home, agentRunner, token) {
             account: a.account,
             model: a.model,
             ms: Date.now() - at,
+            retry,
             ok,
           },
           usage,
@@ -174,6 +184,8 @@ export async function start(port = 0, home, agentRunner, token) {
       return picker.code === 0 ? picker.output.trimEnd() : "";
     }
     if (action === "manage") return tools.manage(data);
+    if (action === "report")
+      return db.usage.report(data.filters || {}, data.group);
     if (action === "usage") return db.usage.summary(data.filters || {});
     if (action === "state") {
       const catalog = tools.list();

@@ -1,0 +1,64 @@
+.modal.usageModal {
+  width: min(850px, 95vw);
+}
+.usageFilters,
+.usageTotals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.usageFilters input,
+.usageFilters select {
+  width: 100%;
+  min-width: 0;
+}
+.usageTotals div {
+  background: var(--nav);
+  padding: 12px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.usageTotals b {
+  display: block;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.usageScroll {
+  overflow: auto;
+  max-height: 32vh;
+}
+.usage table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.usage th,
+.usage td {
+  text-align: right;
+  padding: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.usage th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+}
+.usage tr > :first-child {
+  text-align: left;
+}
+.usage td button {
+  color: var(--green);
+  max-width: 185px;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 580px) {
+  .usageFilters,
+  .usageTotals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

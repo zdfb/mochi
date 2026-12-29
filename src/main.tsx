@@ -1,3 +1,4 @@
+import Usage from "./Usage";
 import { capabilities } from "../shared/capabilities.mjs";
 import Memory from "./Memory";
 import Board from "./Board";
@@ -6,6 +7,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
 import {
+  ChartColumn,
   Plus,
   Hash,
   Settings2,
@@ -298,6 +300,10 @@ function App() {
         <button disabled={!p} onClick={() => show("记忆库")}>
           <BookOpen />
           记忆库
+        </button>
+        <button onClick={() => show("用量统计")}>
+          <ChartColumn />
+          用量统计
         </button>
         <button onClick={() => show("Agent 中心")}>
           <Settings2 />
@@ -783,7 +789,16 @@ function App() {
             if (e.target === e.currentTarget) show("");
           }}
         >
-          <section className={"modal " + (modal === "办公室" ? "office" : "")}>
+          <section
+            className={
+              "modal " +
+              (modal === "办公室"
+                ? "office"
+                : modal === "用量统计"
+                  ? "usageModal"
+                  : "")
+            }
+          >
             <header>
               <strong>{agent(modal)?.name || modal}</strong>
               <div className="spacer" />
@@ -1310,6 +1325,7 @@ function Modal({
     [path, root] = useState(""),
     [busy, wait] = useState(false);
   if (modal === "记忆库") return <Memory {...{ db, p, r, act }} />;
+  if (modal === "用量统计") return <Usage api={api} db={db} />;
   if (modal === "Agent 中心") return <AgentCenter act={act} db={db} />;
   const a = agent(modal);
   if (a)

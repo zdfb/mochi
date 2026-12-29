@@ -3,7 +3,16 @@ export function ledger(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS calls(
 at INTEGER,project TEXT,room TEXT,member TEXT,provider TEXT,account TEXT,model TEXT,ms INTEGER,ok INTEGER,tokens INTEGER,usd REAL);
 CREATE INDEX IF NOT EXISTS calls_account ON calls(provider,account,at)`);
-  const insert = db.prepare("INSERT INTO calls VALUES(?,?,?,?,?,?,?,?,?,?,?)");
+  if (
+    !db
+      .prepare("PRAGMA table_info(calls)")
+      .all()
+      .some((c) => c.name === "retry")
+  )
+    db.exec("ALTER TABLE calls ADD COLUMN retry INTEGER");
+  const insert = db.prepare(
+    "INSERT INTO calls(at,project,room,member,provider,account,model,ms,ok,tokens,usd,retry) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+  );
   function record(event, usage) {
     const { at, project, room, member, provider, account, model, ms, ok } =
       event;
@@ -21,9 +30,10 @@ CREATE INDEX IF NOT EXISTS calls_account ON calls(provider,account,at)`);
       Number(ok),
       input === null || output === null ? null : input + output,
       number(usage?.usd ?? usage?.cost?.total),
+      Number(!!event.retry),
     );
   }
-  function summary(filters) {
+  function query(filters, group) {
     const where = ["at>=?", "at<=?"],
       args = [
         number(filters.since) ?? 0,
@@ -41,14 +51,42 @@ CREATE INDEX IF NOT EXISTS calls_account ON calls(provider,account,at)`);
         where.push(key + "=?");
         args.push(filters[key]);
       }
-    return db
-      .prepare(
-        `SELECT count(*) calls,coalesce(sum(ok),0) successes,sum(ms) ms,
+    const fields = [
+      "project",
+      "room",
+      "member",
+      "provider",
+      "account",
+      "model",
+      "day",
+    ];
+    if (group !== undefined && !fields.includes(group))
+      throw Error("统计维度无效");
+    const dimension =
+      group === "day" ? "date(at/1000,'unixepoch','localtime')" : group;
+    const sql = `SELECT ${group ? dimension + " AS key," : ""} count(*) calls,coalesce(sum(ok),0) successes,sum(ms) ms,
+CASE WHEN count(retry)=count(*) THEN sum(retry) END retries,
 CASE WHEN count(tokens)=count(*) THEN sum(tokens) END tokens,
 CASE WHEN count(usd)=count(*) THEN sum(usd) END usd,
-count(tokens) measured,sum(tokens) knownTokens FROM calls WHERE ${where.join(" AND ")}`,
-      )
-      .get(...args);
+count(tokens) measured,sum(tokens) knownTokens FROM calls WHERE ${where.join(" AND ")}`;
+    return group
+      ? db
+          .prepare(
+            sql +
+              " GROUP BY key ORDER BY " +
+              (group === "day" ? "key DESC" : "calls DESC,key") +
+              " LIMIT 101",
+          )
+          .all(...args)
+      : db.prepare(sql).get(...args);
   }
-  return { record, summary };
+  function report(filters, group = "day") {
+    const rows = query(filters, group);
+    return {
+      total: query(filters),
+      rows: rows.slice(0, 100),
+      truncated: rows.length > 100,
+    };
+  }
+  return { record, summary: (filters) => query(filters), report };
 }

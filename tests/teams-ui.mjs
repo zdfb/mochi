@@ -1,3 +1,4 @@
+import { store } from "../server/runtime.mjs";
 import { chromium } from "playwright-core";
 import { start } from "../server/index.mjs";
 import fs from "node:fs";
@@ -6,6 +7,24 @@ import path from "node:path";
 import assert from "node:assert/strict";
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-team-ui-"));
 const calls = [];
+const fixture = store(home);
+const event = {
+  at: Date.now(),
+  project: "project-id",
+  room: "room-id",
+  member: "member-id",
+  provider: "pi",
+  account: "",
+  model: "原始模型-ID",
+  ms: 800,
+  ok: true,
+};
+fixture.usage.record(event);
+fixture.usage.record(
+  { ...event, model: "second", retry: true },
+  { input: 13, output: 2, usd: 0.002 },
+);
+fixture.close();
 const app = await start(0, home, async (_, a) => {
   calls.push(a);
   return "收到 " + a.name;
@@ -58,6 +77,35 @@ try {
   await send("again");
   await page.getByText("收到 Momo", { exact: true }).waitFor();
   assert.equal(calls[1].id, "Momo");
+  await click("用量统计");
+  await click("English");
+  const group = page.getByLabel("usage-group");
+  await group.selectOption("model");
+  await click("原始模型-ID");
+  await page.locator(".usage tbody tr").first().waitFor();
+  await page.waitForFunction(
+    () => document.querySelectorAll(".usage tbody tr").length === 1,
+  );
+  assert.equal(
+    await page.locator(".usageTotals b").nth(4).textContent(),
+    "Unknown",
+  );
+  assert.equal(
+    await page.locator(".usageTotals b").nth(5).textContent(),
+    "Unknown",
+  );
+  await group.selectOption("room");
+  await click("room-id");
+  await page.getByText("Clear filters", { exact: true }).click();
+  await group.selectOption("model");
+  await click("second");
+  await page.locator(".usageTotals").getByText("15", { exact: true }).waitFor();
+  await click("简体中文");
+  await page.getByText("重试调用", { exact: true }).first().waitFor();
+  await page
+    .locator(".usage tbody")
+    .getByText("second", { exact: true })
+    .waitFor();
   assert.deepEqual(errors, []);
   console.log("Template reuse and room routing passed");
 } finally {

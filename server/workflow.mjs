@@ -141,7 +141,15 @@ export function workflow(store, p, r, signal, call = invoke) {
       .map((m) => m.from + ": " + m.text.slice(-2500))
       .join("\n")
       .slice(-18000);
-  async function ask(key, prompt, dir = cwd(), thread, isolated = false, chat) {
+  async function ask(
+    key,
+    prompt,
+    dir = cwd(),
+    thread,
+    isolated = false,
+    chat,
+    retry = false,
+  ) {
     const a = member(key);
     check(a, "成员不存在");
     check((r.calls || 0) < p.budget, "已达频道调用上限，请调整项目预算");
@@ -176,7 +184,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     const request = intro + context + "\n当前任务：" + prompt;
     let answer;
     try {
-      answer = await call(dir, a, request, signal, chat, p.id, r.id);
+      answer = await call(dir, a, request, signal, chat, p.id, r.id, retry);
     } catch (error) {
       signal.throwIfAborted();
       const category = routeFailure(error);
@@ -232,6 +240,7 @@ export function workflow(store, p, r, signal, call = invoke) {
           : undefined,
         p.id,
         r.id,
+        true,
       );
     }
     signal.throwIfAborted();
@@ -577,6 +586,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     return res;
   }
   async function develop(t) {
+    const restarted = t.status === "failed";
     t.status = "running";
     t.startedAt = Date.now();
     delete t.finishedAt;
@@ -625,8 +635,18 @@ export function workflow(store, p, r, signal, call = invoke) {
         "\n交接记录 " +
         (t.handoff || "") +
         '\n仅返回 JSON {"files":{"相对路径":"完整文件内容"}}。不要直接写文件。';
-      const step = async (prompt) =>
-        parse(await ask(t.owner, work + "\n" + prompt, dir, "task-" + t.id));
+      const step = async (prompt, repeat = false) =>
+        parse(
+          await ask(
+            t.owner,
+            work + "\n" + prompt,
+            dir,
+            "task-" + t.id,
+            false,
+            undefined,
+            restarted || repeat,
+          ),
+        );
       const red = await step(
         "OpenSpec Apply + TDD，先只编写针对当前行为的失败测试。不要运行命令，平台负责执行各阶段。只输出 files 对象的 JSON。" +
           skill("tdd"),
@@ -641,6 +661,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       for (const phase of ["GREEN", "修正 1", "修正 2"]) {
         const next = await step(
           "只实现满足测试的最小代码，不得修改测试。失败输出 " + feedback,
+          phase !== "GREEN",
         );
         check(
           !Object.keys(next.files).some((k) => Object.hasOwn(red.files, k)),
