@@ -1,3 +1,4 @@
+import { setupPlan, setupFiles, scanProject, analyze } from "./onboarding.mjs";
 import { arrange } from "./groups.mjs";
 import { planRelease, publish, policy } from "./publish.mjs";
 import { changes, preview, restore } from "./checkpoints.mjs";
@@ -274,6 +275,17 @@ export async function start(
     if (action === "timeline") {
       check(typeof data.member === "string", "成员不存在");
       return db.usage.timeline(p.id, data.member);
+    }
+    if (action === "setupPlan") return setupPlan(p.root);
+    if (action === "setupFiles") {
+      check(
+        !restoring.has(p.root) && !p.rooms.some((x) => x.busy),
+        "请等待任务完成",
+      );
+      setupFiles(p.root, data);
+      p.info = await inspect(p.root);
+      save();
+      return true;
     }
     if (action === "initialize") {
       check(!p.rooms.some((x) => x.busy), "请等待任务完成");
@@ -553,6 +565,18 @@ export async function start(
     if (action === "files") return files(dir);
     if (action === "code") return code.handle(dir, r, data, p.previewCommand);
     if (action === "read") return read(dir, data.name);
+    let analysis;
+    if (action === "scanProject" || action === "analyze") {
+      analysis = await scanProject(db, p, r);
+      if (action === "scanProject") return analysis.view;
+      check(
+        data.confirmed === true &&
+          data.hash === analysis.view.hash &&
+          analysis.view.changes.length,
+        "请重新预览并确认",
+      );
+      check((r.calls || 0) < p.budget, "已达频道调用上限");
+    }
     check(!r.busy, "当前频道正在执行任务");
     const ctl = new AbortController();
     const flow = workflow(db, p, r, ctl.signal, agentRunner);
@@ -665,6 +689,7 @@ export async function start(
     }
     if (action === "startTask") allowDrop(r, data.task, data.target);
     const actions = {
+      analyze: () => analyze(db, p, r, analysis, ctl.signal, agentRunner, flow),
       startTask: () => flow.execute(data.task),
       chat: () =>
         flow.chat(

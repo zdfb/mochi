@@ -1,3 +1,4 @@
+import { Onboarding } from "./Onboarding";
 import { ProjectGroups } from "./ProjectGroups";
 import Checkpoints from "./Checkpoints";
 import { Timeline } from "./Timeline";
@@ -63,6 +64,7 @@ const stages = {
   merged: "已合并",
 };
 const ops = {
+  analyze: "项目分析",
   init: "创建工作树",
   chat: "等待回复",
   clarify: "分析需求",
@@ -826,15 +828,12 @@ function App({ resume }) {
                         {tr("发起新需求 ")}
                       </button>
                     )}
-                    <button
-                      className="pill"
-                      onClick={() => {
-                        draft(tr("请介绍一下当前项目的目录结构和主要功能。"));
-                        input.current?.focus();
-                      }}
-                    >
+                    <button className="pill" onClick={() => show("项目分析")}>
                       <FolderGit2 />
                       {tr("了解项目 ")}
+                    </button>
+                    <button className="pill" onClick={() => show("初始化向导")}>
+                      {tr("初始化向导")}
                     </button>
                     {!r.dm && (
                       <button className="pill" onClick={() => mention("all")}>
@@ -1570,7 +1569,10 @@ function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
           </button>
         ))}
         <hr />
-        <h4>{tr("当前工作区")}</h4>
+        <h4>
+          {tr("当前工作区")}
+          <button onClick={() => show("项目分析")}>{tr("项目分析")}</button>
+        </h4>
         <div className="card">
           <b>
             <GitBranch />
@@ -1882,6 +1884,10 @@ function Modal({
     [q, query] = useState(""),
     [path, root] = useState(""),
     [busy, wait] = useState(false);
+  if (modal === "初始化向导" || modal === "项目分析")
+    return (
+      <Onboarding {...{ p, r, act, show }} wizard={modal === "初始化向导"} />
+    );
   if (modal === "管理项目组合")
     return <ProjectGroups {...{ db, p, act, group }} choose={chooseGroup} />;
   if (modal === "Git 快照")

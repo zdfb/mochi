@@ -73,3 +73,14 @@ export function sessionView(db, state) {
     return true;
   };
 }
+export function analysisHistory(db) {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS analysis_index (room TEXT PRIMARY KEY, body TEXT NOT NULL)",
+  );
+  const get = db.prepare("SELECT body FROM analysis_index WHERE room=?");
+  const put = db.prepare("INSERT OR REPLACE INTO analysis_index VALUES(?,?)");
+  return {
+    get: (room) => new Map(JSON.parse(get.get(room)?.body || "[]")),
+    set: (room, index) => put.run(room, JSON.stringify([...index])),
+  };
+}

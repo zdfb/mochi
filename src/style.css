@@ -1044,3 +1044,24 @@ footer details[open] {
 .projectGroups .row {
   margin: 12px 0;
 }
+.onboarding code {
+  overflow-wrap: anywhere;
+}
+.onboarding pre {
+  max-height: 33vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.setupFile label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.setupFile input {
+  width: auto;
+}
+.onboarding .row {
+  margin-top: 14px;
+  justify-content: flex-end;
+}

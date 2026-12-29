@@ -1,4 +1,26 @@
 const english: Record<string, string> = {
+  项目分析: "Project analysis",
+  初始化向导: "Setup wizard",
+  "确认在项目根目录创建勾选的文件？":
+    "Create the selected files in the project root?",
+  "将预览内容发送给所示 CLI？可能产生费用。":
+    "Send the preview to this CLI? Charges may apply.",
+  未检测到项目标记: "No project markers",
+  "仅列出缺失项。请预览内容并选择要创建的文件。":
+    "Only missing files are listed. Preview and select files to create.",
+  没有需要创建的文件: "No files to create",
+  "本地检查不调用模型。确认后会发送以下片段，并在此频道发布分析结果。":
+    "Local checks do not call a model. Confirm to send the snippets and post results in this channel.",
+  个文件: "files",
+  项待处理: "changes",
+  本次: "This batch",
+  "最多扫描 10,000 个文件，每次分析最多 30 个源码或文档片段，每段最多 1,200 字符，长文件分批继续。请检查敏感内容。":
+    "Scans up to 10,000 files. Each batch includes up to 30 excerpts of up to 1,200 characters each. Long files continue in later batches. Check for sensitive content.",
+  没有待分析的变动: "No pending changes",
+  重新扫描: "Rescan",
+  跳过: "Skip",
+  创建所选文件: "Create selected files",
+  确认分析: "Confirm analysis",
   未配置验证命令: "No test command",
   普通目录: "Folder",
   "选择至少两个项目。每个目录独立管理 Git、测试命令、权限和合并结果。":
