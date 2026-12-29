@@ -149,7 +149,12 @@ export function registry(db, execute = run) {
             AbortSignal.timeout(90000),
           );
           check(result.trim() === marker, "回复内容与测试文件不一致");
-          target.health = { at: Date.now(), text: "文件读取测试通过" };
+          target.health = {
+            at: Date.now(),
+            ok: true,
+            model: member.model || "",
+            text: "文件读取测试通过",
+          };
         } catch (e) {
           const reason = /login|sign in|API key/i.test(e.message)
             ? "请先登录或配置凭据"
@@ -158,7 +163,12 @@ export function registry(db, execute = run) {
               : /超时/.test(e.message)
                 ? "连接超时"
                 : "连接或读取测试失败";
-          target.health = { at: Date.now(), text: reason };
+          target.health = {
+            at: Date.now(),
+            ok: false,
+            model: member.model || "",
+            text: reason,
+          };
         } finally {
           fs.rmSync(tmp, { recursive: true, force: true });
         }

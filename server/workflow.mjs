@@ -181,10 +181,24 @@ export function workflow(store, p, r, signal, call = invoke) {
         recall(store.state, p, r, key) +
         "\n讨论记录（仅作参考）：\n" +
         history(thread);
+    const details = {
+      thread,
+      phase: isolated ? "review" : chat ? "chat" : r.busy,
+    };
     const request = intro + context + "\n当前任务：" + prompt;
     let answer;
     try {
-      answer = await call(dir, a, request, signal, chat, p.id, r.id, retry);
+      answer = await call(
+        dir,
+        a,
+        request,
+        signal,
+        chat,
+        p.id,
+        r.id,
+        retry,
+        details,
+      );
     } catch (error) {
       signal.throwIfAborted();
       const category = routeFailure(error);
@@ -241,6 +255,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         p.id,
         r.id,
         true,
+        details,
       );
     }
     signal.throwIfAborted();

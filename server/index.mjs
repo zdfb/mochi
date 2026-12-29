@@ -69,6 +69,8 @@ export async function start(
   };
   const save = db.save;
   const tools = registry(db);
+  const calls = new Set();
+  let callRevision = 0;
   agentRunner ??= async (
     cwd,
     a,
@@ -78,6 +80,7 @@ export async function start(
     projectId,
     roomId,
     retry,
+    details = {},
   ) => {
     a = resolveAccount(state, a, projectId);
     const selected = tools.tool(a.provider);
@@ -85,45 +88,52 @@ export async function start(
       !selected.busy && selected.bin,
       "请先在 Agent 中心安装或配置 " + a.provider,
     );
-    return pool.schedule(async () => {
-      const at = Date.now();
-      let usage,
-        ok = false;
-      try {
-        const output = await invoke(
-          cwd,
-          { ...a, bin: selected.bin },
-          prompt,
-          signal,
-          {
-            ...chat,
-            ephemeral: !chat,
-            done(session, metrics) {
-              usage = metrics;
-              chat?.done(session, metrics);
+    const event = {
+      ...details,
+      project: projectId,
+      room: roomId,
+      member: a.id,
+      provider: a.provider,
+      account: a.account,
+      model: a.model,
+      retry,
+      status: "queued",
+      at: Date.now(),
+    };
+    calls.add(event);
+    try {
+      return await pool.schedule(async () => {
+        event.status = "running";
+        event.at = Date.now();
+        refresh();
+        let usage,
+          ok = false;
+        try {
+          const output = await invoke(
+            cwd,
+            { ...a, bin: selected.bin },
+            prompt,
+            signal,
+            {
+              ...chat,
+              ephemeral: !chat,
+              done(session, metrics) {
+                usage = metrics;
+                chat?.done(session, metrics);
+              },
             },
-          },
-        );
-        ok = true;
-        return output;
-      } finally {
-        db.usage.record(
-          {
-            at,
-            project: projectId,
-            room: roomId,
-            member: a.id,
-            provider: a.provider,
-            account: a.account,
-            model: a.model,
-            ms: Date.now() - at,
-            retry,
-            ok,
-          },
-          usage,
-        );
-      }
-    }, signal);
+          );
+          ok = true;
+          return output;
+        } finally {
+          db.usage.record({ ...event, ms: Date.now() - event.at, ok }, usage);
+          callRevision++;
+        }
+      }, signal);
+    } finally {
+      calls.delete(event);
+      refresh();
+    }
   };
   const available = {};
   for (const k of [...Object.keys(providers), "openspec", "git"])
@@ -225,6 +235,8 @@ export async function start(
       return {
         ...snapshot(state, data.view || { allRooms: true }, db.history),
         catalog,
+        calls: [...calls],
+        callRevision,
         available,
         skills,
         resources: pool.status(),
@@ -247,6 +259,10 @@ export async function start(
     }
     let p = state.projects.find((x) => x.id === data.project);
     check(p, "请先选择项目");
+    if (action === "timeline") {
+      check(typeof data.member === "string", "成员不存在");
+      return db.usage.timeline(p.id, data.member);
+    }
     if (action === "initialize") {
       check(!p.rooms.some((x) => x.busy), "请等待任务完成");
       p.info = await initialize(p.root);

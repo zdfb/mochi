@@ -10,8 +10,22 @@ CREATE INDEX IF NOT EXISTS calls_account ON calls(provider,account,at)`);
       .some((c) => c.name === "retry")
   )
     db.exec("ALTER TABLE calls ADD COLUMN retry INTEGER");
+  const columns = db.prepare("PRAGMA table_info(calls)").all();
+  for (const key of ["phase", "thread"])
+    if (!columns.some((c) => c.name === key))
+      db.exec("ALTER TABLE calls ADD COLUMN " + key + " TEXT");
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS calls_timeline ON calls(project,member,at DESC)",
+  );
+  function timeline(project, member) {
+    return db
+      .prepare(
+        "SELECT rowid id,at,room,provider,model,account,phase,thread,ms,ok,tokens,usd,retry FROM calls WHERE project=? AND member=? ORDER BY at DESC,rowid DESC LIMIT 30",
+      )
+      .all(project, member);
+  }
   const insert = db.prepare(
-    "INSERT INTO calls(at,project,room,member,provider,account,model,ms,ok,tokens,usd,retry) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO calls(at,project,room,member,provider,account,model,ms,ok,tokens,usd,retry,phase,thread) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
   );
   function record(event, usage) {
     const { at, project, room, member, provider, account, model, ms, ok } =
@@ -31,6 +45,8 @@ CREATE INDEX IF NOT EXISTS calls_account ON calls(provider,account,at)`);
       input === null || output === null ? null : input + output,
       number(usage?.usd ?? usage?.cost?.total),
       Number(!!event.retry),
+      event.phase || null,
+      event.thread || null,
     );
   }
   function query(filters, group) {
@@ -88,5 +104,5 @@ count(tokens) measured,sum(tokens) knownTokens FROM calls WHERE ${where.join(" A
       truncated: rows.length > 100,
     };
   }
-  return { record, summary: (filters) => query(filters), report };
+  return { record, timeline, summary: (filters) => query(filters), report };
 }

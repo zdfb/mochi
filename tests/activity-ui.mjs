@@ -1,0 +1,61 @@
+import { store, project } from "../server/runtime.mjs";
+import { chromium } from "playwright-core";
+import { start } from "../server/index.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-team-ui-"));
+const fixture = store(home),
+  p = project(home),
+  bin = path.join(home, "codex");
+fs.writeFileSync(
+  bin,
+  `#!/bin/sh
+i=0
+while [ ! -f release ] && [ "$i" -lt 100 ]; do sleep .1; i=$((i+1)); done
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":11,"output_tokens":4}}'
+`,
+  { mode: 0o700 },
+);
+fixture.state.tools = {
+  codex: {
+    versions: [],
+    custom: bin,
+    health: { at: Date.now(), ok: true, model: "", text: "文件读取测试通过" },
+  },
+};
+p.team.find((a) => a.id === p.lead).provider = "codex";
+fixture.state.projects.push(p);
+fixture.save();
+fixture.close();
+const app = await start(0, home, undefined, undefined, async () => 1);
+let browser, page;
+try {
+  browser = await chromium.launch({ channel: "chrome" });
+  page = await browser.newPage({ viewport: { width: 1360, height: 830 } });
+  page.setDefaultTimeout(5500);
+  page.on("pageerror", console.error);
+  await page.goto(app.url);
+  const input = page.locator(".composer textarea");
+  await input.fill("hello");
+  await input.press("Enter");
+  await page.locator(".member").filter({ hasText: "Momo" }).first().click();
+  const panel = page.locator(".memberHistory");
+  await panel.getByText("执行中", { exact: true }).waitFor();
+  assert.match(await panel.innerText(), /测试通过/);
+  fs.writeFileSync(path.join(home, "release"), "");
+  await panel.getByText("Tokens 15", { exact: false }).waitFor();
+  assert.match(await panel.innerText(), /待命/);
+  await panel.locator("button").first().click();
+  await panel.waitFor({ state: "hidden" });
+  console.log("Member activity and CLI timeline passed");
+} catch (e) {
+  console.log(await page?.locator("body").innerText());
+  throw e;
+} finally {
+  await browser?.close();
+  app.stop();
+  fs.rmSync(home, { recursive: true, force: true });
+}

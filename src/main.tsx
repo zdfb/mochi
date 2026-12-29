@@ -1,3 +1,5 @@
+import { Timeline } from "./Timeline";
+import { connection, work } from "../shared/activity.mjs";
 import { Appearance, Splitter, useAppearance } from "./Appearance";
 import { defaults } from "../shared/layout.mjs";
 import { tr } from "./locale";
@@ -301,25 +303,17 @@ function App() {
     act("room", { title: a.name, dm: a.id });
   }
   function activity(a) {
-    const channel = p.rooms.find(
-      (x) =>
-        x.pendingMembers?.includes(a.id) ||
-        x.tasks?.some((t) => t.owner === a.id && t.status === "running") ||
-        (x.busy === "review" &&
-          [
-            x.roster?.standards || p.standards || "Olli",
-            x.roster?.spec || p.spec || "Pip",
-          ].includes(a.id)) ||
-        (a.id === (x.roster?.lead || p.lead || "Momo") &&
-          ["init", "clarify", "propose"].includes(x.busy)),
-    );
-    return channel
-      ? ops[channel.busy] || "工作中"
-      : db.available[a.provider]
-        ? "待命"
-        : "未安装";
+    const live = work(db.calls || [], p.id, a);
+    if (live !== "待命") return live;
+    if (
+      p.rooms.some((x) =>
+        x.tasks?.some((t) => t.owner === a.id && t.status === "running"),
+      )
+    )
+      return "执行与测试";
+    return "待命";
   }
-  const busy = (a) => !["待命", "未安装"].includes(activity(a));
+  const busy = (a) => activity(a) !== "待命";
   const mention = (name) => {
     draft((v) => v + "@" + name + " ");
     input.current?.focus();
@@ -1158,7 +1152,7 @@ function Progress({ p, r, act, open, show }) {
     </div>
   );
 }
-function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
+function Panel({ db, panel, p, r, team, show, activity, act, reply, open }) {
   const [docs, setDocs] = useState<any>(),
     [name, pick] = useState(""),
     [body, set] = useState(""),
@@ -1196,11 +1190,7 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
         </button>
         {team.map((a) => (
           <button className="member" key={a.id} onClick={() => show(a.id)}>
-            <Face
-              who={a.id}
-              size={43}
-              active={activity(a) !== "待命" && activity(a) !== "未安装"}
-            />
+            <Face who={a.id} size={43} active={activity(a) !== "待命"} />
             <div>
               <b>
                 {a.name}
@@ -1211,7 +1201,10 @@ function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
                 {a.role}
               </small>
             </div>
-            <span>{tr(activity(a))}</span>
+            <span>
+              {tr(activity(a))}
+              <small>{tr(connection(db.catalog, a).status)}</small>
+            </span>
           </button>
         ))}
         <hr />
@@ -1527,14 +1520,15 @@ function Modal({
       <div className="center">
         <Face who={a.id} size={100} />
         <h2>{a.name}</h2>
-        <p>
-          {a.role} · {labels[a.provider]} · {tr(activity(a))}
-        </p>
+        <p>{a.role}</p>
         <button className="primary" onClick={() => dm(a)}>
           <MessagesSquare />
           {tr("发送私信 ")}
         </button>
-        <button onClick={() => show("项目设置")}>{tr("配置成员")}</button>
+        <button onClick={() => show(r.roster ? "频道团队" : "项目设置")}>
+          {tr("配置成员")}
+        </button>
+        <Timeline {...{ db, p, a, api, labels, ops, activity, go }} />
       </div>
     );
   if (modal === "办公室")
