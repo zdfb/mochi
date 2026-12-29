@@ -377,7 +377,7 @@ export function workflow(store, p, r, signal, call = invoke) {
   }
   async function validate() {
     await open(cwd(), "validate", r.slug, "--strict");
-    plan(artifacts(r)["tasks.md"], p);
+    r.preview = plan(artifacts(r)["tasks.md"], p);
   }
   async function approve(hash) {
     check(r.stage === "approve", "请先生成方案");
@@ -386,6 +386,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     await validate();
     check(hash === fingerprint(r), "校验期间文件发生变化");
     r.tasks = plan(artifacts(r)["tasks.md"], p);
+    delete r.preview;
     await git(cwd(), "add", "openspec", "STANDARDS.md");
     await git(
       cwd(),
@@ -441,6 +442,8 @@ export function workflow(store, p, r, signal, call = invoke) {
   }
   async function develop(t) {
     t.status = "running";
+    t.startedAt = Date.now();
+    delete t.finishedAt;
     t.error = "";
     t.logs = [];
     t.files = Object.create(null);
@@ -548,6 +551,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       t.status = "verified";
     } catch (e) {
       t.status = "failed";
+      t.finishedAt = Date.now();
       t.error = e.message;
       throw e;
     } finally {
@@ -565,10 +569,12 @@ export function workflow(store, p, r, signal, call = invoke) {
     } catch (e) {
       await git(cwd(), "cherry-pick", "--abort").catch(() => {});
       t.status = "failed";
+      t.finishedAt = Date.now();
       t.error = e.message;
       throw e;
     }
     t.status = "done";
+    t.finishedAt = Date.now();
     const name = specRoot(r) + "/tasks.md";
     if (!t.repair) {
       write(
@@ -583,9 +589,22 @@ export function workflow(store, p, r, signal, call = invoke) {
       task: t.id,
     });
   }
-  async function execute() {
+  async function execute(only) {
     check(r.stage === "implement" && p.command, "请先在项目设置填写验证命令");
     guard();
+    if (only != null) {
+      const task = r.tasks.find((t) => t.id === only);
+      check(
+        task &&
+          ["ready", "failed"].includes(task.status) &&
+          task.deps.every((d) => r.tasks[d - 1].status === "done"),
+        "不可执行的任务",
+      );
+      await develop(task);
+      signal.throwIfAborted();
+      await integrate(task);
+      if (r.tasks.some((t) => t.status !== "done")) return;
+    }
     while (r.tasks.some((t) => t.status !== "done")) {
       signal.throwIfAborted();
       for (const t of r.tasks.filter((t) => t.status === "verified"))

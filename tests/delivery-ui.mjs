@@ -72,6 +72,15 @@ try {
   await page.getByText("数字 · 推荐").click();
   await click("提交本轮回答");
   await click("确认需求并生成方案");
+  await click("任务看板");
+  const drag = () =>
+    page
+      .locator(".workCard")
+      .first()
+      .dragTo(page.locator("[data-lane=running]"));
+  await drag();
+  await page.getByText(/请先完成规格审批/).click();
+  await page.locator("[aria-label=返回频道]").click();
   await click("审核规格");
   await page
     .locator("textarea.editor")
@@ -80,7 +89,17 @@ try {
     );
   await click("保存修改");
   await click("批准实施");
-  await click("执行任务并审查");
+  await page.getByText("执行任务并审查", { exact: true }).first().waitFor();
+  await click("任务看板");
+  await drag();
+  await page.locator("[data-lane=done] .workCard").waitFor();
+  await click("依赖图");
+  await page.locator(".graph").waitFor();
+  await click("列表");
+  await page.locator(".boardList .workCard").waitFor();
+  await click("时间线");
+  await page.locator(".timeline").waitFor();
+  await page.locator("[aria-label=返回频道]").click();
   await page.locator("[title=任务]").click();
   await page.locator(".graph").waitFor();
   await click("验收并归档");

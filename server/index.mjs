@@ -1,3 +1,5 @@
+import { allowDrop } from "../shared/board.mjs";
+import { plan } from "./workflow.mjs";
 import { inspect, files, initialize } from "./folders.mjs";
 import { registry } from "./agents.mjs";
 import { invoke } from "./runtime.mjs";
@@ -293,6 +295,13 @@ export async function start(port = 0, home, agentRunner) {
       else {
         check(Object.hasOwn(artifacts(r), data.name), "规格不存在");
         write(dir, "openspec/changes/" + r.slug + "/" + data.name, text);
+        if (data.name === "tasks.md") {
+          try {
+            r.preview = plan(text, p);
+          } catch {
+            r.preview = [];
+          }
+        }
       }
       save();
       return true;
@@ -349,13 +358,16 @@ export async function start(port = 0, home, agentRunner) {
     if (action === "reopen") {
       check(r.approved && !r.final, "当前不允许重新审批");
       r.approved = null;
+      r.preview = r.tasks?.filter((t) => t.status !== "done");
       r.stage = "approve";
       r.reviews = {};
       r.tasks = [];
       flow.say("system", "重新审核。已提交代码保留，请更新未完成的任务。");
       return true;
     }
+    if (action === "startTask") allowDrop(r, data.task, data.target);
     const actions = {
+      startTask: () => flow.execute(data.task),
       chat: () => flow.chat(text, thread),
       init: () => {
         check(!r.dm && !r.cwd && text.trim(), "请在未绑定变更的频道发起需求");

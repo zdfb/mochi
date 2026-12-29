@@ -1,0 +1,97 @@
+.board {
+  grid-column: 2/-1;
+  min-width: 0;
+}
+.boardTools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.boardTools input,
+.boardTools select {
+  width: auto;
+  max-width: 210px;
+  margin: 0;
+}
+.boardBody {
+  overflow: auto;
+  padding: 18px 24px;
+  flex: 1;
+}
+.boardBody p,
+.board small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lanes {
+  display: flex;
+  gap: 16px;
+  min-height: 80%;
+  padding-top: 8px;
+}
+.lanes section {
+  flex: 1 0 235px;
+  max-width: 340px;
+  border-radius: 16px;
+  background: var(--nav);
+  padding: 14px;
+}
+.workCard {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  margin-top: 12px;
+  padding: 12px;
+  cursor: grab;
+  overflow-wrap: anywhere;
+}
+.workCard > button {
+  display: grid;
+  text-align: left;
+  white-space: normal;
+  padding: 3px;
+  width: 100%;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.workCard .row {
+  font-size: 12px;
+}
+.boardList .workCard {
+  display: grid;
+  grid-template-columns: 1fr minmax(180px, 30%);
+  align-items: center;
+  gap: 8px;
+}
+.timeline {
+  padding: 12px 0;
+}
+.timeline > div {
+  background: var(--nav);
+  border-radius: 12px;
+  overflow: hidden;
+  margin: 4px 0;
+}
+.timeline i {
+  display: block;
+  min-width: 4px;
+  height: 12px;
+  border-radius: 10px;
+  background: var(--green);
+}
+@media (max-width: 730px) {
+  .board header {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .board header strong {
+    display: none;
+  }
+  .boardList .workCard {
+    display: block;
+  }
+}

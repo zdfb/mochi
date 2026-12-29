@@ -1,3 +1,4 @@
+import Board from "./Board";
 import Graph, { statusText } from "./Graph";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -51,6 +52,7 @@ const ops = {
   propose: "撰写方案",
   approve: "校验规格",
   execute: "执行与测试",
+  startTask: "执行单项任务",
   review: "独立审查",
   archive: "归档",
   merge: "合并",
@@ -81,6 +83,7 @@ async function api(action: string, data: any = {}) {
 }
 function App() {
   const [db, setDB] = useState<any>({ projects: [] }),
+    [board, setBoard] = useState(false),
     [selected, select] = useState(localStorage.room || ""),
     [modal, show] = useState(""),
     [panel, open] = useState(innerWidth > 1020 ? "团队" : ""),
@@ -178,6 +181,7 @@ function App() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   function go(id) {
+    setBoard(false);
     if (draftKey && text) localStorage.setItem(draftKey, text);
     localStorage.room = id;
     select(id);
@@ -274,6 +278,17 @@ function App() {
           <Settings2 />
           Agent 中心
         </button>
+        <button
+          disabled={!p}
+          className={board ? "selected" : ""}
+          onClick={() => {
+            setBoard(!board);
+            toggle(false);
+          }}
+        >
+          <ListChecks />
+          {board ? "返回聊天" : "任务看板"}
+        </button>
         <button disabled={!p} onClick={() => show("办公室")}>
           <House />
           小队办公室
@@ -343,7 +358,22 @@ function App() {
         </div>
       </nav>
       {mobile && <div className="shade" onClick={() => toggle(false)} />}
-      {welcome ? (
+      {board && p ? (
+        <Board
+          p={p}
+          act={act}
+          close={() => setBoard(false)}
+          select={(id, task) => {
+            go(id);
+            open("任务");
+            requestAnimationFrame(() =>
+              document
+                .getElementById("task-" + task)
+                ?.scrollIntoView({ block: "nearest" }),
+            );
+          }}
+        />
+      ) : welcome ? (
         <main className="center">
           <Squad />
           <h1>欢迎来到 Mochi</h1>

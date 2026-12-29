@@ -6,7 +6,13 @@ export const statusText = {
   verified: "已验证",
   done: "已集成",
 };
-export default function Graph({ tasks }) {
+export default function Graph({
+  tasks,
+  onSelect = undefined,
+}: {
+  tasks: any[];
+  onSelect?: (id: number) => void;
+}) {
   const levels: number[] = [],
     rows: number[] = [];
   const nodes = tasks.map((t) => {
@@ -73,9 +79,11 @@ export default function Graph({ tasks }) {
             title={n.title}
             className={n.status}
             onClick={() =>
-              document
-                .getElementById("task-" + n.id)
-                ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+              onSelect
+                ? onSelect(n.id)
+                : document
+                    .getElementById("task-" + n.id)
+                    ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
             }
           >
             <Face who={n.owner} active={n.status === "running"} size={32} />
