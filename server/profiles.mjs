@@ -1,3 +1,6 @@
+import { keyVariables } from "../shared/keychain.mjs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
 import { check, id } from "./runtime.mjs";
@@ -27,7 +30,16 @@ export function addAccount(state, key, item, value) {
     !accounts.some((a) => a.name === name || a.directory === directory),
     "账号名或配置目录已添加",
   );
+  const keychain = String(value.keychain || "").trim();
+  check(
+    !keychain ||
+      (Object.hasOwn(keyVariables, key) &&
+        /^[a-zA-Z0-9._@-]{1,64}$/.test(keychain) &&
+        !/^sk-/i.test(keychain)),
+    "请填写钥匙串账号标识，禁止填写密钥",
+  );
   accounts.push({
+    ...(keychain ? { keychain } : {}),
     id: id(),
     name,
     directory,
@@ -77,4 +89,39 @@ export function resolveAccount(state, member, project) {
     env,
     model: provider === "dsh" ? "" : model || profile.model,
   };
+}
+async function lookup(service, account) {
+  const { stdout } = await promisify(execFile)(
+    "/usr/bin/security",
+    ["find-generic-password", "-s", service, "-a", account, "-w"],
+    { timeout: 30000, maxBuffer: 16384 },
+  );
+  return stdout.replace(/\r?\n$/, "");
+}
+export async function executionAccount(
+  state,
+  member,
+  project,
+  fetchSecret = lookup,
+) {
+  const resolved = resolveAccount(state, member, project);
+  const reference =
+    member.account &&
+    state.tools?.[member.provider]?.accounts?.find(
+      (a) => a.id === member.account,
+    )?.keychain;
+  if (!reference) return resolved;
+  const variable = keyVariables[member.provider];
+  check(variable && resolved.env, "不支持此凭据类型");
+  try {
+    const secret = await fetchSecret(
+      "local.mochi.desktop." + member.provider,
+      reference,
+    );
+    check(secret && !/[\0\r\n]/.test(secret), "凭据无效");
+    resolved.env[variable] = secret;
+    return resolved;
+  } catch {
+    throw Error("无法读取钥匙串，请核对服务名、账号和访问权限");
+  }
 }

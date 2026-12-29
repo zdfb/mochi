@@ -1,3 +1,4 @@
+import { keyVariables } from "../shared/keychain.mjs";
 import Gateway from "./Gateway";
 import SkillCenter from "./SkillCenter";
 import { recommend, modes } from "../shared/delivery.mjs";
@@ -2250,6 +2251,65 @@ function Modal({
       )}
       {(modal === "项目设置" || scoped) && (
         <>
+          {!scoped && (
+            <details>
+              <summary>{tr("可选项目配置")} · mochi.config.json</summary>
+              <small>
+                {tr(
+                  "导出已保存的并发、预算、临时成员和工具上限。导入仅填入表单，保存设置后生效。",
+                )}
+              </small>
+              <div className="row">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const view = await act("projectConfig", { op: "preview" });
+                    if (
+                      view &&
+                      confirm(
+                        tr("写入已保存的配置？") +
+                          "\n" +
+                          p.root +
+                          "/" +
+                          view.name +
+                          "\n" +
+                          (view.original ? view.original + " → \n" : "") +
+                          view.body,
+                      )
+                    ) {
+                      if (
+                        await act("projectConfig", {
+                          op: "write",
+                          confirmed: true,
+                          hash: view.hash,
+                        })
+                      )
+                        alert(tr("配置已导出"));
+                    }
+                  }}
+                >
+                  {tr("导出已保存配置")}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const view = await act("projectConfig", { op: "read" });
+                    if (
+                      view &&
+                      confirm(
+                        tr("将以下配置填入表单？") +
+                          "\n" +
+                          JSON.stringify(view.values, null, 2),
+                      )
+                    )
+                      update({ ...cfg, ...view.values });
+                  }}
+                >
+                  {tr("读取项目配置")}
+                </button>
+              </div>
+            </details>
+          )}
           {scoped && (
             <p>
               {r.approved
@@ -2932,6 +2992,11 @@ function Accounts({ t, db, change }) {
                   : tr("所有项目")}{" "}
                 · {x.directory}
               </small>
+              {x.keychain && (
+                <small>
+                  Keychain · {x.keychain} · {keyVariables[t.key]}
+                </small>
+              )}
               <AccountUsage provider={t.key} account={x.id} />
               <small>
                 {x.health
@@ -2988,6 +3053,15 @@ function Accounts({ t, db, change }) {
             />
             {t.key !== "dsh" && (
               <input name="model" placeholder={tr("默认模型 ID（可选）")} />
+            )}
+            {keyVariables[t.key] && (
+              <label>
+                {tr("钥匙串账号标识（可选，不要填写密钥）")}
+                <input name="keychain" maxLength={64} autoComplete="off" />
+                <small>
+                  local.mochi.desktop.{t.key} → {keyVariables[t.key]}
+                </small>
+              </label>
             )}
             <select name="project" aria-label={tr("账号适用范围")}>
               <option value="">{tr("所有项目")}</option>

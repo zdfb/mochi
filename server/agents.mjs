@@ -1,4 +1,4 @@
-import { addAccount, resolveAccount } from "./profiles.mjs";
+import { addAccount, executionAccount } from "./profiles.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -131,7 +131,7 @@ export function registry(db, execute = run) {
           ? item.accounts?.find((a) => a.id === value)
           : item;
         check(target, "账号不存在");
-        const member = resolveAccount(
+        const member = await executionAccount(
           db.state,
           { provider: key, bin: current.bin, account: value },
           target.project,

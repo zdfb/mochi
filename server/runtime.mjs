@@ -1,3 +1,4 @@
+import { keyVariables } from "../shared/keychain.mjs";
 import { portraits } from "./portraits.mjs";
 import { gateway } from "./gateway.mjs";
 import { skillCenter } from "./skills.mjs";
@@ -150,6 +151,49 @@ export const providers = {
   pi: (p) => ["pi", "--no-session", "--tools", "read,grep,find,ls", "-p", p],
 };
 export async function invoke(cwd, member, prompt, signal, chat) {
+  const secrets = [
+    member.env?.[keyVariables[member.provider]],
+    member.env?.MOCHI_MCP_TOKEN,
+  ].filter(Boolean);
+  if (!secrets.length) return executeCli(cwd, member, prompt, signal, chat);
+  const clean = (text) =>
+    secrets.reduce((out, key) => out.replaceAll(key, "[redacted]"), text);
+  let tail = "";
+  const guarded = chat && {
+    ...chat,
+    emit(chunk) {
+      tail = clean(tail + chunk);
+      let keep = 0;
+      for (const key of secrets) {
+        for (let n = Math.min(key.length - 1, tail.length); n > keep; n--) {
+          if (tail.endsWith(key.slice(0, n))) {
+            keep = n;
+            break;
+          }
+        }
+      }
+      const split = tail.length - keep;
+      if (split) chat.emit?.(tail.slice(0, split));
+      tail = tail.slice(split);
+    },
+    done(session, usage) {
+      if (tail) chat.emit?.(clean(tail));
+      chat.done(
+        typeof session === "string" && clean(session) === session
+          ? session
+          : undefined,
+        usage,
+      );
+    },
+  };
+  try {
+    return clean(await executeCli(cwd, member, prompt, signal, guarded));
+  } catch (e) {
+    signal?.throwIfAborted();
+    throw Error(clean(e.message));
+  }
+}
+async function executeCli(cwd, member, prompt, signal, chat) {
   const make = providers[member.provider];
   check(Object.hasOwn(providers, member.provider), "未知 Agent");
   check(Buffer.byteLength(prompt) < 250000, "上下文过大，请拆分变更");

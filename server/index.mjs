@@ -1,3 +1,4 @@
+import { projectConfig } from "./project-config.mjs";
 import { fetchSkill } from "./skills.mjs";
 import { repairScope } from "./review.mjs";
 import { coordination, setDependencies, syncBase } from "./coordination.mjs";
@@ -10,7 +11,7 @@ import { changes, preview, restore } from "./checkpoints.mjs";
 import { preferences } from "../shared/layout.mjs";
 import { snapshot, search } from "./history.mjs";
 import { roster, template, staffing } from "./teams.mjs";
-import { resolveAccount } from "./profiles.mjs";
+import { resolveAccount, executionAccount } from "./profiles.mjs";
 import { notify } from "./alerts.mjs";
 import { createHmac } from "node:crypto";
 import { workbench } from "./code.mjs";
@@ -136,6 +137,9 @@ export async function start(
     try {
       return await pool.schedule(
         async () => {
+          signal?.throwIfAborted();
+          a = await executionAccount(state, a, projectId);
+          signal?.throwIfAborted();
           event.status = "running";
           event.at = Date.now();
           refresh();
@@ -361,6 +365,7 @@ export async function start(
       return db.usage.timeline(p.id, data.member);
     }
     requireRoot(p);
+    if (action === "projectConfig") return projectConfig(p, data);
     if (action === "setupPlan") {
       p.info = await inspect(p.root);
       requireRoot(p);

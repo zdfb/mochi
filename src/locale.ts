@@ -1,4 +1,14 @@
 const english: Record<string, string> = {
+  "钥匙串账号标识（可选，不要填写密钥）":
+    "Keychain account reference (optional, never enter a secret)",
+  读取项目配置: "Read project settings",
+  "将以下配置填入表单？": "Load these settings into the form?",
+  导出已保存配置: "Export saved settings",
+  配置已导出: "Settings exported",
+  "写入已保存的配置？": "Write saved settings?",
+  "导出已保存的并发、预算、临时成员和工具上限。导入仅填入表单，保存设置后生效。":
+    "Export saved concurrency, budget, temporary member and tool limits. Imported settings apply after saving the form.",
+  可选项目配置: "Optional project settings",
   "场景加载失败，仍可通过成员列表互动。":
     "Scene unavailable. The member list is still accessible.",
   点击成员查看动态或私信: "Select a member for activity or a direct message",
