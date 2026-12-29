@@ -1,3 +1,4 @@
+import { attachments } from "./attachments.mjs";
 import { keyVariables } from "../shared/keychain.mjs";
 import { portraits } from "./portraits.mjs";
 import { gateway } from "./gateway.mjs";
@@ -194,6 +195,8 @@ export async function invoke(cwd, member, prompt, signal, chat) {
   }
 }
 async function executeCli(cwd, member, prompt, signal, chat) {
+  if (chat?.images?.length && member.provider === "dsh")
+    throw Error("DSH headless 不支持图片附件");
   const make = providers[member.provider];
   check(Object.hasOwn(providers, member.provider), "未知 Agent");
   check(Buffer.byteLength(prompt) < 250000, "上下文过大，请拆分变更");
@@ -341,6 +344,9 @@ function initializeStore(db, home, legacy) {
         }
     }
   save();
+  const workspaceView = sessionView(db, state);
+  const media = attachments(db);
+  media.prune(state);
   const mcp = gateway(db);
   return {
     mcp,
@@ -348,10 +354,11 @@ function initializeStore(db, home, legacy) {
     state,
     save,
     history,
+    attachments: media,
     portraits: portraits(db),
     skillCenter: skillCenter(db),
     analysis: analysisHistory(db),
-    workspaceView: sessionView(db, state),
+    workspaceView,
     usage: ledger(db),
     sessions,
     close: () => {

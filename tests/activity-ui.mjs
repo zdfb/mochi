@@ -12,6 +12,7 @@ const fixture = store(home),
 fs.writeFileSync(
   bin,
   `#!/bin/sh
+printf '%s\n' "$@" > cli-args
 i=0
 while [ ! -f release ] && [ "$i" -lt 100 ]; do sleep .1; i=$((i+1)); done
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}'
@@ -55,6 +56,36 @@ try {
     .waitFor();
   assert.equal(await input.inputValue(), "");
   await page.locator("aside header button").first().click();
+  const picker = page.locator(".attach input");
+  const chips = page.locator(".composer .attachmentList");
+  await picker.setInputFiles({
+    name: "notes.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("@all private-doc-42"),
+  });
+  await chips.getByText(/notes.md/).click();
+  await chips
+    .locator("dialog pre")
+    .getByText(/private-doc-42/)
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await picker.setInputFiles({
+    name: "star.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  await chips.getByText(/star.png/).click();
+  await chips.locator("dialog img").waitFor();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  await page.reload();
+  await chips.getByText(/notes.md/).waitFor();
+  await chips.getByText(/star.png/).waitFor();
+  await chips.locator("span").last().locator("button").last().click();
+  await chips.getByText(/star.png/).waitFor({ state: "hidden" });
   await input.fill("hello");
   await input.press("Enter");
   await input.fill("revised scope");
@@ -66,8 +97,16 @@ try {
   const panel = page.locator(".memberHistory");
   await panel.getByText("执行中", { exact: true }).waitFor();
   assert.match(await panel.innerText(), /测试通过/);
+  await page
+    .locator(".msg .attachmentList")
+    .getByText(/notes.md/)
+    .waitFor();
   fs.writeFileSync(path.join(home, "release"), "");
   await panel.getByText("Tokens 15", { exact: false }).waitFor();
+  assert.match(
+    fs.readFileSync(path.join(home, "cli-args"), "utf8"),
+    /private-doc-42/,
+  );
   assert.match(await panel.innerText(), /待命/);
   await panel.locator("button").first().click();
   await panel.waitFor({ state: "hidden" });

@@ -1,6 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { tr } from "./locale";
 
+const prefix = "\u0000mochi-attachments:";
+function unpack(value: string): { text: string; files: any[] } {
+  if (value.startsWith(prefix)) {
+    try {
+      const data = JSON.parse(value.slice(prefix.length));
+      if (
+        typeof data.text === "string" &&
+        Array.isArray(data.files) &&
+        data.files.every(
+          (f) => typeof f?.name === "string" && typeof f.id === "string",
+        )
+      )
+        return data;
+    } catch {}
+  }
+  return { text: value, files: [] };
+}
+function pack(text: string, files: any[]) {
+  return files.length || text.startsWith(prefix)
+    ? prefix + JSON.stringify({ text, files })
+    : text;
+}
 export function useRoomDraft(api, room, thread, warn) {
   const [buffer, set] = useState({ key: "", value: "" });
   const session = useMemo(() => {
@@ -61,17 +83,48 @@ export function useRoomDraft(api, room, thread, warn) {
       };
     }
     function sent(value) {
-      if (value !== current) return;
-      current = "";
+      const prior = current;
+      if (value !== current) {
+        const submitted = unpack(value),
+          next = unpack(current);
+        if (!submitted.files.length) return;
+        current = pack(
+          next.text,
+          next.files.filter((f) => !submitted.files.some((s) => s.id === f.id)),
+        );
+      } else current = "";
+      const updated = current;
       clearTimeout(timer);
       pending = true;
       flush();
       set((old) =>
-        old.key === key && old.value === value ? { key, value: "" } : old,
+        old.key === key && old.value === prior ? { key, value: updated } : old,
       );
     }
     return { key, draft, sent, mount };
   }, [room, thread]);
   useEffect(session.mount, [session]);
-  return { ...session, text: buffer.key === session.key ? buffer.value : "" };
+  const raw = buffer.key === session.key ? buffer.value : "";
+  const { text, files } = unpack(raw);
+  function draft(
+    update: string | ((v: string) => string),
+    attachments?: any[],
+  ) {
+    session.draft((value) => {
+      const prior = unpack(value);
+      return pack(
+        typeof update === "function" ? update(prior.text) : update,
+        attachments ?? prior.files,
+      );
+    });
+  }
+  function add(ref) {
+    session.draft((value) => {
+      const prior = unpack(value);
+      if (prior.files.length >= 4 || prior.files.some((x) => x.id === ref.id))
+        return value;
+      return pack(prior.text, [...prior.files, ref]);
+    });
+  }
+  return { draft, text, files, add, sent: () => session.sent(raw) };
 }

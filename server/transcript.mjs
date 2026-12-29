@@ -108,7 +108,7 @@ CREATE INDEX IF NOT EXISTS transcript_questions ON transcript(room,seq) WHERE js
       ),
     );
   }
-  function fork(r, copy, id) {
+  function fork(r, copy, id, inherit) {
     const hit = find(r, id);
     if (!hit || hit.message.pending) throw Error("消息不可用");
     const args = [r.id, hit.seq];
@@ -121,6 +121,7 @@ CREATE INDEX IF NOT EXISTS transcript_questions ON transcript(room,seq) WHERE js
           filter,
       ).run(copy.id, ...args),
     );
+    if (inherit) changes.push(inherit);
     sizes.set(copy, count);
   }
   function page(r, view) {

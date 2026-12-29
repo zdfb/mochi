@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { options } from "../shared/capabilities.mjs";
 import { randomUUID } from "node:crypto";
@@ -173,21 +176,57 @@ export async function cliChat(run, cwd, bin, member, prompt, signal, chat) {
     chat.session ||
     (provider === "pi" && !chat.ephemeral ? randomUUID() : undefined);
   const events = cliEvents(provider, chat.emit);
+  let dir;
   try {
-    await run(
-      cwd,
-      bin,
-      cliArgs(provider, prompt, session, member.model, member, !chat.session),
-      {
-        signal,
-        env: member.env,
-        onData: events.feed,
-      },
+    const args = cliArgs(
+      provider,
+      prompt,
+      session,
+      member.model,
+      member,
+      !chat.session,
     );
+    let input;
+    if (chat.images?.length) {
+      if (provider === "claude") {
+        args.splice(-2, 2, "--input-format", "stream-json");
+        const content = chat.images.map(({ type, body }) => ({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: type,
+            data: body.toString("base64"),
+          },
+        }));
+        content.push({ type: "text", text: prompt });
+        input =
+          JSON.stringify({ type: "user", message: { role: "user", content } }) +
+          "\n";
+      } else {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-media-"));
+        for (const [i, { type, body }] of chat.images.entries()) {
+          const filename = path.join(
+            dir,
+            i + (type === "image/png" ? ".png" : ".jpg"),
+          );
+          fs.writeFileSync(filename, body, { mode: 0o600, flag: "wx" });
+          if (provider === "pi") args.splice(-1, 0, "@" + filename);
+          else args.splice(-2, 0, "--image", filename);
+        }
+      }
+    }
+    await run(cwd, bin, args, {
+      input,
+      signal,
+      env: member.env,
+      onData: events.feed,
+    });
   } catch (error) {
     signal?.throwIfAborted();
     events.end();
     throw error;
+  } finally {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
   }
   const result = events.end();
   if (!result.text.trim()) throw Error("CLI 未返回可展示的消息");

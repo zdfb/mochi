@@ -334,6 +334,10 @@ const english: Record<string, string> = {
     "Message your team. @ members or groups, # files, / commands…",
   "⌥ ↑ / ↓ 浏览当前对话中已加载的发送历史":
     "⌥ ↑ / ↓ Browse loaded messages you sent in this conversation",
+  添加附件: "Attach a file",
+  请查看附件: "Please review the attachments",
+  "图片最大 360 KB，文档最大 64 KiB":
+    "Images up to 360 KB, documents up to 64 KiB",
   "组:": "Group:",
   负责人协调: "Lead coordinates",
   仅提及: "Mentions only",

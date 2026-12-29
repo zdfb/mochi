@@ -21,3 +21,4 @@
 - tests/v2.test.mjs 验证圆桌并行、优先纠偏的先后顺序、暂停时追加、停止、旧队列迁移及重启保留。tests/activity-ui.mjs 验证快速输入下一条纠偏、暂停和移除。运行中的 CLI 仅支持停止，纠偏从下一轮生效。
 - tests/delivery-ui.mjs 验证引用、编辑重发草稿、固定、按原问题换人和重试、确认转入独立任务频道、合并后定位原消息且代码保留。Q43 已与 v2-git Q35 联验，代码恢复须独立预览、确认。
 - Q42 部分验证。tests/activity-ui.mjs 覆盖 @ 成员、# 文件名补全（插入相对路径，不上传内容）、/diff 面板切换和 ⌥ ↑ / ↓ 在当前频道或子讨论已加载的本人消息间浏览并恢复草稿。tests/v2.test.mjs 覆盖反引号内的 @all 文件名不触发广播。图片和文档附件仍待实现。
+- Q42 附件实现和限制见 docs/chat-attachments.md。tests/attachments.test.mjs 验证频道隔离、队列重启、重放、分叉范围、废弃文件回收和 CLI 错误清理。tests/activity-ui.mjs 在 Chrome 验证文档和图片预览、刷新恢复、移除及模拟 Codex 进程接收正文。tests/live-images.mjs 的真实 Codex 三图识别首次 90 秒超时，延长到 240 秒后通过。Claude Code 当前模型不可用，Pi 未登录，仍需真实验证。DSH headless 收到图片明确失败。

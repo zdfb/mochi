@@ -1143,3 +1143,56 @@ footer details[open] {
   text-align: left;
   overflow-wrap: anywhere;
 }
+.attach {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 30px;
+  height: 30px;
+}
+.attach input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.attach:focus-within {
+  outline: 2px solid currentColor;
+}
+.attachmentList {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.attachmentList > span {
+  display: flex;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.attachmentList button {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-width: 0;
+}
+.attachmentList dialog {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: inherit;
+  max-height: 75vh;
+  max-width: 75vw;
+}
+.attachmentList dialog::backdrop {
+  background: #121b2155;
+}
+.attachmentList img {
+  max-width: 68vw;
+  max-height: 60vh;
+}
+.attachmentList pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+import { Attach, AttachmentList } from "./Attachments";
 import ChatInput from "./ChatInput";
 import { keyVariables } from "../shared/keychain.mjs";
 import Gateway from "./Gateway";
@@ -186,7 +187,13 @@ function App({ resume }) {
   const view = useRef<any>(null),
     generation = useRef(0);
   view.current = { room: selected, thread, ...cursor };
-  const { draft, text, sent } = useRoomDraft(api, r?.id, thread, warn);
+  const {
+    draft,
+    text,
+    sent,
+    files: attachments,
+    add: addAttachment,
+  } = useRoomDraft(api, r?.id, thread, warn);
   const roomId = r?.id;
   const [groupId, setGroup] = useState(resume?.group || "");
   const group = db.groups?.find(
@@ -371,9 +378,15 @@ function App({ resume }) {
     input.current?.focus();
   };
   async function send(action = "chat") {
-    if (!text.trim()) return;
-    if (await act(action, { text, thread })) {
-      sent(text);
+    if (!text.trim() && !attachments.length) return;
+    if (
+      await act(action, {
+        text: text.trim() ? text : tr("请查看附件"),
+        thread,
+        attachments,
+      })
+    ) {
+      sent();
       if (view.current.room === selected && view.current.thread === thread)
         page({});
     }
@@ -869,6 +882,7 @@ function App({ resume }) {
                       >
                         {m.text}
                       </Markdown>
+                      <AttachmentList files={m.attachments} act={act} />
                       {!m.pending && (
                         <details className="message-tools">
                           <summary>
@@ -910,7 +924,7 @@ function App({ resume }) {
                           </button>
                           <button
                             onClick={() => {
-                              draft(m.text);
+                              draft(m.text, m.attachments || []);
                               input.current?.focus();
                             }}
                           >
@@ -971,7 +985,11 @@ function App({ resume }) {
                           {m.from === "you" && (
                             <button
                               onClick={() =>
-                                act("chat", { text: m.text, thread })
+                                act("chat", {
+                                  text: m.text,
+                                  thread,
+                                  attachments: m.attachments,
+                                })
                               }
                             >
                               {tr("重新发送 ")}
@@ -1053,7 +1071,7 @@ function App({ resume }) {
                     )}
                   </small>
                   <button
-                    disabled={!text.trim()}
+                    disabled={!text.trim() && !attachments.length}
                     onClick={() => send("correct")}
                   >
                     {tr("优先纠偏")}
@@ -1073,6 +1091,7 @@ function App({ resume }) {
                     <div key={item.id}>
                       {item.correction && <b>{tr("纠偏")} · </b>}
                       {item.text.slice(0, 80)}
+                      <AttachmentList files={item.attachments} act={act} />
                       <button onClick={() => act("drop", { id: item.id })}>
                         {tr("移除 ")}
                       </button>
@@ -1081,6 +1100,16 @@ function App({ resume }) {
                 </details>
               )}
               <div className="composer">
+                <AttachmentList
+                  files={attachments}
+                  act={act}
+                  remove={(id) =>
+                    draft(
+                      text,
+                      attachments.filter((f) => f.id !== id),
+                    )
+                  }
+                />
                 <ChatInput
                   key={JSON.stringify([p.id, r.id, thread])}
                   {...{ input, text, draft, send, act, visible }}
@@ -1105,6 +1134,13 @@ function App({ resume }) {
                   }
                 />
                 <div className="row">
+                  <Attach
+                    key={JSON.stringify([p.id, r.id, thread])}
+                    act={act}
+                    add={addAttachment}
+                    warn={warn}
+                    disabled={attachments.length >= 4}
+                  />
                   {!r.dm && (
                     <>
                       <button
@@ -1128,7 +1164,7 @@ function App({ resume }) {
                   <div className="spacer" />
                   <button
                     className="primary send"
-                    disabled={!text.trim()}
+                    disabled={!text.trim() && !attachments.length}
                     title={r.busy || r.paused ? tr("排队发送") : tr("发送")}
                     onClick={() => send()}
                   >

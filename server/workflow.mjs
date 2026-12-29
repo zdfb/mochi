@@ -325,7 +325,17 @@ export function workflow(store, p, r, signal, call = invoke) {
     signal.throwIfAborted();
     return answer;
   }
-  async function chat(text, thread, correction = false, target, source) {
+  async function chat(
+    text,
+    thread,
+    correction = false,
+    target,
+    source,
+    attachments,
+  ) {
+    const payload = attachments?.length
+      ? store.attachments.load(p.id, r.id, attachments)
+      : null;
     check(text?.trim(), "消息不能为空");
     if (target)
       check(member(target) && (!r.dm || target === r.dm), "成员不属于当前会话");
@@ -334,6 +344,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       : undefined;
     signal.throwIfAborted();
     const question = say("you", text, {
+      attachments,
       thread,
       correction,
       target,
@@ -425,7 +436,8 @@ export function workflow(store, p, r, signal, call = invoke) {
           {
             session,
             questionId: question.id,
-            question: text,
+            question: text + (payload?.documents || ""),
+            images: payload?.images,
             rebuild() {
               rememberSession(null);
               partial = "";

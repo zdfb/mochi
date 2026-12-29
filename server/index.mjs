@@ -468,6 +468,23 @@ export async function start(
     check(!restoring.has(p.root), "正在恢复快照");
     const r = p.rooms.find((x) => x.id === data.room);
     check(r, "频道不存在");
+    if (action === "attachment") return db.attachments.add(p.id, r.id, data);
+    if (action === "previewAttachment") {
+      const image = db.attachments.load(p.id, r.id, [data.ref]);
+      return image.images.length
+        ? {
+            url:
+              "data:" +
+              image.images[0].type +
+              ";base64," +
+              image.images[0].body.toString("base64"),
+          }
+        : { text: image.documents };
+    }
+    const attachments =
+      (action === "chat" || action === "correct") && data.attachments?.length
+        ? db.attachments.load(p.id, r.id, data.attachments).metadata
+        : undefined;
     if (action === "portrait") {
       const result = db.portraits(p, r.roster?.team || p.team, data);
       if (data.op !== "images") save();
@@ -573,7 +590,9 @@ export async function start(
         origin: r.id,
         roster: structuredClone(r.roster),
       });
-      db.history.fork(r, copy, data.message);
+      db.history.fork(r, copy, data.message, () =>
+        db.attachments.inherit(p.id, r.id, copy.id),
+      );
       p.rooms.push(copy);
       save();
       return copy.id;
@@ -597,6 +616,7 @@ export async function start(
         project: p.id,
         room: r.id,
         text: question.text,
+        attachments: question.attachments,
         thread: question.thread,
         target,
         source: original.id,
@@ -611,6 +631,7 @@ export async function start(
       check(queue.length < 20, "频道队列已满");
       const item = {
         id: queueId(),
+        attachments,
         text,
         thread,
         correction,
@@ -645,6 +666,7 @@ export async function start(
           project: p.id,
           room: r.id,
           text: next.text,
+          attachments: next.attachments,
           thread: next.thread,
           correction: next.correction,
           target: next.target,
@@ -885,6 +907,7 @@ export async function start(
           data.correction === true,
           data.target,
           data.source,
+          attachments,
         ),
       init: () => {
         check(!r.dm && !r.cwd && text.trim(), "请在未绑定变更的频道发起需求");
