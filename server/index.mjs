@@ -218,6 +218,7 @@ export async function start(
       return picker.code === 0 ? picker.output.trimEnd() : "";
     }
     if (action === "manage") return tools.manage(data);
+    if (action === "workspaceView") return db.workspaceView(data);
     if (action === "report")
       return db.usage.report(data.filters || {}, data.group);
     if (action === "usage") return db.usage.summary(data.filters || {});

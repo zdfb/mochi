@@ -188,7 +188,7 @@ function Preview({ r, call }) {
     </section>
   );
 }
-export default function Code({ act, r, back, dirty, dark, p }) {
+export default function Code({ act, r, back, dirty, dark, p, api }) {
   const [paths, list] = useState<string[]>([]),
     [q, query] = useState(""),
     [results, found] = useState<any>(),
@@ -201,6 +201,60 @@ export default function Code({ act, r, back, dirty, dark, p }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<any>(null);
   const call = (op, args = {}) => act("code", { op, ...args });
+  const [restored, ready] = useState(false);
+  const room = r.id;
+  useEffect(() => {
+    let live = true;
+    async function restore() {
+      const saved = await api("workspaceView", { kind: "tabs", room });
+      if (!saved?.names.length) return;
+      const loaded: any[] = [];
+      for (const name of saved.names) {
+        if (!live) return;
+        const data = await api("code", {
+          project: p.id,
+          room,
+          op: "open",
+          name,
+        }).catch(() => null);
+        if (data) loaded.push({ ...data, base: data.text, line: 1 });
+      }
+      if (!live) return;
+      tabsSet((old) => [
+        ...loaded.filter((item) => !old.some((t) => t.name === item.name)),
+        ...old,
+      ]);
+      pick(
+        (old) =>
+          old ||
+          loaded.find((t) => t.name === saved.current)?.name ||
+          loaded[0]?.name ||
+          "",
+      );
+    }
+    restore()
+      .catch(console.error)
+      .finally(() => {
+        if (live) ready(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [room]);
+  const names = JSON.stringify(tabs.map((t) => t.name));
+  useEffect(() => {
+    if (!restored) return;
+    const list = JSON.parse(names);
+    const keep =
+      list.length <= 24
+        ? list
+        : [current, ...list.filter((n) => n !== current).slice(-23)];
+    api("workspaceView", {
+      kind: "tabs",
+      room,
+      value: { names: keep, current },
+    }).catch(console.error);
+  }, [restored, names, current, room]);
   const active = tabs.find((t) => t.name === current);
   const refresh = async () => list((await act("files")) || []);
   const update = (name, body) =>

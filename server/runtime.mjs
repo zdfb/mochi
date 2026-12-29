@@ -1,3 +1,4 @@
+import { sessionView } from "./session-view.mjs";
 import { transcript } from "./transcript.mjs";
 import { options } from "../shared/capabilities.mjs";
 import { ledger } from "./usage.mjs";
@@ -290,6 +291,7 @@ function initializeStore(db, home, legacy) {
     state,
     save,
     history,
+    workspaceView: sessionView(db, state),
     usage: ledger(db),
     close: () => db.close(),
   };

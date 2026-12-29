@@ -95,6 +95,8 @@ const session = sessionStorage.getItem("mochi") || "local";
 async function api(action: string, data: any = {}) {
   const res = await fetch("/api", {
     method: "POST",
+    keepalive:
+      action === "workspaceView" && JSON.stringify(data).length < 16000,
     headers: { "Content-Type": "application/json", "x-mochi": session },
     body: JSON.stringify({ ...data, action }),
   });
@@ -103,8 +105,8 @@ async function api(action: string, data: any = {}) {
   return result;
 }
 const Code = React.lazy(() => import("./Code"));
-function App() {
-  const [code, showCode] = useState(false),
+function App({ resume }) {
+  const [code, showCode] = useState(resume?.mode === "code"),
     dirty = useRef(false);
   function leave() {
     if (dirty.current && !confirm(tr("离开会放弃尚未保存的代码修改，继续？")))
@@ -113,14 +115,14 @@ function App() {
     return true;
   }
   const [db, setDB] = useState<any>({ projects: [] }),
-    [board, setBoard] = useState(false),
-    [selected, select] = useState(localStorage.room || ""),
+    [board, setBoard] = useState(resume?.mode === "board"),
+    [selected, select] = useState(resume?.room || localStorage.room || ""),
     [modal, show] = useState(""),
     [snapshotMessage, setSnapshotMessage] = useState<any>(null),
     [taskSource, setTaskSource] = useState<any>(null),
     [panel, open] = useState(innerWidth > 1020 ? "团队" : ""),
-    [thread, setThread] = useState(""),
-    [text, draft] = useState(""),
+    [thread, setThread] = useState(resume?.thread || ""),
+    [buffer, setBuffer] = useState({ key: "", value: "", changed: false }),
     [cursor, page] = useState<any>({}),
     [error, warn] = useState(""),
     [mobile, toggle] = useState(false),
@@ -168,17 +170,77 @@ function App() {
     generation = useRef(0);
   view.current = { room: selected, thread, ...cursor };
   const draftKey = r?.id && "draft-" + r.id + "-" + thread;
+  const text = buffer.key === draftKey ? buffer.value : "";
+  function draft(value: string | ((v: string) => string)) {
+    setBuffer((old) => ({
+      key: draftKey,
+      changed: true,
+      value:
+        typeof value === "string"
+          ? value
+          : value(old.key === draftKey ? old.value : ""),
+    }));
+  }
+  const roomId = r?.id;
   useEffect(() => {
-    draft(draftKey ? localStorage.getItem(draftKey) || "" : "");
-  }, [draftKey]);
+    if (!roomId || (selected && selected !== roomId)) return;
+    api("workspaceView", {
+      kind: "navigation",
+      value: {
+        room: roomId,
+        thread,
+        mode: code ? "code" : board ? "board" : "chat",
+      },
+    }).catch((e) => warn(e.message));
+  }, [roomId, selected, thread, code, board]);
   useEffect(() => {
     if (!draftKey) return;
-    const timer = setTimeout(() => {
-      if (text) localStorage.setItem(draftKey, text);
-      else localStorage.removeItem(draftKey);
-    }, 80);
-    return () => clearTimeout(timer);
-  }, [draftKey, text]);
+    let live = true;
+    const legacy = localStorage.getItem(draftKey);
+    api("workspaceView", { kind: "draft", room: roomId, thread })
+      .then((value) => {
+        if (live)
+          setBuffer((old) =>
+            old.key === draftKey
+              ? old
+              : {
+                  key: draftKey,
+                  value: value ?? legacy ?? "",
+                  changed: value === null && !!legacy,
+                },
+          );
+      })
+      .catch((e) => warn(e.message));
+    return () => {
+      live = false;
+    };
+  }, [draftKey]);
+  const pendingDraft = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      pendingDraft.current?.();
+      pendingDraft.current = null;
+    },
+    [draftKey],
+  );
+  useEffect(() => {
+    if (!draftKey || buffer.key !== draftKey || !buffer.changed) return;
+    let sent = false;
+    function flush() {
+      if (sent) return;
+      sent = true;
+      api("workspaceView", { kind: "draft", room: roomId, thread, value: text })
+        .then(() => localStorage.removeItem(draftKey))
+        .catch((e) => warn(e.message));
+    }
+    pendingDraft.current = flush;
+    const timer = setTimeout(flush, 140);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [draftKey, buffer]);
   const pending = db.projects.flatMap((proj) =>
     proj.rooms
       .filter(
@@ -282,7 +344,7 @@ function App() {
   function go(id, hit?: any) {
     if (!leave()) return;
     setBoard(false);
-    if (draftKey && text) localStorage.setItem(draftKey, text);
+
     localStorage.room = id;
     select(id);
     show("");
@@ -290,7 +352,6 @@ function App() {
     page(hit ? { target: hit.id } : {});
     open(innerWidth > 1020 ? "团队" : "");
     toggle(false);
-    draft("");
     warn("");
   }
   async function act(action, data: any = {}) {
@@ -329,9 +390,16 @@ function App() {
   async function send(action = "chat") {
     if (!text.trim()) return;
     if (await act(action, { text, thread })) {
-      if (localStorage.getItem(draftKey) === text)
-        localStorage.removeItem(draftKey);
-      if (currentDraft.current !== draftKey) return;
+      if (currentDraft.current !== draftKey) {
+        await api("workspaceView", {
+          kind: "draft",
+          room: r.id,
+          thread,
+          value: "",
+          expected: text,
+        });
+        return;
+      }
       draft((value) => (value === text ? "" : value));
       page({});
     }
@@ -530,7 +598,7 @@ function App() {
         <React.Suspense
           fallback={<main className="center">{tr("加载编辑器…")}</main>}
         >
-          <Code {...{ act, r, dirty, dark, p }} back={leave} />
+          <Code key={r.id} {...{ act, r, dirty, dark, p, api }} back={leave} />
         </React.Suspense>
       ) : board && p ? (
         <Board
@@ -2370,7 +2438,13 @@ function Modal({
     </form>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+api("workspaceView", { kind: "navigation" })
+  .catch(() => null)
+  .then((resume) =>
+    createRoot(document.getElementById("root")!).render(
+      <App resume={resume} />,
+    ),
+  );
 function AgentCenter({ act, db }) {
   const [busy, set] = useState("");
   async function change(key, op, value: any = "") {
