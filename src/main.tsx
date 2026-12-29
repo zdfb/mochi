@@ -82,7 +82,16 @@ async function api(action: string, data: any = {}) {
   if (!res.ok) throw Error(result.error);
   return result;
 }
+const Code = React.lazy(() => import("./Code"));
 function App() {
+  const [code, showCode] = useState(false),
+    dirty = useRef(false);
+  function leave() {
+    if (dirty.current && !confirm("离开会放弃尚未保存的代码修改，继续？"))
+      return false;
+    showCode(false);
+    return true;
+  }
   const [db, setDB] = useState<any>({ projects: [] }),
     [board, setBoard] = useState(false),
     [selected, select] = useState(localStorage.room || ""),
@@ -182,6 +191,7 @@ function App() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   function go(id) {
+    if (!leave()) return;
     setBoard(false);
     if (draftKey && text) localStorage.setItem(draftKey, text);
     localStorage.room = id;
@@ -287,12 +297,28 @@ function App() {
           disabled={!p}
           className={board ? "selected" : ""}
           onClick={() => {
+            if (!leave()) return;
             setBoard(!board);
             toggle(false);
           }}
         >
           <ListChecks />
           {board ? "返回聊天" : "任务看板"}
+        </button>
+        <button
+          disabled={!p}
+          className={code ? "selected" : ""}
+          onClick={() => {
+            if (code) leave();
+            else {
+              showCode(true);
+              setBoard(false);
+              toggle(false);
+            }
+          }}
+        >
+          <FileCode2 />
+          代码工作台
         </button>
         <button disabled={!p} onClick={() => show("办公室")}>
           <House />
@@ -363,7 +389,11 @@ function App() {
         </div>
       </nav>
       {mobile && <div className="shade" onClick={() => toggle(false)} />}
-      {board && p ? (
+      {code && p ? (
+        <React.Suspense fallback={<main className="center">加载编辑器…</main>}>
+          <Code {...{ act, r, dirty, dark, p }} back={leave} />
+        </React.Suspense>
+      ) : board && p ? (
         <Board
           p={p}
           act={act}
@@ -1516,6 +1546,8 @@ function Modal({
           {Object.entries({
             setup: "工作树初始化命令（可选）",
             command: "验证命令 · 例如 npm test",
+            previewCommand:
+              '预览启动命令 · 例如 npm run dev -- --host "$HOST" --port "$PORT" --strictPort，留空提供静态 index.html',
             limit: "并行任务上限 · 1–8",
             budget: "每频道 Agent 调用上限",
           }).map(([k, v]) => (
@@ -1523,7 +1555,7 @@ function Modal({
               {v}
               <input
                 type={["limit", "budget"].includes(k) ? "number" : "text"}
-                value={cfg[k]}
+                value={cfg[k] ?? ""}
                 onChange={(e) =>
                   update({
                     ...cfg,

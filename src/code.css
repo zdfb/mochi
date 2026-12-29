@@ -1,0 +1,88 @@
+.codeSpace {
+  grid-column: 2/-1;
+}
+.codeSpace header {
+  flex-wrap: wrap;
+  height: auto;
+}
+.codeSpace select {
+  width: auto;
+  max-width: 160px;
+  margin: 0;
+}
+.codeBody {
+  display: grid;
+  grid-template-columns: min(25%, 250px) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+.explorer {
+  border-right: 1px solid var(--line);
+  padding: 12px;
+  overflow: auto;
+}
+.explorer button {
+  display: block;
+  text-align: left;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.explorer details {
+  padding-left: 10px;
+  border: 0;
+  margin: 0;
+}
+.codePane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.codeTabs {
+  display: flex;
+  overflow: auto;
+  min-height: 42px;
+  flex: none;
+}
+.codeTabs span {
+  display: flex;
+}
+.codePane > pre,
+.compare,
+.editorHost {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.shell {
+  background: #181f23;
+  height: 35%;
+  padding: 6px;
+  min-height: 105px;
+}
+.compare {
+  padding: 14px;
+}
+.compare > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.compare img {
+  width: 100%;
+  cursor: crosshair;
+}
+.compare input {
+  display: inline;
+  width: auto;
+}
+.compare a {
+  color: var(--green);
+}
+.codePane .monaco-editor textarea {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}

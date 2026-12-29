@@ -1,3 +1,4 @@
+import { workbench } from "./code.mjs";
 import { remember } from "./memory.mjs";
 import { allowDrop } from "../shared/board.mjs";
 import { plan } from "./workflow.mjs";
@@ -36,6 +37,7 @@ export async function start(port = 0, home, agentRunner) {
     active = new Map();
   const { state } = db;
   const pool = scheduler(state);
+  const code = workbench();
   const subscribers = new Set();
   const persist = db.save;
   db.save = () => {
@@ -183,7 +185,15 @@ export async function start(port = 0, home, agentRunner) {
       );
       for (const key of ["lead", "worker", "standards", "spec"])
         if (data.config[key]) p[key] = data.config[key];
-      Object.assign(p, { command, setup, limit, knowledge, budget, team });
+      Object.assign(p, {
+        previewCommand: String(data.config.previewCommand || ""),
+        command,
+        setup,
+        limit,
+        knowledge,
+        budget,
+        team,
+      });
       save();
       return true;
     }
@@ -267,6 +277,7 @@ export async function start(port = 0, home, agentRunner) {
     if (action === "diff")
       return await git(dir, "diff", ...(r.base ? [r.base] : []), "--");
     if (action === "files") return files(dir);
+    if (action === "code") return code.handle(dir, r, data, p.previewCommand);
     if (action === "read") return read(dir, data.name);
     check(!r.busy, "当前频道正在执行任务");
     const ctl = new AbortController();
@@ -437,7 +448,7 @@ export async function start(port = 0, home, agentRunner) {
       );
       res.setHeader(
         "Content-Security-Policy",
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'",
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; font-src 'self' data:; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'",
       );
       if (req.url === "/events") {
         res.writeHead(200, {
@@ -470,6 +481,8 @@ export async function start(port = 0, home, agentRunner) {
           {
             ".html": "text/html",
             ".css": "text/css",
+            ".ttf": "font/ttf",
+            ".woff2": "font/woff2",
             ".js": "application/javascript",
           }[path.extname(name)] || "application/octet-stream",
       });
@@ -491,6 +504,7 @@ export async function start(port = 0, home, agentRunner) {
     stop() {
       for (const ctl of active.values()) ctl.abort();
       for (const res of subscribers) res.end();
+      void code.close();
       server.close();
     },
   };

@@ -64,6 +64,27 @@ try {
   await click("保存设置");
   await page.getByText("Dudu · Lead").waitFor();
   assert.deepEqual(fs.readdirSync(plain), []);
+  fs.writeFileSync(plain + "/hello.txt", "hello");
+  fs.writeFileSync(plain + "/index.html", "<h1>Mochi</h1>");
+  page.setDefaultTimeout(12000);
+  await click("代码工作台");
+  await click("hello.txt");
+  await page.locator(".monaco-editor .view-lines").click();
+  await page.keyboard.press("Meta+ArrowRight");
+  await page.keyboard.type(" world");
+  await click("保存");
+  await page.waitForFunction(
+    () => document.querySelector(".codeSpace header .primary")?.disabled,
+  );
+  assert.match(fs.readFileSync(plain + "/hello.txt", "utf8"), /world/);
+  await click("并排预览");
+  await page.locator(".compare button").first().click();
+  await page.locator(".compare img").waitFor();
+  await page.locator(".compare img").click();
+  await click("终端");
+  await page.locator(".shell .xterm").waitFor();
+  await page.screenshot({ path: "/tmp/mochi-code-ui.png" });
+  await click("返回聊天");
   await page.setViewportSize({ width: 390, height: 820 });
   await page.screenshot({ path: "/tmp/mochi-mobile.png" });
   assert.deepEqual(errors, []);
