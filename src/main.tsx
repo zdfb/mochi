@@ -1,0 +1,1240 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import Markdown from "react-markdown";
+import {
+  Plus,
+  Hash,
+  Settings2,
+  Inbox,
+  House,
+  PanelRight,
+  MessageCircle,
+  AtSign,
+  ArrowUp,
+  Square,
+  GitBranch,
+  Files,
+  Terminal,
+  FileCode2,
+  ListChecks,
+  X,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Menu,
+  FolderGit2,
+  Sun,
+  Moon,
+  MessagesSquare,
+  Search,
+  Flower2,
+  ArrowLeft,
+  BookOpen,
+  Users,
+} from "lucide-react";
+import { Face, Squad, ids } from "./Faces";
+import "./style.css";
+const stages = {
+  clarify: "需求澄清",
+  approve: "规格审批",
+  implement: "开发与测试",
+  review: "双轴审查",
+  accept: "人工验收",
+  archived: "已归档",
+  merged: "已合并",
+};
+const ops = {
+  init: "创建工作树",
+  chat: "等待回复",
+  clarify: "分析需求",
+  propose: "撰写方案",
+  approve: "校验规格",
+  execute: "执行与测试",
+  review: "独立审查",
+  archive: "归档",
+  merge: "合并",
+  terminal: "执行命令",
+};
+const panels = [
+  ["任务", ListChecks],
+  ["规格", BookOpen],
+  ["文件", Files],
+  ["Diff", FileCode2],
+  ["终端", Terminal],
+] as const;
+const labels = {
+  codex: "Codex",
+  claude: "Claude Code",
+  pi: "Pi",
+  dsh: "DeepSeek DSH",
+};
+async function api(action: string, data: any = {}) {
+  const res = await fetch("/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-mochi": "local" },
+    body: JSON.stringify({ ...data, action }),
+  });
+  const result = await res.json();
+  if (!res.ok) throw Error(result.error);
+  return result;
+}
+function App() {
+  const [db, setDB] = useState<any>({ projects: [] }),
+    [selected, select] = useState(localStorage.room || ""),
+    [modal, show] = useState(""),
+    [panel, open] = useState(innerWidth > 1020 ? "团队" : ""),
+    [thread, reply] = useState(""),
+    [text, draft] = useState(""),
+    [error, warn] = useState(""),
+    [mobile, toggle] = useState(false),
+    [dark, theme] = useState(localStorage.dark === "true");
+  const bottom = useRef<HTMLDivElement>(null),
+    input = useRef<HTMLTextAreaElement>(null);
+  const p =
+      db.projects.find((x) => x.rooms.some((y) => y.id === selected)) ||
+      db.projects[0],
+    r = p?.rooms.find((x) => x.id === selected) || p?.rooms[0];
+  const team = p?.team || [],
+    agent = (k) => team.find((x) => x.id === k);
+  const pending = db.projects.flatMap((proj) =>
+    proj.rooms
+      .filter(
+        (x) =>
+          x.error ||
+          (!x.busy && x.stage && !["merged", "archived"].includes(x.stage)),
+      )
+      .map((x) => ({ ...x, project: proj.name })),
+  );
+  const refresh = async () => {
+    try {
+      setDB(await api("state"));
+    } catch (e: any) {
+      warn(e.message);
+    }
+  };
+  useEffect(() => {
+    refresh();
+    const h = setInterval(refresh, 1300);
+    return () => clearInterval(h);
+  }, []);
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [r?.id, r?.messages.length, r?.busy, thread]);
+  useEffect(() => {
+    document.body.classList.toggle("dark", dark);
+    localStorage.dark = dark;
+  }, [dark]);
+  useEffect(() => {
+    function key(e) {
+      if (e.key === "Escape") {
+        show("");
+        toggle(false);
+      }
+      if (e.metaKey && e.key === "k") {
+        e.preventDefault();
+        show("搜索");
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  function go(id) {
+    localStorage.room = id;
+    select(id);
+    show("");
+    reply("");
+    open(innerWidth > 1020 ? "团队" : "");
+    toggle(false);
+    draft("");
+    warn("");
+  }
+  async function act(action, data: any = {}) {
+    try {
+      warn("");
+      const out = await api(action, { project: p?.id, room: r?.id, ...data });
+      if (["project", "room", "workflow"].includes(action)) go(out);
+      await refresh();
+      return out;
+    } catch (e: any) {
+      warn(e.message);
+      return null;
+    }
+  }
+  function dm(a) {
+    act("room", { title: a.name, dm: a.id });
+  }
+  function activity(a) {
+    const channel = p.rooms.find(
+      (x) =>
+        x.messages.some((m) => m.pending && m.from === a.id) ||
+        x.tasks?.some((t) => t.owner === a.id && t.status === "running") ||
+        (x.busy === "review" && ["Olli", "Pip"].includes(a.id)) ||
+        (a.id === "Momo" && ["init", "clarify", "propose"].includes(x.busy)),
+    );
+    return channel
+      ? ops[channel.busy] || "工作中"
+      : db.available[a.provider]
+        ? "待命"
+        : "未安装";
+  }
+  const busy = (a) => !["待命", "未安装"].includes(activity(a));
+  const mention = (name) => {
+    draft((v) => v + "@" + name + " ");
+    input.current?.focus();
+  };
+  async function send() {
+    if (!text.trim() || r.busy) return;
+    if (await act("chat", { text, thread })) draft("");
+  }
+  const ff = {
+    p,
+    r,
+    act,
+    open,
+    show,
+    team,
+    agent,
+    activity,
+    go,
+    db,
+    dm,
+    pending,
+  };
+  const welcome = !db.projects.length;
+  return (
+    <div
+      className={
+        "app " +
+        (mobile ? "mobile " : "") +
+        (panel ? "" : "closed ") +
+        (panel && panel !== "团队" ? "wide" : "")
+      }
+    >
+      <nav>
+        <div className="logo">
+          <span className="mochi">
+            <i />
+            <i />
+          </span>
+          Mochi
+          <button title="切换主题" onClick={() => theme(!dark)}>
+            {dark ? <Sun /> : <Moon />}
+          </button>
+        </div>
+        <button onClick={() => show("搜索")}>
+          <Search />
+          搜索消息 <kbd>⌘ K</kbd>
+        </button>
+        <button onClick={() => show("收件箱")}>
+          <Inbox />
+          收件箱 {!!pending.length && <b className="count">{pending.length}</b>}
+        </button>
+        <button disabled={!p} onClick={() => show("办公室")}>
+          <House />
+          小队办公室
+        </button>
+        <h4>
+          我的项目
+          <button title="导入项目" onClick={() => show("导入项目")}>
+            <Plus />
+          </button>
+        </h4>
+        {db.projects.map((q) => (
+          <div key={q.id}>
+            <button className="project" onClick={() => go(q.rooms[0].id)}>
+              <FolderGit2 />
+              {q.name}
+              {p === q ? <ChevronDown /> : <ChevronRight />}
+            </button>
+            {p === q && (
+              <>
+                {q.rooms
+                  .filter((x) => !x.dm)
+                  .map((x) => (
+                    <button
+                      className={"channel " + (x === r ? "selected" : "")}
+                      key={x.id}
+                      onClick={() => go(x.id)}
+                    >
+                      <Hash />
+                      {x.title}
+                      {x.busy && <i className="dot pulse" />}
+                    </button>
+                  ))}
+                <button
+                  className="channel muted"
+                  onClick={() => show("新频道")}
+                >
+                  <Plus />
+                  新建频道
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+        {p && (
+          <>
+            <h4>私信</h4>
+            {team.map((a) => (
+              <button
+                className={r.dm === a.id ? "selected" : ""}
+                key={a.id}
+                onClick={() => dm(a)}
+              >
+                <Face who={a.id} size={27} />
+                {a.name}
+                {busy(a) && <i className="dot pulse" />}
+              </button>
+            ))}
+          </>
+        )}
+        <div className="spacer" />
+        <button disabled={!p} onClick={() => show("项目设置")}>
+          <Settings2 />
+          项目设置
+        </button>
+        <div className="local">
+          <i className="dot" /> 本地工作空间
+        </div>
+      </nav>
+      {mobile && <div className="shade" onClick={() => toggle(false)} />}
+      {welcome ? (
+        <main className="center">
+          <Squad />
+          <h1>欢迎来到 Mochi</h1>
+          <p>带上你的代码仓库，和五位 AI 同事开个小会。</p>
+          <button className="primary" onClick={() => show("导入项目")}>
+            <FolderGit2 />
+            导入本地 Git 项目
+          </button>
+        </main>
+      ) : (
+        <>
+          <main>
+            <header>
+              <button className="hamb" onClick={() => toggle(true)}>
+                <Menu />
+              </button>
+              {r.dm ? <Face who={r.dm} size={30} /> : <Hash />}
+              <strong>{r.dm ? agent(r.dm).name : r.title}</strong>
+              <div className="spacer" />
+              {!r.dm && !r.stage && (
+                <button className="primary" onClick={() => show("发起需求")}>
+                  <Plus />
+                  发起需求
+                </button>
+              )}
+              {r.stage && (
+                <button className="tag" onClick={() => open("任务")}>
+                  {stages[r.stage]}
+                </button>
+              )}
+              <button title="工作区" onClick={() => open(panel ? "" : "团队")}>
+                <PanelRight />
+              </button>
+            </header>
+            {thread && (
+              <div className="bar">
+                <button onClick={() => reply("")}>
+                  <ArrowLeft />
+                  返回频道
+                </button>
+                子讨论
+              </div>
+            )}
+            <div className="feed">
+              {!r.messages.length && (
+                <div className="intro">
+                  {r.dm ? <Face who={r.dm} size={90} /> : <Squad />}
+                  <h2>
+                    {r.dm
+                      ? "和 " + agent(r.dm).name + " 聊聊"
+                      : "欢迎来到 " + r.title}
+                  </h2>
+                  <p>
+                    {r.dm
+                      ? agent(r.dm).role + " · " + labels[agent(r.dm).provider]
+                      : "在这里讨论想法、分配任务，一起把需求变成代码。"}
+                  </p>
+                  <div className="row">
+                    {!r.dm && (
+                      <button className="pill" onClick={() => show("发起需求")}>
+                        <Flower2 />
+                        发起新需求
+                      </button>
+                    )}
+                    <button
+                      className="pill"
+                      onClick={() => {
+                        draft("请介绍一下当前项目的目录结构和主要功能。");
+                        input.current?.focus();
+                      }}
+                    >
+                      <FolderGit2 />
+                      了解项目
+                    </button>
+                    {!r.dm && (
+                      <button className="pill" onClick={() => mention("all")}>
+                        <Users />
+                        圆桌讨论
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+              {r.messages
+                .filter((m) =>
+                  thread ? m.id === thread || m.thread === thread : !m.thread,
+                )
+                .map((m) => {
+                  const a = agent(m.from),
+                    n = r.messages.filter((x) => x.thread === m.id).length;
+                  return (
+                    <article key={m.id} className={m.error ? "bad" : ""}>
+                      {a ? (
+                        <button className="avatar" onClick={() => show(a.id)}>
+                          <Face who={a.id} active={m.pending} />
+                        </button>
+                      ) : (
+                        <div className={"initial " + m.from}>
+                          {m.from === "you" ? "我" : <Check />}
+                        </div>
+                      )}
+                      <div className="msg">
+                        <strong>
+                          {a?.name || (m.from === "you" ? "我" : "Mochi")}
+                        </strong>{" "}
+                        {a && <small>{a.role}</small>}
+                        <time>
+                          {new Date(m.at).toLocaleTimeString("zh-CN", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </time>
+                        <Markdown
+                          skipHtml
+                          components={{
+                            img: () => null,
+                            a: ({ children }) => <span>{children}</span>,
+                          }}
+                        >
+                          {m.text}
+                        </Markdown>
+                        {m.questions?.length > 0 && <Questions m={m} {...ff} />}
+                        {!thread && (
+                          <button
+                            className={"reply " + (n ? "visible" : "")}
+                            onClick={() => reply(m.id)}
+                          >
+                            <MessageCircle />
+                            {n || "回复"}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              {thread.startsWith("task-") && (
+                <h3>
+                  {r.tasks?.find((t) => "task-" + t.id === thread)?.title}
+                </h3>
+              )}
+              {!thread && r.stage && <Progress {...ff} />}
+              {r.error && <div className="bad card">{r.error}</div>}
+              <div ref={bottom} />
+            </div>
+            <footer>
+              {r.busy && (
+                <div className="bar">
+                  <i className="dot pulse" />
+                  {ops[r.busy]}
+                  <button onClick={() => act("stop")}>
+                    <Square />
+                    停止
+                  </button>
+                </div>
+              )}
+              <div className="composer">
+                <textarea
+                  ref={input}
+                  value={text}
+                  onChange={(e) => draft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      !e.nativeEvent.isComposing &&
+                      e.key === "Enter" &&
+                      !e.shiftKey
+                    ) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                  placeholder={
+                    thread
+                      ? "回复子讨论…"
+                      : r.dm
+                        ? "发消息给 " + agent(r.dm).name
+                        : "给小队发消息，输入 @ 提及成员…"
+                  }
+                />
+                {/@[^\s]*$/.test(text) && !r.dm && (
+                  <div className="mentions">
+                    {[...team, { name: "all" }]
+                      .filter((a) =>
+                        a.name
+                          .toLowerCase()
+                          .startsWith(text.split("@").pop()!.toLowerCase()),
+                      )
+                      .map((a) => (
+                        <button
+                          key={a.name}
+                          onClick={() => {
+                            draft(text.replace(/@[^\s]*$/, "@" + a.name + " "));
+                            input.current?.focus();
+                          }}
+                        >
+                          @{a.name}
+                        </button>
+                      ))}
+                  </div>
+                )}
+                <div className="row">
+                  {!r.dm && (
+                    <>
+                      <button
+                        onClick={() => {
+                          draft(text + "@");
+                          input.current?.focus();
+                        }}
+                      >
+                        <AtSign />
+                      </button>
+                      <select
+                        value={r.mode}
+                        onChange={(e) => act("mode", { mode: e.target.value })}
+                      >
+                        <option value="lead">负责人协调</option>
+                        <option value="mention">仅提及</option>
+                        <option value="round">圆桌讨论</option>
+                      </select>
+                    </>
+                  )}
+                  <div className="spacer" />
+                  <button
+                    className="primary send"
+                    disabled={!text.trim() || !!r.busy}
+                    onClick={send}
+                  >
+                    <ArrowUp />
+                  </button>
+                </div>
+              </div>
+            </footer>
+          </main>
+          {panel && (
+            <aside key={r.id}>
+              <header>
+                <button
+                  title="团队"
+                  className={panel === "团队" ? "on" : ""}
+                  onClick={() => open("团队")}
+                >
+                  <Users />
+                </button>
+                {panels.map(([label, Icon]) => (
+                  <button
+                    key={label}
+                    title={label}
+                    className={panel === label ? "on" : ""}
+                    onClick={() => open(label)}
+                  >
+                    <Icon />
+                  </button>
+                ))}
+                <div className="spacer" />
+                <button onClick={() => open("")}>
+                  <X />
+                </button>
+              </header>
+              <div className="side">
+                <Panel key={panel} {...ff} panel={panel} reply={reply} />
+              </div>
+            </aside>
+          )}
+        </>
+      )}
+      {modal && (
+        <div
+          className="overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) show("");
+          }}
+        >
+          <section className={"modal " + (modal === "办公室" ? "office" : "")}>
+            <header>
+              <strong>{agent(modal)?.name || modal}</strong>
+              <div className="spacer" />
+              <button onClick={() => show("")}>
+                <X />
+              </button>
+            </header>
+            <div className="body">
+              <Modal key={modal} {...ff} modal={modal} />
+            </div>
+          </section>
+        </div>
+      )}
+      {error && (
+        <button className="toast" onClick={() => warn("")}>
+          {error}
+          <X />
+        </button>
+      )}
+    </div>
+  );
+}
+function Questions({ m, r, act }) {
+  const [answers, set] = useState({});
+  const enabled =
+    r.stage === "clarify" &&
+    r.messages.filter((x) => x.questions).at(-1).id === m.id;
+  return (
+    <div className="card">
+      <b>需求确认</b>
+      {m.questions.map((q, i) => (
+        <div key={i}>
+          <p>
+            {i + 1}. {q.title}
+          </p>
+          <div className="row">
+            {q.options.map((v, j) => (
+              <button
+                key={j}
+                disabled={!enabled}
+                className={answers[i] === v ? "on" : "pill"}
+                onClick={() => set({ ...answers, [i]: v })}
+              >
+                {v}
+                {!j ? " · 推荐" : ""}
+              </button>
+            ))}
+          </div>
+          {enabled && (
+            <input
+              placeholder="或输入你的答案"
+              value={answers[i] || ""}
+              onChange={(e) => set({ ...answers, [i]: e.target.value })}
+            />
+          )}
+        </div>
+      ))}
+      {enabled && (
+        <button
+          disabled={!!r.busy || m.questions.some((q, i) => !answers[i])}
+          className="primary"
+          onClick={() =>
+            act("clarify", {
+              text: m.questions
+                .map((q, i) => q.title + " → " + answers[i])
+                .join("\n"),
+            })
+          }
+        >
+          提交本轮回答
+        </button>
+      )}
+    </div>
+  );
+}
+function Progress({ p, r, act, open, show }) {
+  const s = r.stage;
+  return (
+    <div className="card progress">
+      <b>
+        <GitBranch />
+        {r.slug}
+      </b>
+      <p>
+        {stages[s]}{" "}
+        {r.tasks?.length > 0 &&
+          " · " +
+            r.tasks.filter((t) => t.status === "done").length +
+            "/" +
+            r.tasks.length +
+            " 项已完成"}
+      </p>
+      <div className="row">
+        {s === "clarify" && (
+          <>
+            <button
+              className="pill"
+              disabled={r.busy}
+              onClick={() => act("clarify", {})}
+            >
+              继续澄清
+            </button>
+            <button
+              className="primary"
+              disabled={r.busy}
+              onClick={() => act("propose")}
+            >
+              确认需求并生成方案
+            </button>
+          </>
+        )}
+        {s === "approve" && (
+          <>
+            <button className="primary" onClick={() => open("规格")}>
+              审核规格
+            </button>
+            <button disabled={r.busy} onClick={() => show("修改方案")}>
+              要求修改
+            </button>
+          </>
+        )}
+        {s === "implement" && (
+          <button
+            className="primary"
+            disabled={r.busy}
+            onClick={() => (p.command ? act("execute") : show("项目设置"))}
+          >
+            {p.command ? "执行任务并审查" : "设置验证命令"}
+          </button>
+        )}
+        {s === "review" && (
+          <button disabled={r.busy} onClick={() => act("review")}>
+            重新审查
+          </button>
+        )}
+        {["review", "accept", "implement"].includes(s) && (
+          <button disabled={r.busy} onClick={() => show("修复任务")}>
+            添加修复
+          </button>
+        )}
+        {s === "accept" && (
+          <button
+            disabled={r.busy}
+            className="primary"
+            onClick={() => act("archive")}
+          >
+            验收并归档
+          </button>
+        )}
+        {s === "archived" && (
+          <button
+            className="primary"
+            disabled={r.busy}
+            onClick={() => {
+              if (confirm("快进合并到原仓库当前分支？")) act("merge");
+            }}
+          >
+            快进合并
+          </button>
+        )}
+        <button onClick={() => open("任务")}>
+          工作区 <ChevronRight />
+        </button>
+      </div>
+    </div>
+  );
+}
+function Panel({ panel, p, r, team, show, activity, act, reply, open }) {
+  const [docs, setDocs] = useState<any>(),
+    [name, pick] = useState(""),
+    [body, set] = useState(""),
+    [files, list] = useState<string[]>([]),
+    [query, search] = useState(""),
+    [preview, flip] = useState(false);
+  async function load() {
+    if (panel === "Diff") set((await act("diff")) || "暂无差异");
+    if (panel === "文件") list((await act("files")) || []);
+    if (panel === "规格" && r.stage && r.stage !== "clarify") {
+      const data = await act("docs");
+      if (!data) return;
+      setDocs(data);
+      const key = name || Object.keys(data.docs)[0];
+      pick(key);
+      set(data.docs[key]);
+    }
+  }
+  useEffect(() => {
+    load();
+  }, [r.stage]);
+  if (panel === "团队")
+    return (
+      <>
+        <h4>小队成员 · {team.length}</h4>
+        {team.map((a) => (
+          <button className="member" key={a.id} onClick={() => show(a.id)}>
+            <Face
+              who={a.id}
+              size={43}
+              active={activity(a) !== "待命" && activity(a) !== "未安装"}
+            />
+            <div>
+              <b>{a.name}</b>
+              <small>{a.role}</small>
+            </div>
+            <span>{activity(a)}</span>
+          </button>
+        ))}
+        <hr />
+        <h4>当前工作区</h4>
+        <div className="card">
+          <b>
+            <GitBranch />
+            {r.branch || p.name}
+          </b>
+          <p>{r.stage ? stages[r.stage] : "自由讨论"}</p>
+          <small>
+            {r.calls || 0} / {p.budget} 次调用
+          </small>
+        </div>
+        <button className="pill" onClick={() => show("办公室")}>
+          <House />
+          进入办公室
+        </button>
+      </>
+    );
+  const changed = docs && docs.docs[name] !== body;
+  return (
+    <>
+      <div className="row">
+        <h3>{panel}</h3>
+        <div className="spacer" />
+        {["文件", "Diff", "规格"].includes(panel) && (
+          <button onClick={load}>刷新</button>
+        )}
+      </div>
+      <small>{r.cwd || p.root}</small>
+      {panel === "规格" &&
+        (docs ? (
+          <>
+            <select
+              value={name}
+              onChange={(e) => {
+                if (changed && !confirm("放弃未保存的修改？")) return;
+                pick(e.target.value);
+                set(docs.docs[e.target.value]);
+              }}
+            >
+              {Object.keys(docs.docs).map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+            <div className="row">
+              <button onClick={() => flip(!preview)}>
+                {preview ? "源码" : "预览"}
+              </button>
+              {r.stage === "approve" && (
+                <>
+                  <button
+                    disabled={!changed || r.busy}
+                    onClick={async () => {
+                      if (await act("edit", { name, text: body })) load();
+                    }}
+                  >
+                    保存修改
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={changed || !docs.hash || r.busy}
+                    onClick={() => act("approve", { hash: docs.hash })}
+                  >
+                    批准实施
+                  </button>
+                </>
+              )}
+            </div>
+            {!docs.hash && <p className="bad">请先填写并保存 STANDARDS.md</p>}
+            {preview ? (
+              <Markdown skipHtml>{body}</Markdown>
+            ) : (
+              <textarea
+                className="editor"
+                readOnly={r.stage !== "approve"}
+                value={body}
+                onChange={(e) => set(e.target.value)}
+              />
+            )}
+          </>
+        ) : (
+          <p>生成方案后，在这里审核规格。</p>
+        ))}
+      {panel === "文件" && (
+        <>
+          <input
+            value={query}
+            placeholder="搜索已跟踪的文件"
+            onChange={(e) => search(e.target.value)}
+          />
+          <div className="tree">
+            {files
+              .filter((k) => k.includes(query))
+              .map((k) => (
+                <button
+                  key={k}
+                  className={k === name ? "on" : ""}
+                  onClick={async () => {
+                    pick(k);
+                    set((await act("read", { name: k })) || "");
+                  }}
+                >
+                  {k}
+                </button>
+              ))}
+          </div>
+        </>
+      )}
+      {["文件", "Diff"].includes(panel) && <pre>{body}</pre>}
+      {panel === "终端" && (
+        <>
+          <p>在此目录执行单次 shell 命令，请只运行可信命令。</p>
+          {r.console?.map((c, i) => (
+            <pre key={i}>
+              $ {c.command} · {c.code}
+              {"\n"}
+              {c.output}
+            </pre>
+          ))}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await act("terminal", { text: body })) set("");
+            }}
+          >
+            <input
+              value={body}
+              placeholder="git status"
+              required
+              onChange={(e) => set(e.target.value)}
+            />
+            <button className="primary" disabled={r.busy}>
+              运行命令
+            </button>
+          </form>
+        </>
+      )}
+      {panel === "任务" && (
+        <>
+          {!r.stage ? (
+            <p>在项目频道发起需求后，这里会展示阶段与任务依赖。</p>
+          ) : (
+            <>
+              <Progress {...{ p, r, act, open, show }} />
+              {r.tasks?.map((t) => (
+                <div className="card" key={t.id}>
+                  <b>
+                    T{t.id} · {t.title}
+                  </b>
+                  <p>
+                    {t.owner} · {t.status}{" "}
+                    {t.deps.length
+                      ? " ← " + t.deps.map((x) => "T" + x).join(" + ")
+                      : ""}
+                  </p>
+                  <small>{t.cwd}</small>
+                  {t.error && <p className="bad">{t.error}</p>}
+                  <Logs logs={t.logs} />
+                  <div className="row">
+                    <button onClick={() => reply("task-" + t.id)}>
+                      子讨论
+                    </button>
+                    {!r.busy && ["ready", "failed"].includes(t.status) && (
+                      <button onClick={() => show("交接 T" + t.id)}>
+                        交接
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              <Logs logs={r.logs} />
+              {Object.entries(r.reviews || {}).map(([axis, val]: any) => (
+                <details key={axis}>
+                  <summary>
+                    {axis} · {val.pass ? "通过" : "阻塞"}
+                  </summary>
+                  <Markdown>{val.report}</Markdown>
+                </details>
+              ))}
+              {r.approved && !r.final && (
+                <button
+                  disabled={r.busy}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "清除审批和当前任务队列，保留已提交代码，重新审核？",
+                      )
+                    )
+                      act("reopen");
+                  }}
+                >
+                  重新开放规格
+                </button>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+function Logs({ logs }) {
+  return logs?.map((l, i) => (
+    <details key={i}>
+      <summary>
+        {l.phase} · exit {l.code}
+      </summary>
+      <pre>{l.output}</pre>
+    </details>
+  ));
+}
+function Modal({
+  modal,
+  p,
+  r,
+  act,
+  team,
+  db,
+  agent,
+  activity,
+  dm,
+  pending,
+  go,
+  show,
+}) {
+  const [cfg, update] = useState<any>(() => structuredClone(p)),
+    [q, query] = useState(""),
+    [path, root] = useState(""),
+    [busy, wait] = useState(false);
+  const a = agent(modal);
+  if (a)
+    return (
+      <div className="center">
+        <Face who={a.id} size={100} />
+        <h2>{a.name}</h2>
+        <p>
+          {a.role} · {labels[a.provider]} · {activity(a)}
+        </p>
+        <button className="primary" onClick={() => dm(a)}>
+          <MessagesSquare />
+          发送私信
+        </button>
+        <button onClick={() => show("项目设置")}>配置成员</button>
+      </div>
+    );
+  if (modal === "办公室")
+    return (
+      <div className="desks">
+        {team.map((m) => (
+          <button key={m.id} onClick={() => show(m.id)}>
+            <Face who={m.id} size={84} active={activity(m) !== "待命"} />
+            <div className="desk">
+              <i>✦</i>
+            </div>
+            <b>{m.name}</b>
+            <small>{activity(m)}</small>
+          </button>
+        ))}
+      </div>
+    );
+  if (modal === "收件箱")
+    return pending.length ? (
+      pending.map((x) => (
+        <button className="item" key={x.id} onClick={() => go(x.id)}>
+          {x.project} / {x.title}
+          <small>{x.error || stages[x.stage]}</small>
+        </button>
+      ))
+    ) : (
+      <p>没有待处理的事项。</p>
+    );
+  if (modal === "搜索")
+    return (
+      <>
+        <input
+          autoFocus
+          placeholder="搜索所有项目中的消息"
+          value={q}
+          onChange={(e) => query(e.target.value)}
+        />
+        {q &&
+          db.projects
+            .flatMap((p) =>
+              p.rooms.flatMap((r) =>
+                r.messages
+                  .filter((m) => m.text.includes(q))
+                  .map((m) => (
+                    <button
+                      className="item"
+                      key={m.id}
+                      onClick={() => go(r.id)}
+                    >
+                      {p.name} / {r.title}
+                      <small>{m.text.slice(0, 120)}</small>
+                    </button>
+                  )),
+              ),
+            )
+            .slice(-40)}
+      </>
+    );
+  async function submit(e) {
+    e.preventDefault();
+    wait(true);
+    const info = Object.fromEntries(new FormData(e.target));
+    const which =
+      {
+        导入项目: "project",
+        新频道: "room",
+        发起需求: r === p?.rooms[0] ? "workflow" : "init",
+        项目设置: "settings",
+        修复任务: "repair",
+        修改方案: "propose",
+      }[modal] || "assign";
+    const out = await act(which, {
+      ...info,
+      task: Number(modal.split(" T")[1]),
+      config: which === "settings" ? { ...cfg, rooms: [] } : undefined,
+    });
+    if (out) show("");
+    wait(false);
+  }
+  return (
+    <form onSubmit={submit}>
+      {modal === "导入项目" && (
+        <>
+          <label>本地 Git 仓库根目录</label>
+          <input
+            autoFocus
+            required
+            name="root"
+            value={path}
+            onChange={(e) => root(e.target.value)}
+            placeholder="/Users/you/Projects/my-app"
+          />
+          {(window as any).mochi && (
+            <button
+              type="button"
+              onClick={async () =>
+                root((await (window as any).mochi.pick()) || path)
+              }
+            >
+              选择文件夹
+            </button>
+          )}
+          <p>
+            请选择已有提交的可信仓库。启动任务后，代码上下文会交给你配置的
+            Agent，验证命令会在本机执行。
+          </p>
+        </>
+      )}
+      {modal === "新频道" && (
+        <input name="title" required autoFocus placeholder="频道名称" />
+      )}
+      {modal === "发起需求" && (
+        <>
+          <label>OpenSpec 变更 ID</label>
+          <input
+            required
+            pattern="[a-z][a-z0-9\-]{1,55}"
+            name="slug"
+            placeholder="add-team-roles"
+          />
+          <label>你想和团队一起做什么？</label>
+          <textarea name="text" required placeholder="描述你的需求和限制…" />
+          <small>
+            从项目大厅发起时会新建频道。使用已提交的版本创建独立分支和工作树。
+          </small>
+        </>
+      )}
+      {modal.startsWith("交接") && (
+        <select name="owner">
+          {team.map((a) => (
+            <option value={a.id} key={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {(modal.startsWith("交接") ||
+        ["修复任务", "修改方案"].includes(modal)) && (
+        <textarea required name="text" placeholder="补充说明…" />
+      )}
+      {modal === "项目设置" && (
+        <>
+          <label>
+            技能 ·{" "}
+            {Object.entries(db.skills)
+              .map(([key, v]) => key + (v ? " ✓" : " 内置流程"))
+              .join(" · ")}
+            <br />
+            团队 · 名字 / 职责 / CLI
+          </label>
+          {cfg.team.map((a, i) => (
+            <div className="config" key={a.id}>
+              <Face who={a.id} size={32} />
+              {["name", "role", "provider"].map((k) => {
+                const onChange = (e) => {
+                  a[k] = e.target.value;
+                  update({ ...cfg });
+                };
+                return k === "provider" ? (
+                  <select key={k} value={a[k]} onChange={onChange}>
+                    {Object.keys(labels).map((id) => (
+                      <option value={id} key={id}>
+                        {labels[id]}
+                        {db.available[id] ? "" : " · 未安装"}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input key={k} value={a[k]} required onChange={onChange} />
+                );
+              })}
+            </div>
+          ))}
+          {Object.entries({
+            setup: "工作树初始化命令（可选）",
+            command: "验证命令 · 例如 npm test",
+            limit: "并行任务上限 · 1–8",
+            budget: "每频道 Agent 调用上限",
+          }).map(([k, v]) => (
+            <label key={k}>
+              {v}
+              <input
+                type={["limit", "budget"].includes(k) ? "number" : "text"}
+                value={cfg[k]}
+                onChange={(e) =>
+                  update({
+                    ...cfg,
+                    [k]:
+                      e.target.type === "number"
+                        ? Number(e.target.value)
+                        : e.target.value,
+                  })
+                }
+              />
+            </label>
+          ))}
+          <label>
+            项目知识 · 随消息提供给成员
+            <textarea
+              value={cfg.knowledge}
+              onChange={(e) => update({ ...cfg, knowledge: e.target.value })}
+            />
+          </label>
+          <small>命令将在本机工作树中执行。请勿填写密钥或不可信脚本。</small>
+        </>
+      )}
+      <button className="primary" disabled={busy}>
+        {modal === "项目设置"
+          ? "保存设置"
+          : modal === "导入项目"
+            ? "导入项目"
+            : "确认"}
+      </button>
+    </form>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

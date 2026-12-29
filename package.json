@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.mjs",
     "desktop": "electron .",
-    "package": "npm run build && electron-packager . Mochi --out=release --overwrite --ignore=\"^/(src|tests|openspec|release|.git)/\""
+    "package": "npm run build && electron-packager . Mochi --no-asar --out=release --overwrite --ignore=\"^/(src|tests|openspec|release|.git)/\"",
+    "test:ui": "node tests/ui.mjs"
   },
   "keywords": [],
   "author": "",

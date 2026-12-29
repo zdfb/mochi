@@ -42,7 +42,21 @@ export function write(root, name, value) {
   check(!fs.existsSync(p) || fs.statSync(p).nlink === 1, "拒绝覆盖硬链接");
   fs.writeFileSync(p, value);
 }
+export const bundled = {
+  openspec: new URL(
+    "../node_modules/@fission-ai/openspec/bin/openspec.js",
+    import.meta.url,
+  ),
+  pi: new URL(
+    "../node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+    import.meta.url,
+  ),
+};
 export function run(cwd, bin, args = [], opts = {}) {
+  if (Object.hasOwn(bundled, bin)) {
+    args = [decodeURIComponent(bundled[bin].pathname), ...args];
+    bin = "node";
+  }
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {
       cwd,

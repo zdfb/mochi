@@ -28,8 +28,33 @@ const opt = (dir, name) => {
     return "";
   }
 };
-const skill = (name) =>
-  opt(os.homedir(), ".codex/skills/" + name + "/SKILL.md").slice(0, 8000);
+function skill(name) {
+  const home = os.homedir();
+  const plugin =
+    ".claude/plugins/cache/claude-plugins-official/mattpocock-skills";
+  const versions = fs.existsSync(path.join(home, plugin))
+    ? fs
+        .readdirSync(path.join(home, plugin))
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+    : [];
+  const dirs = [
+    ".codex/skills",
+    ...versions.map((v) => plugin + "/" + v + "/skills/engineering"),
+    ".claude/skills",
+  ];
+  for (const dir of dirs) {
+    const body = opt(home, dir + "/" + name + "/SKILL.md");
+    if (body) return body.slice(0, 8500);
+  }
+  return "";
+}
+export const skillStatus = () =>
+  Object.fromEntries(
+    ["grill-me", "grilling", "tdd", "code-review"].map((name) => [
+      name,
+      Boolean(skill(name)),
+    ]),
+  );
 const specRoot = (r) => "openspec/changes/" + r.slug;
 const open = (cwd, ...args) => run(cwd, "openspec", args);
 export function artifacts(r) {
@@ -72,6 +97,14 @@ export function plan(text, p) {
       };
     });
   check(tasks.length, "tasks.md 需要未完成的任务");
+  check(
+    new Set(tasks.map((t) => t.line)).size === tasks.length,
+    "任务不能重复",
+  );
+  check(
+    new Set(tasks.map((t) => t.owner)).size <= p.team.length - 2,
+    "请保留至少两名独立审查员",
+  );
   for (const t of tasks)
     check(
       t.deps.every((d) => d > 0 && d < t.id),
@@ -184,6 +217,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       /^[a-z][a-z0-9-]{1,55}$/.test(r.slug),
       "变更 ID 使用英文小写和短横线",
     );
+    check(!fs.existsSync(file(p.root, specRoot(r))), "该变更 ID 已存在");
     r.base = await head(p.root);
     r.branch = "mochi/" + r.slug + "-" + r.id;
     const dir = path.join(store.home, "trees", p.id, r.id);
@@ -210,7 +244,9 @@ export function workflow(store, p, r, signal, call = invoke) {
     const result = parse(
       await ask(
         "Momo",
-        skill("grilling") +
+        skill("grill-me") +
+          "\n下方为已加载的 grilling 指令，由平台管理轮次和提问。\n" +
+          skill("grilling") +
           "\n需求：" +
           r.requirement +
           "\n分轮澄清，已确认：" +
@@ -289,6 +325,7 @@ export function workflow(store, p, r, signal, call = invoke) {
   }
   async function approve(hash) {
     check(r.stage === "approve", "请先生成方案");
+    check(read(cwd(), "STANDARDS.md").trim(), "需要非空的 STANDARDS.md");
     check(hash === fingerprint(r), "规格已变更，请重新加载确认");
     await validate();
     r.tasks = plan(artifacts(r)["tasks.md"], p);
@@ -302,7 +339,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     );
     r.approved = hash;
     r.stage = "implement";
-    r.start = await head(cwd());
+    r.start ||= await head(cwd());
     say(
       "system",
       "已批准规格 " + hash.slice(0, 10) + " · " + r.tasks.length + " 项任务",
@@ -360,7 +397,19 @@ export function workflow(store, p, r, signal, call = invoke) {
           (await shell(dir, p.setup, t.logs, "Setup")).code === 0,
           "环境初始化失败",
         );
-      const spec = JSON.stringify(artifacts(r));
+      const instructions = await open(
+        dir,
+        "instructions",
+        "apply",
+        "--change",
+        r.slug,
+        "--json",
+      );
+      const spec =
+        JSON.stringify(artifacts(r)) +
+        "\nOpenSpec Apply 上下文：" +
+        instructions +
+        "\n仅完成本任务，任务标记由系统管理。";
       const work =
         "任务 T" +
         t.id +
@@ -496,6 +545,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       "依赖阻塞",
     );
     r.logs = [];
+    check(!/^- \[ \] /m.test(artifacts(r)["tasks.md"]), "仍有未完成的任务");
     if (p.setup)
       check(
         (await shell(cwd(), p.setup, r.logs, "Setup")).code === 0,
@@ -531,18 +581,30 @@ export function workflow(store, p, r, signal, call = invoke) {
       ["Standards", "Olli", read(cwd(), "STANDARDS.md")],
       ["Spec", "Pip", JSON.stringify(artifacts(r))],
     ];
+    const guide = skill("code-review");
+    const commits = await git(cwd(), "log", "--oneline", r.start + "..HEAD");
+    const used = new Set();
     const results = await Promise.allSettled(
       axes.map(async ([axis, key, source]) => {
         const reviewer = [key, ...p.team.map((a) => a.id)].find(
-          (k) =>
-            !r.tasks.some((t) => t.owner === k) &&
-            !(axis === "Spec" && k === "Olli"),
+          (k) => !r.tasks.some((t) => t.owner === k) && !used.has(k),
         );
-        check(reviewer, "缺少独立审查员");
+        check(reviewer, "缺少独立审查员，请保留两位未参与实现的成员");
+        used.add(reviewer);
+        const rules =
+          axis === "Standards"
+            ? guide.split("### 3.")[1]?.split("**Spec sub-agent")[0]
+            : guide.split("**Spec sub-agent")[1]?.split("If the spec")[0];
         const item = parse(
           await ask(
             reviewer,
-            "你是独立的 " +
+            (rules || "") +
+              "\n以上为审查参考，仅使用指定来源。git diff " +
+              r.start +
+              "...HEAD -- . :(exclude)openspec\n" +
+              commits +
+              "\n" +
+              "你是独立的 " +
               axis +
               ' 审查员。只审核该轴，不要再委派。引用具体条款和文件行号，逐项检查遗漏、错误和越界。仅返回 JSON {"pass":true,"report":"中文报告"}，有阻塞时 pass 为 false。\n来源：' +
               source +

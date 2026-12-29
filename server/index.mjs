@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   store,
+  bundled,
   project,
   room,
   providers,
@@ -14,7 +15,7 @@ import {
   run,
   file,
 } from "./runtime.mjs";
-import { workflow, artifacts, fingerprint } from "./workflow.mjs";
+import { workflow, artifacts, fingerprint, skillStatus } from "./workflow.mjs";
 const base = fileURLToPath(new URL("../", import.meta.url));
 process.env.PATH = [
   base + "node_modules/.bin",
@@ -29,12 +30,15 @@ export async function start(port = 0, home) {
   const { state, save } = db;
   const available = {};
   for (const k of [...Object.keys(providers), "openspec", "git"])
-    available[k] = process.env.PATH.split(":").some((dir) =>
-      fs.existsSync(path.join(dir, k)),
-    );
+    available[k] = Object.hasOwn(bundled, k)
+      ? fs.existsSync(bundled[k])
+      : process.env.PATH.split(":").some((dir) =>
+          fs.existsSync(path.join(dir, k)),
+        );
+  const skills = skillStatus();
   async function api(data) {
     const { action, title, text, thread } = data;
-    if (action === "state") return { ...state, available };
+    if (action === "state") return { ...state, available, skills };
     if (action === "project") {
       const root = fs.realpathSync(data.root);
       check(
@@ -95,7 +99,7 @@ export async function start(port = 0, home) {
       return true;
     }
     if (action === "docs") {
-      const docs = r.snapshot || artifacts(r);
+      const docs = { ...(r.snapshot || artifacts(r)) };
       try {
         docs["STANDARDS.md"] = read(dir, "STANDARDS.md");
       } catch {
@@ -113,6 +117,20 @@ export async function start(port = 0, home) {
     check(!r.busy, "当前频道正在执行任务");
     const ctl = new AbortController();
     const flow = workflow(db, p, r, ctl.signal);
+    if (action === "workflow") {
+      check(!r.dm && !r.cwd && data.slug && text.trim(), "需求信息不完整");
+      const change = room(data.slug);
+      p.rooms.push(change);
+      save();
+      await api({
+        action: "init",
+        project: p.id,
+        room: change.id,
+        slug: data.slug,
+        text,
+      });
+      return change.id;
+    }
     if (action === "mode") {
       r.mode = data.mode;
       save();

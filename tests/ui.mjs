@@ -1,0 +1,60 @@
+import { chromium } from "playwright-core";
+import { start } from "../server/index.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-ui-"));
+const app = await start(0, home);
+let browser;
+try {
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const page = await browser.newPage({
+    viewport: { width: 1360, height: 830 },
+  });
+  page.setDefaultTimeout(4000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(app.url);
+  const click = (text) => page.getByText(text, { exact: true }).last().click();
+  await click("导入本地 Git 项目");
+  await page.locator("input[name=root]").fill(process.cwd());
+  await page.locator("form .primary").click();
+  await page.waitForSelector(".intro");
+  await page.screenshot({ path: "/tmp/mochi-workspace.png" });
+  await click("新建频道");
+  await page.locator("input[name=title]").fill("测试频道");
+  await click("确认");
+  await click("发起需求");
+  await page.locator("input[name=slug]").fill("add-demo");
+  assert(
+    await page.locator("input[name=slug]").evaluate((el) => el.validity.valid),
+  );
+  await page.keyboard.press("Escape");
+  await page.locator(".composer select").selectOption("mention");
+  await page.waitForTimeout(300);
+  await page.locator(".composer textarea").fill("本地讨论");
+  await page.keyboard.press("Enter");
+  await page.getByText("本地讨论").waitFor();
+  await page.locator("article").hover();
+  await click("回复");
+  await click("返回频道");
+  await click("小队办公室");
+  await page.locator(".desks button").first().click();
+  await click("发送私信");
+  await page.getByText("和 Momo 聊聊").waitFor();
+  await click("项目设置");
+  await click("保存设置");
+  await page.locator('[title="终端"]').click();
+  await page.locator('input[placeholder="git status"]').fill("git status -sb");
+  await click("运行命令");
+  await page.waitForSelector("pre");
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.screenshot({ path: "/tmp/mochi-mobile.png" });
+  assert.deepEqual(errors, []);
+  console.log("UI smoke passed");
+} finally {
+  await browser?.close();
+  app.stop();
+  fs.rmSync(home, { recursive: true, force: true });
+}
