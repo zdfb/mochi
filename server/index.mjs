@@ -71,10 +71,12 @@ export async function start(
   agentRunner,
   token,
   measurePressure,
+  desktop = false,
 ) {
   const db = store(home),
     active = new Map();
   const { state } = db;
+  if (desktop) state.stopWhenIdle ??= true;
 
   const code = workbench();
   db.previewing = code.previewing;

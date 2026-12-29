@@ -131,3 +131,25 @@ test("notification probe uses a fixed message and reports OS acceptance separate
     "failed",
   );
 });
+
+test("desktop idle release defaults on but preserves an explicit keep-alive preference", async (t) => {
+  const { start } = await import("../server/index.mjs");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-idle-"));
+  let server;
+  t.after(() => {
+    server?.stop();
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const launch = async () => {
+    server = await start(0, home, undefined, "test", undefined, true);
+    return { url: server.url, token: "test" };
+  };
+  const first = await launch();
+  assert.equal((await request(first, { action: "state" })).stopWhenIdle, true);
+  await request(first, { action: "lifecycle", stopWhenIdle: false });
+  server.stop();
+  assert.equal(
+    (await request(await launch(), { action: "state" })).stopWhenIdle,
+    false,
+  );
+});

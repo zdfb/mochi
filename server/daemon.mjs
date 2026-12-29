@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const script = fileURLToPath(import.meta.url);
 const directory = (home) => home || path.join(os.homedir(), ".mochi/database");
 const descriptor = (home) => path.join(directory(home), "daemon.json");
-async function serve(home) {
+async function serve(home, desktop) {
   const { DatabaseSync } = await import("node:sqlite");
   fs.mkdirSync(directory(home), { recursive: true, mode: 0o700 });
   const lock = new DatabaseSync(path.join(directory(home), "service.lock"));
@@ -20,7 +20,7 @@ async function serve(home) {
   }
   const { start } = await import("./index.mjs");
   const token = randomBytes(32).toString("hex");
-  const app = await start(0, home, undefined, token);
+  const app = await start(0, home, undefined, token, undefined, desktop);
   const file = descriptor(home);
   const temp = file + "." + process.pid;
   fs.writeFileSync(
@@ -94,7 +94,8 @@ export async function request(client, data) {
 }
 if (process.argv[1] === script) {
   const command = process.argv[2] || "web";
-  if (command === "serve") await serve(process.env.MOCHI_HOME || undefined);
+  if (command === "serve" || command === "desktop")
+    await serve(process.env.MOCHI_HOME || undefined, command === "desktop");
   else if (command === "stop") {
     const client = await discover(process.env.MOCHI_HOME);
     if (client) await request(client, { action: "shutdown" });

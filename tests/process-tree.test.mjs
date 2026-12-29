@@ -33,3 +33,16 @@ test("desktop footprint includes XPC services, daemon and nested helpers without
     peak: 60,
   });
 });
+
+test("closed window permits verified idle daemon exit only with desktop still alive", () => {
+  const rows = [
+    [10, 1, 10, 100, "mochi"],
+    [13, 1, 10, 30, "helper"],
+  ];
+  const idle = () => measure(rows, 10, 20, new Set(), false, true);
+  assert.equal(idle().total, 130);
+  assert.throws(() => measure(rows, 10, 20, new Set(), false));
+  assert.throws(() => measure(rows, 10, 20, new Set(), true, true));
+  rows.push([20, 1, 10, 40, "node"]);
+  assert.throws(idle);
+});

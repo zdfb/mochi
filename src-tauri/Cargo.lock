@@ -1653,6 +1653,7 @@ dependencies = [
 name = "mochi"
 version = "2.0.0"
 dependencies = [
+ "serde_json",
  "tauri",
  "tauri-build",
 ]

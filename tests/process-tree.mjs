@@ -12,6 +12,7 @@ export function measure(
   daemon,
   externalRoots = new Set(),
   visible = true,
+  daemonExited = false,
 ) {
   const owned = new Set([desktop, daemon]);
   const tools = new Set(externalRoots);
@@ -48,7 +49,10 @@ export function measure(
     total += bytes;
     if (!tools.has(pid)) application += bytes;
   }
-  assert(parts.desktop && parts.daemon, "missing root process");
+  assert(parts.desktop, "missing desktop process");
+  if (daemonExited)
+    assert(!visible && !parts.daemon, "unexpected daemon exit or PID reuse");
+  else assert(parts.daemon, "missing daemon process");
   if (visible) assert(parts.WebContent, "missing WebKit");
   for (const pid of externalRoots)
     assert(seen.has(pid), "missing external process");

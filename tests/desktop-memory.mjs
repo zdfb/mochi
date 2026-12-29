@@ -71,6 +71,10 @@ function driver(target, id) {
       return;
     }
     await ready(() => document.querySelectorAll(".feed .msg").length === 80);
+    if (target === "closed") {
+      // Avoid exporting 40,000 fixture characters to the window automation driver.
+      document.querySelector(".feed").setAttribute("aria-hidden", "true");
+    }
     if (target === "editor") {
       await click("代码工作台");
       await click("example.js");
@@ -221,12 +225,28 @@ async function scene(name) {
       const rows = run(meter, String(desktop), String(client.pid))
         .split("\n")
         .map((line) => line.split(" ").map((v, i) => (i < 4 ? Number(v) : v)));
-      return measure(rows, desktop, client.pid, new Set(), name !== "closed");
+      let exited = false;
+      if (name === "closed" && !fs.existsSync(file)) {
+        try {
+          process.kill(client.pid, 0);
+        } catch (e) {
+          assert.equal(e.code, "ESRCH");
+          exited = true;
+        }
+      }
+      return measure(
+        rows,
+        desktop,
+        client.pid,
+        new Set(),
+        name !== "closed",
+        exited,
+      );
     };
     console.log("ready", name, read().parts);
     if (name === "closed") {
-      console.log("Close the isolated test window within 90 seconds:", app);
-      for (let n = 0; n < 180 && read().parts.WebContent; n++) await wait(500);
+      console.log("Close the isolated test window within 5 minutes:", app);
+      for (let n = 0; n < 600 && read().parts.WebContent; n++) await wait(500);
       assert(!read().parts.WebContent, "could not confirm WebContent exit");
     }
     await wait(quick ? 3000 : name === "closed" ? 60000 : 30000);
@@ -274,6 +294,10 @@ try {
   run("ditto", "-x", "-k", source, temp);
   run("codesign", "--verify", "--deep", "--strict", app);
   if (workspace) {
+    fs.copyFileSync(
+      "src-tauri/target/release/mochi",
+      path.join(app, "Contents/MacOS/mochi"),
+    );
     for (const folder of ["dist", "server", "shared"]) {
       const target = path.join(app, "Contents/Resources/workspace", folder);
       fs.rmSync(target, { recursive: true, force: true });

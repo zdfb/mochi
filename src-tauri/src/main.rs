@@ -1,43 +1,10 @@
-use std::{path::PathBuf, process::Command};
+mod service;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
-fn service(_app: &AppHandle, action: &str) -> Result<String, Box<dyn std::error::Error>> {
-    let root = if cfg!(debug_assertions) {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
-    } else {
-        std::env::current_exe()?
-            .parent()
-            .and_then(|p| p.parent())
-            .ok_or("Missing app Contents")?
-            .join("Resources/workspace")
-    };
-    let node = if cfg!(debug_assertions) {
-        PathBuf::from("node")
-    } else {
-        root.join("bin/node")
-    };
-    let response = Command::new(node)
-        .args(["server/daemon.mjs", action])
-        .current_dir(root)
-        .env(
-            "PATH",
-            format!(
-                "/opt/homebrew/bin:/usr/local/bin:{}",
-                std::env::var("PATH").unwrap_or_default()
-            ),
-        )
-        .output()?;
-    if !response.status.success() {
-        return Err(String::from_utf8_lossy(&response.stderr)
-            .into_owned()
-            .into());
-    }
-    Ok(String::from_utf8(response.stdout)?.trim().to_owned())
-}
 fn open(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     open_main(app, false)
 }
@@ -51,7 +18,7 @@ fn open_main(app: &AppHandle, inbox: bool) -> Result<(), Box<dyn std::error::Err
         }
         return Ok(());
     }
-    let mut url = service(app, "web")?.parse::<tauri::Url>()?;
+    let mut url = service::control("web")?.parse::<tauri::Url>()?;
     if inbox {
         let fragment = format!("{}&inbox=1", url.fragment().unwrap_or_default());
         url.set_fragment(Some(&fragment));
@@ -167,14 +134,14 @@ fn main() {
                         if let Err(error) = open_main(app,true) { eprintln!("{error}") }
                     }
                     "quiet" | "restore-alerts" => {
-                        if service(app,event.id.as_ref()).is_err() {
+                        if service::control(event.id.as_ref()).is_err() {
                             let _=open_main(app,true);
                             eprintln!("Could not change notifications");
                         }
                     }
                     "quit" => app.exit(0),
                     "stop" => {
-                        if service(app, "stop").is_ok() {
+                        if service::control("stop").is_ok() {
                             app.exit(0)
                         } else {
                             let _ = open(app);

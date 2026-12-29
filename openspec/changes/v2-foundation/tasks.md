@@ -25,3 +25,8 @@
 - 独立账号可引用 macOS 钥匙串，执行前校验项目授权。注入式测试覆盖跨项目拒绝、模拟凭据读取、失败脱敏及 CLI 分段回显。未使用个人真实密钥。详见 docs/project-settings.md。
 - tests/keychain-macos.mjs 在 macOS 系统钥匙串中用一次性非凭据标记分别验证 Claude、Codex、Pi 授权读取，跨项目拒绝、模拟 CLI 错误脱敏、SQLite 与 WAL 不含标记、清理后读取失败。仅验证本机凭据链路，未用这些标记连接模型。
 - tests/storage.test.mjs 验证从独立 v1 内联数据库迁移时，消息 ID 冲突不会留下已导入快照，修复来源后可重试并迁移 10,000 条消息，来源文件字节保持不变。导入、历史拆分和数量核对在同一事务内完成。
+
+## Q69 原生服务控制
+- 桌面端由 Rust 读取私有描述文件、校验回环地址和随机挑战响应、启动独立服务并发送菜单操作。取消每次打开窗口和执行菜单命令时的 Node 控制进程。Rust 使用 macOS CommonCrypto，与 CLI 复用现有认证协议。桌面启动的新服务默认在无连接、无请求、无任务时空闲一分钟退出。显式关闭自动退出的设置优先，连接已有服务时不改变其策略。
+- cargo test 覆盖真实服务启动、重连、勿扰、恢复和停止，拒绝非本地地址、权限过宽的描述文件以及无效响应。npm run test:windows 验证原生第二窗口载入指定频道。tests/daemon.test.mjs 与 npm run test:lifecycle 覆盖默认值、显式常驻和关窗退出。
+- 桌面窗口仍依赖 Node 的 HTTP、数据层和任务调度。Rust 尚未接管 SQLite、PTY 和 Git，Q69 保留待办。

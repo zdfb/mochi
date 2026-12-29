@@ -32,6 +32,7 @@ macOS 通过 launchd 启动 WebKit 的 XPC 服务，因此不能只按父 PID �
 
 ```sh
 npm run build
+cargo build --release --locked --manifest-path src-tauri/Cargo.toml
 npm run test:memory
 npm run test:memory:desktop -- release/Mochi-2.0-preview-DN9xUw
 npm run test:memory:desktop -- release/Mochi-2.0-preview-DN9xUw --workspace
@@ -45,3 +46,9 @@ npm run test:memory:desktop -- release/Mochi-2.0-preview-DN9xUw --workspace clos
 聊天改为按需挂载操作菜单，单页 80 条用户消息在折叠状态下少挂载 560 个按钮。无标记的单行文本跳过 Markdown 解析，其他内容延迟加载解析器。时间格式器复用。办公室移除画布背后的全屏模糊。后台服务缩小 V8 新生代半空间并按需加载 YAML。各项变化合并测量，未分别测定贡献。
 
 关窗样本峰值中桌面端 36.95 MB，后台服务 27.50 MB，WebKit 网络进程 7.91 MB，其余关联服务 18.12 MB。WebContent 已退出。仅桌面和后台两项就超过 60 MB，需要继续降低常驻进程开销。测试期间有其他本机活动，部分基线窗口曾被另一个测试窗口遮挡，尤其是多频道场景的 GPU 峰值存在波动。后续需要在最终打包版本独立复测，并覆盖真实 CLI 运行、开发服务器、浏览器、休眠恢复和长时间使用。
+
+## Rust 服务控制迁移后复测
+
+新版 --workspace 会同时替换临时副本中的 Rust Release 可执行程序、dist、shared 和 server，再签名。关窗组加载万条历史的末页后，仅测试驱动将消息列表从辅助功能树隐藏，避免窗口自动化工具拷贝四万字符。确认 WebContent 消失后才预热。只有在服务描述文件已移除且原 PID 返回 ESRCH 时才允许后台进程缺席，仍统计桌面端和所有关联服务。
+
+以 562a3a7 加本轮 Rust 和桌面空闲策略改动为基础，在同一台 Apple M4 上使用原预览 ZIP 的副本进行测试。前两轮未确认 WebContent 退出，不作为样本。第三轮完成预热和全部 60 次采样。关窗后应用和完整树的 P95 均为 67.10 MB，峰值均为 67.14 MB，外部进程为 0。相较前次记录的 90.48 MB 降低 23.34 MB，超出目标 7.14 MB，测试按预算返回失败。峰值包含桌面进程 44.11 MB、WebKit Networking 7.85 MB、ThemeWidgetControlViewService 9.52 MB 和 SetStoreUpdateService 5.67 MB。没有剔除系统关联服务。此时无任务，Node 已正常退出。选择常驻或有运行中任务时不能套用此结果。
