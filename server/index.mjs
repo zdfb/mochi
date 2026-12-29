@@ -1,0 +1,300 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  store,
+  project,
+  room,
+  providers,
+  check,
+  read,
+  write,
+  git,
+  run,
+  file,
+} from "./runtime.mjs";
+import { workflow, artifacts, fingerprint } from "./workflow.mjs";
+const base = fileURLToPath(new URL("../", import.meta.url));
+process.env.PATH = [
+  base + "node_modules/.bin",
+  "/opt/homebrew/bin",
+  "/usr/local/bin",
+  "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+  process.env.PATH,
+].join(":");
+export async function start(port = 0, home) {
+  const db = store(home),
+    active = new Map();
+  const { state, save } = db;
+  const available = {};
+  for (const k of [...Object.keys(providers), "openspec", "git"])
+    available[k] = process.env.PATH.split(":").some((dir) =>
+      fs.existsSync(path.join(dir, k)),
+    );
+  async function api(data) {
+    const { action, title, text, thread } = data;
+    if (action === "state") return { ...state, available };
+    if (action === "project") {
+      const root = fs.realpathSync(data.root);
+      check(
+        (await git(root, "rev-parse", "--show-toplevel")) === root,
+        "请选择 Git 仓库根目录",
+      );
+      await git(root, "rev-parse", "HEAD");
+      const found = state.projects.find((p) => p.root === root);
+      if (found) return found.rooms[0].id;
+      const p = project(root);
+      state.projects.push(p);
+      save();
+      return p.rooms[0].id;
+    }
+    const p = state.projects.find((x) => x.id === data.project);
+    check(p, "请先选择项目");
+    if (action === "room") {
+      check(title?.trim(), "请填写频道名称");
+      const dm = data.dm;
+      const existing = dm && p.rooms.find((r) => r.dm === dm);
+      if (existing) return existing.id;
+      const r = room(title, { dm });
+      p.rooms.push(r);
+      save();
+      return r.id;
+    }
+    if (action === "settings") {
+      check(!p.rooms.some((r) => r.busy), "请先等待运行结束");
+      const { command, setup, limit, knowledge, budget, team } = data.config;
+      check(
+        Number.isInteger(limit) &&
+          limit >= 1 &&
+          limit <= 8 &&
+          Number.isInteger(budget) &&
+          budget >= 1,
+        "预算或并发设置无效",
+      );
+      check(
+        team.length === p.team.length &&
+          team.every(
+            (a, i) =>
+              a.id === p.team[i].id &&
+              Object.hasOwn(providers, a.provider) &&
+              a.name.trim(),
+          ) &&
+          new Set(team.map((a) => a.name)).size === team.length,
+        "成员设置无效",
+      );
+      Object.assign(p, { command, setup, limit, knowledge, budget, team });
+      save();
+      return true;
+    }
+    const r = p.rooms.find((x) => x.id === data.room);
+    check(r, "频道不存在");
+    const dir = r.cwd || p.root;
+    if (action === "stop") {
+      active.get(r.id)?.abort();
+      return true;
+    }
+    if (action === "docs") {
+      const docs = r.snapshot || artifacts(r);
+      try {
+        docs["STANDARDS.md"] = read(dir, "STANDARDS.md");
+      } catch {
+        docs["STANDARDS.md"] = "";
+      }
+      return {
+        docs,
+        hash: docs["STANDARDS.md"] && !r.snapshot ? fingerprint(r) : "",
+      };
+    }
+    if (action === "diff")
+      return await git(dir, "diff", ...(r.base ? [r.base] : []), "--");
+    if (action === "files") return (await git(dir, "ls-files")).split("\n");
+    if (action === "read") return read(dir, data.name);
+    check(!r.busy, "当前频道正在执行任务");
+    const ctl = new AbortController();
+    const flow = workflow(db, p, r, ctl.signal);
+    if (action === "mode") {
+      r.mode = data.mode;
+      save();
+      return true;
+    }
+    if (action === "edit") {
+      check(r.stage === "approve", "规格已冻结");
+      if (data.name === "STANDARDS.md") write(dir, data.name, text);
+      else {
+        check(Object.hasOwn(artifacts(r), data.name), "规格不存在");
+        write(dir, "openspec/changes/" + r.slug + "/" + data.name, text);
+      }
+      save();
+      return true;
+    }
+    if (action === "assign") {
+      const t = r.tasks.find((t) => t.id === data.task);
+      check(
+        r.stage === "implement" &&
+          ["ready", "failed"].includes(t.status) &&
+          p.team.some((a) => a.id === data.owner),
+        "任务不可交接",
+      );
+      t.handoff =
+        "来自 " +
+        t.owner +
+        "，之前目录 " +
+        (t.cwd || "") +
+        "\n" +
+        (t.error || "") +
+        "\n" +
+        JSON.stringify(t.logs).slice(-4000) +
+        "\n" +
+        text;
+      t.owner = data.owner;
+      flow.say("system", "T" + t.id + " 交接给 " + t.owner + " · " + text);
+      return true;
+    }
+    if (action === "repair") {
+      check(
+        ["review", "accept", "implement"].includes(r.stage) && text.trim(),
+        "需要修复说明",
+      );
+      r.tasks.push({
+        id: r.tasks.length + 1,
+        owner: "Pando",
+        title: text,
+        repair: true,
+        status: "ready",
+        scope: [],
+        deps: r.tasks.map((t) => t.id),
+        logs: [],
+      });
+      r.stage = "implement";
+      r.reviews = {};
+      save();
+      return true;
+    }
+    if (action === "reopen") {
+      check(r.approved && !r.final, "当前不允许重新审批");
+      r.approved = null;
+      r.stage = "approve";
+      r.reviews = {};
+      r.tasks = [];
+      flow.say("system", "重新审核。已提交代码保留，请更新未完成的任务。");
+      return true;
+    }
+    const actions = {
+      chat: () => flow.chat(text, thread),
+      init: () => {
+        check(!r.dm && !r.cwd && text.trim(), "请在未绑定变更的频道发起需求");
+        r.slug = data.slug;
+        r.requirement = text;
+        return flow.init();
+      },
+      clarify: () => {
+        check(r.stage === "clarify", "不在澄清阶段");
+        return flow.clarify(text);
+      },
+      propose: () => flow.propose(text),
+      approve: () => flow.approve(data.hash),
+      execute: flow.execute,
+      review: flow.review,
+      archive: flow.archive,
+      merge: flow.merge,
+      terminal: async () => {
+        const res = await run(dir, "/bin/sh", ["-c", text], {
+          result: true,
+          signal: ctl.signal,
+        });
+        r.console = [...(r.console || []), { command: text, ...res }].slice(
+          -25,
+        );
+      },
+    };
+    check(Object.hasOwn(actions, action), "未知操作");
+    r.busy = action;
+    r.error = "";
+    active.set(r.id, ctl);
+    save();
+    Promise.resolve()
+      .then(actions[action])
+      .catch((e) => {
+        r.error = e.message;
+      })
+      .finally(() => {
+        delete r.busy;
+        active.delete(r.id);
+        save();
+      });
+    return true;
+  }
+  const server = http.createServer(async (req, res) => {
+    const json = (v, status = 200) => {
+      res.writeHead(status, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
+      res.end(JSON.stringify(v));
+    };
+    try {
+      const host = "127.0.0.1:" + server.address().port;
+      check(
+        req.headers.host === host &&
+          (!req.headers.origin || req.headers.origin === "http://" + host),
+        "来源无效",
+      );
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'",
+      );
+      if (req.url === "/api") {
+        check(
+          req.method === "POST" && req.headers["x-mochi"] === "local",
+          "无效请求",
+        );
+        let raw = "";
+        req.setEncoding("utf8");
+        for await (const chunk of req) {
+          raw += chunk;
+          check(raw.length < 2000000, "请求过大");
+        }
+        return json(await api(JSON.parse(raw)));
+      }
+      const name = req.url === "/" ? "index.html" : req.url.slice(1);
+      check(/^(index\.html|assets\/[\w.-]+)$/.test(name), "不存在");
+      const body = fs.readFileSync(file(base + "dist", name));
+      res.writeHead(200, {
+        "Content-Type":
+          {
+            ".html": "text/html",
+            ".css": "text/css",
+            ".js": "application/javascript",
+          }[path.extname(name)] || "application/octet-stream",
+      });
+      res.end(body);
+    } catch (e) {
+      json({ error: e.message }, 400);
+    }
+  });
+  server.on("close", () => {
+    if (!active.size) db.close();
+  });
+  await new Promise((ok, fail) => {
+    server.once("error", fail);
+    server.listen(port, "127.0.0.1", ok);
+  });
+  return {
+    server,
+    url: "http://127.0.0.1:" + server.address().port,
+    stop() {
+      for (const ctl of active.values()) ctl.abort();
+      server.close();
+    },
+  };
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const app = await start(
+    Number(process.env.PORT || 4173),
+    process.env.MOCHI_HOME,
+  );
+  console.log("Mochi " + app.url);
+  process.on("SIGTERM", app.stop);
+  process.on("SIGINT", app.stop);
+}

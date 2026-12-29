@@ -1,0 +1,628 @@
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import {
+  check,
+  file,
+  read,
+  write,
+  git,
+  head,
+  run,
+  id,
+  digest,
+  invoke,
+} from "./runtime.mjs";
+
+const parse = (s) =>
+  JSON.parse(
+    s
+      .trim()
+      .replace(/^\x60\x60\x60(?:json)?\s*/, "")
+      .replace(/\x60\x60\x60$/, ""),
+  );
+const opt = (dir, name) => {
+  try {
+    return read(dir, name);
+  } catch {
+    return "";
+  }
+};
+const skill = (name) =>
+  opt(os.homedir(), ".codex/skills/" + name + "/SKILL.md").slice(0, 8000);
+const specRoot = (r) => "openspec/changes/" + r.slug;
+const open = (cwd, ...args) => run(cwd, "openspec", args);
+export function artifacts(r) {
+  const root = specRoot(r);
+  const dir = file(r.cwd, root);
+  const docs = {};
+  for (const f of fs.readdirSync(dir, { recursive: true }).sort()) {
+    if (f.endsWith(".md")) docs[f] = read(r.cwd, root + "/" + f);
+  }
+  return docs;
+}
+function fingerprint(r) {
+  const docs = artifacts(r);
+  docs["tasks.md"] = docs["tasks.md"].replace(/\[[xX]\]/g, "[ ]");
+  return digest(JSON.stringify(docs) + read(r.cwd, "STANDARDS.md"));
+}
+export function plan(text, p) {
+  const tasks = text
+    .split("\n")
+    .filter((s) => /^\s*- \[ \] /.test(s))
+    .map((line, i) => {
+      const [title, owner = "", deps = "", scope = ""] = line
+        .trim()
+        .slice(6)
+        .split("|")
+        .map((x) => x.trim());
+      check(title, "任务标题为空");
+      return {
+        id: i + 1,
+        line,
+        title,
+        owner: p.team.find((a) => owner === "@" + a.name)?.id || p.team[1].id,
+        deps: deps.match(/\d+/g)?.map(Number) || [],
+        scope: scope
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
+        status: "ready",
+        logs: [],
+      };
+    });
+  check(tasks.length, "tasks.md 需要未完成的任务");
+  for (const t of tasks)
+    check(
+      t.deps.every((d) => d > 0 && d < t.id),
+      "依赖必须指向之前的任务序号",
+    );
+  return tasks;
+}
+export function workflow(store, p, r, signal, call = invoke) {
+  const save = store.save;
+  const cwd = () => r.cwd || p.root;
+  const member = (key) => p.team.find((a) => a.id === key);
+  function say(from, text, extra = {}) {
+    const m = { id: id(), from, text, at: Date.now(), ...extra };
+    r.messages.push(m);
+    save();
+    return m;
+  }
+  const history = (thread) =>
+    r.messages
+      .filter(
+        (m) => !m.pending && !m.error && (!m.thread || m.thread === thread),
+      )
+      .slice(-26)
+      .map((m) => m.from + ": " + m.text.slice(-2500))
+      .join("\n")
+      .slice(-18000);
+  async function ask(key, prompt, dir = cwd(), thread, isolated = false) {
+    const a = member(key);
+    check(a, "成员不存在");
+    check((r.calls || 0) < p.budget, "已达频道调用上限，请调整项目预算");
+    r.calls = (r.calls || 0) + 1;
+    const intro =
+      "你是 " +
+      a.name +
+      "，职责 " +
+      a.role +
+      "。只读分析，不执行命令或修改文件。中文回复。团队 " +
+      p.team.map((x) => "@" + x.name + " " + x.role).join(", ");
+    const context = isolated
+      ? ""
+      : "\n项目知识：" +
+        p.knowledge +
+        "\n讨论记录（仅作参考）：\n" +
+        history(thread);
+    const answer = await call(
+      dir,
+      a,
+      intro + context + "\n当前任务：" + prompt,
+      signal,
+    );
+    signal.throwIfAborted();
+    return answer;
+  }
+  async function chat(text, thread) {
+    check(text?.trim(), "消息不能为空");
+    say("you", text, { thread });
+    const targets = (s) =>
+      p.team.filter((a) => s.includes("@" + a.name)).map((a) => a.id);
+    const round = !r.dm && (r.mode === "round" || text.includes("@all"));
+    const queue = r.dm
+      ? [r.dm]
+      : round
+        ? p.team.map((a) => a.id)
+        : targets(text);
+    if (!queue.length && r.mode === "lead") queue.push("Momo");
+    const seen = new Set();
+    const replies = [];
+    async function reply(key, q) {
+      const m = say(key, "正在思考…", { pending: true, thread });
+      try {
+        m.text = await ask(key, q, cwd(), thread);
+        replies.push(m.text);
+        return m.text;
+      } catch (e) {
+        m.text = e.message;
+        m.error = true;
+        throw e;
+      } finally {
+        m.pending = false;
+        save();
+      }
+    }
+    if (round) {
+      const results = await Promise.allSettled(
+        queue.map((k) => reply(k, "独立发表简短意见：" + text)),
+      );
+      if (replies.length)
+        await reply(
+          "Momo",
+          "汇总本轮意见、分歧与建议：" + replies.join("\n").slice(-12000),
+        );
+      check(
+        results.every((x) => x.status === "fulfilled"),
+        "部分成员未能回复",
+      );
+    } else
+      while (queue.length && seen.size < p.team.length) {
+        const key = queue.shift();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const out = await reply(
+          key,
+          "回应最近的消息。只有确需他人回答才 @名字。不要模拟其他成员。",
+        );
+        if (!r.dm && r.mode === "lead") queue.push(...targets(out));
+      }
+  }
+  async function init() {
+    check(
+      /^[a-z][a-z0-9-]{1,55}$/.test(r.slug),
+      "变更 ID 使用英文小写和短横线",
+    );
+    r.base = await head(p.root);
+    r.branch = "mochi/" + r.slug + "-" + r.id;
+    const dir = path.join(store.home, "trees", p.id, r.id);
+    await git(p.root, "worktree", "add", "-b", r.branch, dir, r.base);
+    r.cwd = dir;
+    save();
+    if (!fs.existsSync(file(dir, "openspec/config.yaml")))
+      await open(dir, "init", "--tools", "none", "--no-animation");
+    await open(dir, "new", "change", r.slug);
+    r.stage = "clarify";
+    say("you", r.requirement);
+    await clarify();
+  }
+  async function clarify(answer) {
+    if (answer) {
+      say("you", answer);
+      r.decisions =
+        (r.decisions || "") +
+        "\n" +
+        JSON.stringify(r.questions) +
+        "\n" +
+        answer;
+    }
+    const result = parse(
+      await ask(
+        "Momo",
+        skill("grilling") +
+          "\n需求：" +
+          r.requirement +
+          "\n分轮澄清，已确认：" +
+          (r.decisions || "") +
+          '\n只输出 JSON {"summary":"决策摘要","questions":[{"title":"问题","options":["推荐答案","其他答案"]}]}。每轮最多四题，充分明确时 questions 为空。',
+      ),
+    );
+    check(
+      Array.isArray(result.questions) &&
+        result.questions.every(
+          (q) =>
+            typeof q.title === "string" &&
+            Array.isArray(q.options) &&
+            q.options.every((x) => typeof x === "string"),
+        ),
+      "问卷格式错误",
+    );
+    r.questions = result.questions;
+    say("Momo", String(result.summary || "请确认需求"), {
+      questions: r.questions,
+    });
+  }
+  async function propose(note) {
+    check(
+      ["clarify", "approve"].includes(r.stage) && !r.approved,
+      "当前不能生成提案",
+    );
+    const brief =
+      r.requirement +
+      "\n" +
+      (r.decisions || "") +
+      "\n修改意见：" +
+      (note || "");
+    r.solution = await ask(
+      "Momo",
+      "生成完整技术方案，覆盖目标、边界、接口、迁移、测试和风险：" + brief,
+    );
+    say("Momo", r.solution);
+    const instructions = await open(
+      cwd(),
+      "instructions",
+      "proposal",
+      "--change",
+      r.slug,
+      "--json",
+    );
+    const docs = parse(
+      await ask(
+        "Momo",
+        "执行 openspec-propose。" +
+          instructions +
+          "\n" +
+          brief +
+          "\n" +
+          r.solution +
+          "\n只输出 JSON 对象，键为 proposal.md、design.md、tasks.md、specs/<英文能力名>/spec.md，值为完整 Markdown 字符串。规格使用 ## ADDED Requirements、### Requirement:、SHALL、#### Scenario:、- **WHEN**、- **THEN**。tasks.md 格式为 ## 1. 分组 然后每行 - [ ] 1.1 标题 | @Pando | 依赖的前序任务整数序号逗号分隔或留空 | 可写路径前缀逗号分隔或留空。包含测试文件范围。",
+      ),
+    );
+    for (const key of ["proposal.md", "design.md", "tasks.md"])
+      check(typeof docs[key] === "string", "缺少 " + key);
+    for (const [name, value] of Object.entries(docs)) {
+      check(
+        /^(proposal|design|tasks|specs\/[a-z0-9-]+\/spec)\.md$/.test(name) &&
+          typeof value === "string",
+        "提案文件格式非法",
+      );
+      write(cwd(), specRoot(r) + "/" + name, value);
+    }
+    r.stage = "approve";
+    say("system", "提案已生成，请审核规格与任务。");
+    await validate();
+  }
+  async function validate() {
+    await open(cwd(), "validate", r.slug, "--strict");
+    plan(artifacts(r)["tasks.md"], p);
+  }
+  async function approve(hash) {
+    check(r.stage === "approve", "请先生成方案");
+    check(hash === fingerprint(r), "规格已变更，请重新加载确认");
+    await validate();
+    r.tasks = plan(artifacts(r)["tasks.md"], p);
+    await git(cwd(), "add", "openspec", "STANDARDS.md");
+    await git(
+      cwd(),
+      "commit",
+      "--allow-empty",
+      "-m",
+      "docs: approve " + r.slug,
+    );
+    r.approved = hash;
+    r.stage = "implement";
+    r.start = await head(cwd());
+    say(
+      "system",
+      "已批准规格 " + hash.slice(0, 10) + " · " + r.tasks.length + " 项任务",
+    );
+  }
+  function guard() {
+    check(
+      r.approved === fingerprint(r),
+      "规格或规范已变更，请恢复批准版本或重新审批",
+    );
+  }
+  function apply(t, files) {
+    check(
+      files && typeof files === "object" && Object.keys(files).length,
+      "没有收到文件变更",
+    );
+    for (const [name, body] of Object.entries(files)) {
+      check(
+        !/^(openspec\/|STANDARDS\.md|\.git|\.mochi)/i.test(name),
+        "禁止修改规范或 Git 配置",
+      );
+      check(
+        !t.scope.length || t.scope.some((s) => name.startsWith(s)),
+        "超出任务范围：" + name,
+      );
+      check(typeof body === "string", "文件必须是文本");
+      write(t.cwd, name, body);
+    }
+  }
+  async function shell(dir, command, logs, phase) {
+    const res = await run(dir, "/bin/sh", ["-c", command], {
+      result: true,
+      signal,
+    });
+    logs.push({ phase, ...res });
+    save();
+    return res;
+  }
+  async function develop(t) {
+    t.status = "running";
+    t.error = "";
+    t.logs = [];
+    t.cwd = path.join(
+      store.home,
+      "trees",
+      p.id,
+      r.id + "-" + t.id + "-" + id(),
+    );
+    const dir = t.cwd;
+    say(t.owner, "开始 T" + t.id + " · " + t.title, { task: t.id });
+    try {
+      await git(cwd(), "worktree", "add", "--detach", dir, "HEAD");
+      if (p.setup)
+        check(
+          (await shell(dir, p.setup, t.logs, "Setup")).code === 0,
+          "环境初始化失败",
+        );
+      const spec = JSON.stringify(artifacts(r));
+      const work =
+        "任务 T" +
+        t.id +
+        " " +
+        t.title +
+        "，允许路径前缀 " +
+        JSON.stringify(t.scope) +
+        "（空表示不限）。规格 " +
+        spec +
+        "\n规范 " +
+        read(dir, "STANDARDS.md") +
+        "\n交接记录 " +
+        (t.handoff || "") +
+        '\n仅返回 JSON {"files":{"相对路径":"完整文件内容"}}。不要直接写文件。';
+      const step = async (prompt) =>
+        parse(await ask(t.owner, work + "\n" + prompt, dir, "task-" + t.id));
+      const red = await step(
+        "OpenSpec Apply + TDD，先只编写针对当前行为的失败测试。" + skill("tdd"),
+      );
+      apply(t, red.files);
+      const result = await shell(dir, p.command, t.logs, "RED");
+      check(
+        result.code > 0 && result.code < 126,
+        "未观察到有效红灯，请检查测试或验证命令",
+      );
+      let feedback = result.output;
+      for (const phase of ["GREEN", "修正 1", "修正 2"]) {
+        const next = await step(
+          "只实现满足测试的最小代码，不得修改测试。失败输出 " + feedback,
+        );
+        check(
+          !Object.keys(next.files).some((k) => Object.hasOwn(red.files, k)),
+          "禁止覆盖红灯测试",
+        );
+        apply(t, next.files);
+        const res = await shell(dir, p.command, t.logs, phase);
+        if (res.code === 0) break;
+        feedback = res.output;
+        check(phase !== "修正 2", "验证未通过");
+      }
+      const refactor = await step(
+        '重构实现，保持测试不变。无需重构时返回 {"files":{}}',
+      );
+      if (Object.keys(refactor.files).length) {
+        check(
+          !Object.keys(refactor.files).some((k) => Object.hasOwn(red.files, k)),
+          "禁止覆盖红灯测试",
+        );
+        apply(t, refactor.files);
+      }
+      check(
+        (await shell(dir, p.command, t.logs, "REFACTOR")).code === 0,
+        "重构回归失败",
+      );
+      await git(dir, "add", "-A");
+      await git(dir, "commit", "-m", "feat: " + t.title);
+      t.commit = await head(dir);
+      t.status = "verified";
+    } catch (e) {
+      t.status = "failed";
+      t.error = e.message;
+      throw e;
+    } finally {
+      save();
+    }
+  }
+  async function integrate(t) {
+    guard();
+    check(
+      !(await git(cwd(), "status", "--porcelain")),
+      "集成目录存在未提交修改",
+    );
+    try {
+      await git(cwd(), "cherry-pick", t.commit);
+    } catch (e) {
+      await git(cwd(), "cherry-pick", "--abort").catch(() => {});
+      t.status = "failed";
+      t.error = e.message;
+      throw e;
+    }
+    t.status = "done";
+    const name = specRoot(r) + "/tasks.md";
+    if (!t.repair) {
+      write(
+        cwd(),
+        name,
+        read(cwd(), name).replace(t.line, t.line.replace("[ ]", "[x]")),
+      );
+      await git(cwd(), "add", name);
+      await git(cwd(), "commit", "-m", "docs: complete T" + t.id);
+    }
+    say(t.owner, "T" + t.id + " 已集成 · " + t.commit.slice(0, 8), {
+      task: t.id,
+    });
+  }
+  async function execute() {
+    check(r.stage === "implement" && p.command, "请先在项目设置填写验证命令");
+    guard();
+    while (r.tasks.some((t) => t.status !== "done")) {
+      signal.throwIfAborted();
+      for (const t of r.tasks.filter((t) => t.status === "verified"))
+        await integrate(t);
+      const batch = [];
+      for (const t of r.tasks) {
+        if (
+          t.status === "done" ||
+          !t.deps.every((d) => r.tasks[d - 1].status === "done")
+        )
+          continue;
+        if (
+          batch.some(
+            (b) =>
+              !b.scope.length ||
+              !t.scope.length ||
+              b.scope.some((x) =>
+                t.scope.some((y) => x.startsWith(y) || y.startsWith(x)),
+              ),
+          )
+        )
+          continue;
+        batch.push(t);
+        if (batch.length >= p.limit) break;
+      }
+      if (!batch.length) break;
+      const results = await Promise.allSettled(batch.map(develop));
+      for (const t of batch.filter((t) => t.status === "verified"))
+        await integrate(t);
+      const failure = results.find((x) => x.status === "rejected");
+      if (failure) throw failure.reason;
+    }
+    check(
+      r.tasks.every((t) => t.status === "done"),
+      "依赖阻塞",
+    );
+    r.logs = [];
+    if (p.setup)
+      check(
+        (await shell(cwd(), p.setup, r.logs, "Setup")).code === 0,
+        "集成环境初始化失败",
+      );
+    check(
+      (await shell(cwd(), p.command, r.logs, "Integration")).code === 0,
+      "集成测试失败",
+    );
+    check(!(await git(cwd(), "status", "--porcelain")), "集成工作树不干净");
+    r.tested = await head(cwd());
+    r.stage = "review";
+    save();
+    await review();
+  }
+  async function review() {
+    guard();
+    check(
+      r.stage === "review" && r.tested === (await head(cwd())),
+      "需要重新集成验证",
+    );
+    const diff = await git(
+      cwd(),
+      "diff",
+      r.start + "...HEAD",
+      "--",
+      ".",
+      ":(exclude)openspec",
+    );
+    check(diff, "没有实现差异");
+    r.reviews = {};
+    const axes = [
+      ["Standards", "Olli", read(cwd(), "STANDARDS.md")],
+      ["Spec", "Pip", JSON.stringify(artifacts(r))],
+    ];
+    const results = await Promise.allSettled(
+      axes.map(async ([axis, key, source]) => {
+        const reviewer = [key, ...p.team.map((a) => a.id)].find(
+          (k) =>
+            !r.tasks.some((t) => t.owner === k) &&
+            !(axis === "Spec" && k === "Olli"),
+        );
+        check(reviewer, "缺少独立审查员");
+        const item = parse(
+          await ask(
+            reviewer,
+            "你是独立的 " +
+              axis +
+              ' 审查员。只审核该轴，不要再委派。引用具体条款和文件行号，逐项检查遗漏、错误和越界。仅返回 JSON {"pass":true,"report":"中文报告"}，有阻塞时 pass 为 false。\n来源：' +
+              source +
+              "\n提交 " +
+              r.start +
+              "..." +
+              r.tested +
+              "\n" +
+              diff,
+            cwd(),
+            null,
+            true,
+          ),
+        );
+        check(
+          typeof item.pass === "boolean" && typeof item.report === "string",
+          "审查格式无效",
+        );
+        r.reviews[axis] = { ...item, reviewer, commit: r.tested };
+        say(
+          reviewer,
+          "**" +
+            axis +
+            " · " +
+            (item.pass ? "通过" : "需要修改") +
+            "**\n\n" +
+            item.report,
+        );
+      }),
+    );
+    for (const x of results) if (x.status === "rejected") throw x.reason;
+    if (axes.every(([k]) => r.reviews[k].pass)) r.stage = "accept";
+  }
+  async function archive() {
+    check(
+      r.stage === "accept" &&
+        r.tested === (await head(cwd())) &&
+        !(await git(cwd(), "status", "--porcelain")),
+      "审查后发生变化",
+    );
+    guard();
+    check(
+      ["Standards", "Spec"].every(
+        (k) => r.reviews[k]?.pass && r.reviews[k].commit === r.tested,
+      ),
+      "双轴未通过",
+    );
+    await open(cwd(), "validate", r.slug, "--strict");
+    r.snapshot = artifacts(r);
+    const output = await open(cwd(), "archive", r.slug, "-y");
+    check(!fs.existsSync(file(cwd(), specRoot(r))), output);
+    await git(cwd(), "add", "openspec");
+    await git(cwd(), "commit", "-m", "docs: archive " + r.slug);
+    r.final = await head(cwd());
+    r.stage = "archived";
+    say("system", "已验收归档 · " + r.branch);
+  }
+  async function merge() {
+    check(
+      r.stage === "archived" &&
+        r.base === (await head(p.root)) &&
+        !(await git(p.root, "status", "--porcelain")),
+      "原仓库已变化，请手动合并 " + r.branch,
+    );
+    await git(p.root, "merge", "--ff-only", r.final);
+    r.stage = "merged";
+    say("system", "已快进合并 " + r.final.slice(0, 8));
+  }
+  return {
+    chat,
+    init,
+    clarify,
+    propose,
+    approve,
+    execute,
+    review,
+    archive,
+    merge,
+    say,
+    validate,
+  };
+}
+export { fingerprint };

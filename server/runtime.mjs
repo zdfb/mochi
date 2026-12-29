@@ -1,0 +1,191 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { randomUUID, createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+
+export const id = () => randomUUID().slice(0, 12);
+export const digest = (s) => createHash("sha256").update(s).digest("hex");
+export function check(ok, msg) {
+  if (!ok) throw Error(msg);
+}
+export function file(root, name) {
+  check(
+    typeof name === "string" && name.length > 0 && !path.isAbsolute(name),
+    "需要相对路径",
+  );
+  let current = root;
+  for (const part of name.split("/")) {
+    check(
+      part &&
+        ![".", "..", ".git"].includes(part.toLowerCase()) &&
+        !/^\.env($|\.)/.test(part),
+      "禁止访问该路径",
+    );
+    current = path.join(current, part);
+    check(
+      !fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink(),
+      "不支持符号链接",
+    );
+  }
+  return current;
+}
+export function read(root, name) {
+  const p = file(root, name);
+  check(fs.statSync(p).size < 500000, "文件超过 500KB");
+  return fs.readFileSync(p, "utf8");
+}
+export function write(root, name, value) {
+  const p = file(root, name);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  check(!fs.existsSync(p) || fs.statSync(p).nlink === 1, "拒绝覆盖硬链接");
+  fs.writeFileSync(p, value);
+}
+export function run(cwd, bin, args = [], opts = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, args, {
+      cwd,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        NODE_TEST_CONTEXT: undefined,
+        OPENSPEC_TELEMETRY: "0",
+        GIT_TERMINAL_PROMPT: "0",
+      },
+    });
+    let out = "",
+      err = "",
+      reason = "";
+    function stop() {
+      reason = "运行已取消或超时";
+      try {
+        process.kill(-child.pid, "SIGTERM");
+      } catch {}
+    }
+    const timer = setTimeout(stop, opts.timeout || 600000);
+    opts.signal?.addEventListener("abort", stop);
+    if (opts.signal?.aborted) stop();
+    child.stdout
+      .on("data", (b) => {
+        out += b;
+        if (out.length > 4000000) stop();
+      })
+      .setEncoding("utf8");
+    child.stderr
+      .on("data", (b) => {
+        err = (err + b).slice(-10000);
+      })
+      .setEncoding("utf8");
+    child.on("error", reject);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", stop);
+      if (reason) return reject(Error(reason));
+      if (opts.result)
+        return resolve({ code, output: (out + err).slice(-16000) });
+      if (code !== 0)
+        return reject(
+          Error(bin + " " + (err || out || code).toString().slice(-1800)),
+        );
+      resolve(out.trimEnd());
+    });
+  });
+}
+export const git = (cwd, ...args) => run(cwd, "git", args);
+export const head = (cwd) => git(cwd, "rev-parse", "HEAD");
+export const providers = {
+  claude: (p) => [
+    "claude",
+    "-p",
+    "--tools",
+    "Read,Grep,Glob",
+    "--permission-mode",
+    "dontAsk",
+    "--",
+    p,
+  ],
+  codex: (p) => [
+    "codex",
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--skip-git-repo-check",
+    "--",
+    p,
+  ],
+  dsh: (p) => ["dsh", "--profile", "headless", p],
+  pi: (p) => ["pi", "--no-session", "--tools", "read,grep,find,ls", "-p", p],
+};
+export async function invoke(cwd, member, prompt, signal) {
+  const make = providers[member.provider];
+  check(Object.hasOwn(providers, member.provider), "未知 Agent");
+  check(Buffer.byteLength(prompt) < 250000, "上下文过大，请拆分变更");
+  const [bin, ...args] = make(prompt);
+  const out = await run(cwd, bin, args, { signal });
+  check(out.trim(), "Agent 没有返回内容");
+  return out;
+}
+export const team = [
+  ["Momo", "Claude", "技术负责人", "claude", "🦊"],
+  ["Pando", "GPT", "全栈工程师", "codex", "🐼"],
+  ["Dudu", "DeepSeek", "后端工程师", "dsh", "🐳"],
+  ["Pip", "Pi", "测试工程师", "pi", "🐰"],
+  ["Olli", "Claude", "规范审查员", "claude", "🦉"],
+].map(([name, label, role, provider, icon]) => ({
+  id: name,
+  name,
+  label,
+  role,
+  provider,
+  icon,
+}));
+export function room(title, extra = {}) {
+  return { id: id(), title, messages: [], mode: "lead", ...extra };
+}
+export function project(root) {
+  return {
+    id: id(),
+    root,
+    name: path.basename(root),
+    command: "",
+    setup: "",
+    limit: 2,
+    budget: 60,
+    knowledge: "",
+    rooms: [room("项目大厅")],
+    team: structuredClone(team),
+  };
+}
+export function store(home = path.join(os.homedir(), ".mochi-dev")) {
+  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path.join(home, "workspace.db"));
+  db.exec(
+    "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS snapshot(id INTEGER PRIMARY KEY, body TEXT);",
+  );
+  const state = JSON.parse(
+    db.prepare("SELECT body FROM snapshot WHERE id=1").get()?.body ||
+      '{"projects":[]}',
+  );
+  const persist = db.prepare("INSERT OR REPLACE INTO snapshot VALUES(1,?)");
+  function save() {
+    persist.run(JSON.stringify(state));
+  }
+  for (const p of state.projects)
+    for (const r of p.rooms) {
+      if (r.busy) {
+        r.error = "上次执行中断，请检查工作树后重试";
+        delete r.busy;
+      }
+      for (const t of r.tasks || [])
+        if (t.status === "running") t.status = "failed";
+      for (const m of r.messages)
+        if (m.pending) {
+          m.pending = false;
+          m.text = "执行已中断";
+        }
+    }
+  save();
+  return { home, state, save, close: () => db.close() };
+}

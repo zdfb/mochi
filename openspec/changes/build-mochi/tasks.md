@@ -1,9 +1,9 @@
 ## 1. Foundation
-- [ ] 1.1 Local persistence, CLI routing, channels, threads and recovery
-- [ ] 1.2 OpenSpec bridge, approvals and change lifecycle
+- [x] 1.1 Local persistence, CLI routing, channels, threads and recovery
+- [x] 1.2 OpenSpec bridge, approvals and change lifecycle
 ## 2. Execution
-- [ ] 2.1 Dependency scheduling, isolated implementation, tests and integration
-- [ ] 2.2 Two independent review axes, repair, acceptance and archive
+- [x] 2.1 Dependency scheduling, isolated implementation, tests and integration
+- [x] 2.2 Two independent review axes, repair, acceptance and archive
 ## 3. Experience
 - [ ] 3.1 React chat, avatars, inbox, member settings and office
 - [ ] 3.2 Workspace panels, desktop shell and local launch
