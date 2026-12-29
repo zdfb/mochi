@@ -132,3 +132,48 @@ test("a failed CLI does not consume the preview batch or keep its scratch direct
   assert.equal((await send("scanProject")).hash, plan.hash);
   assert.equal(fs.existsSync(calls[0].dir), false);
 });
+test("replaced workspace cannot receive approved files or supply analysis", async (t) => {
+  const { send, root } = await fixture(t);
+  const plan = await send("setupPlan");
+  const outside = root + "-outside";
+  fs.mkdirSync(outside);
+  fs.renameSync(root, root + "-old");
+  fs.symlinkSync(outside, root);
+  await assert.rejects(
+    send("setupFiles", {
+      confirmed: true,
+      hash: plan.hash,
+      names: ["AGENTS.md"],
+    }),
+  );
+  await assert.rejects(send("scanProject"));
+  assert.deepEqual(fs.readdirSync(outside), []);
+  fs.unlinkSync(root);
+  fs.mkdirSync(root);
+  await assert.rejects(send("setupPlan"));
+});
+test("wizard rechecks external Git initialization", async (t) => {
+  const { send, root } = await fixture(t);
+  const { git } = await import("../server/runtime.mjs");
+  await git(root, "init");
+  await git(root, "commit", "--allow-empty", "-m", "init");
+  assert.equal((await send("setupPlan")).info.ready, true);
+});
+test("at the scan cap only confirmed deletions are reported", async (t) => {
+  const { send, idle, root } = await fixture(t);
+  for (const name of ["gone.ts", "outside.ts"])
+    fs.writeFileSync(path.join(root, name), "source");
+  const plan = await send("scanProject");
+  await send("analyze", { hash: plan.hash, confirmed: true });
+  await idle();
+  fs.unlinkSync(path.join(root, "gone.ts"));
+  const bulk = path.join(root, "bulk");
+  fs.mkdirSync(bulk);
+  for (let i = 0; i < 10000; i++)
+    fs.writeFileSync(path.join(bulk, i + ".txt"), "");
+  const delta = await send("scanProject");
+  assert.equal(delta.truncated, true);
+  assert.ok(
+    delta.changes.some((x) => x.kind === "removed" && x.name === "gone.ts"),
+  );
+});

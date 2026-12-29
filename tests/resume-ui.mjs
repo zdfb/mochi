@@ -48,6 +48,9 @@ try {
   await page.locator(".codeTabs .on").filter({ hasText: "open.txt" }).waitFor();
   assert.equal(await page.locator(".codeTabs span").count(), 1);
   await page.locator(".view-lines").getByText("fresh").first().waitFor();
+  fs.writeFileSync(path.join(home, "second", "removed.txt"), "available again");
+  await page.reload();
+  await page.locator(".codeTabs").getByText("removed.txt").waitFor();
   await click("返回聊天");
   await page.locator("main header").getByText("second room").waitFor();
   await page.waitForFunction(

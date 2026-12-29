@@ -64,7 +64,7 @@ export function Onboarding({ p, r, act, show, wizard }) {
             </div>
           ))}
           {plan && !plan.files.length && <p>{tr("没有需要创建的文件")}</p>}
-          {!p.info?.ready && (
+          {plan && !p.info?.ready && (
             <button
               disabled={busy || r.busy}
               onClick={async () => {
@@ -91,6 +91,9 @@ export function Onboarding({ p, r, act, show, wizard }) {
           </p>
           {plan && (
             <>
+              {plan.truncated && (
+                <p role="status">{tr("已达到扫描上限，列表可能不完整。")}</p>
+              )}
               <b>
                 {plan.member} · {plan.provider}
               </b>

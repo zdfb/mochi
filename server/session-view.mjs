@@ -1,3 +1,4 @@
+import { restoredTabLimit } from "../shared/workspace.mjs";
 // This table is intentionally separate from state snapshots and SSE refreshes.
 export function sessionView(db, state) {
   db.exec(
@@ -36,7 +37,7 @@ export function sessionView(db, state) {
         throw Error("草稿过长");
       if (
         expected !== undefined &&
-        read.get(...key)?.body !== JSON.stringify(expected)
+        (read.get(...key)?.body ?? "null") !== JSON.stringify(expected)
       )
         return false;
       if (!value) {
@@ -60,7 +61,7 @@ export function sessionView(db, state) {
     } else {
       if (
         !Array.isArray(value.names) ||
-        value.names.length > 24 ||
+        value.names.length > restoredTabLimit ||
         !value.names.every((n) => typeof n === "string" && n.length <= 4096)
       )
         throw Error("文件列表无效");

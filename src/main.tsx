@@ -1,3 +1,4 @@
+import { useRoomDraft } from "./useRoomDraft";
 import { Onboarding } from "./Onboarding";
 import { ProjectGroups } from "./ProjectGroups";
 import Checkpoints from "./Checkpoints";
@@ -133,7 +134,6 @@ function App({ resume }) {
     [taskSource, setTaskSource] = useState<any>(null),
     [panel, open] = useState(innerWidth > 1020 ? "团队" : ""),
     [thread, setThread] = useState(resume?.thread || ""),
-    [buffer, setBuffer] = useState({ key: "", value: "", changed: false }),
     [cursor, page] = useState<any>({}),
     [error, warn] = useState(""),
     [mobile, toggle] = useState(false),
@@ -180,18 +180,7 @@ function App({ resume }) {
   const view = useRef<any>(null),
     generation = useRef(0);
   view.current = { room: selected, thread, ...cursor };
-  const draftKey = r?.id && "draft-" + r.id + "-" + thread;
-  const text = buffer.key === draftKey ? buffer.value : "";
-  function draft(value: string | ((v: string) => string)) {
-    setBuffer((old) => ({
-      key: draftKey,
-      changed: true,
-      value:
-        typeof value === "string"
-          ? value
-          : value(old.key === draftKey ? old.value : ""),
-    }));
-  }
+  const { draft, text, sent } = useRoomDraft(api, r?.id, thread, warn);
   const roomId = r?.id;
   const [groupId, setGroup] = useState(resume?.group || "");
   const group = db.groups?.find(
@@ -212,6 +201,7 @@ function App({ resume }) {
   const lastRoom = (q) => recent.current.get(q.id) || q.rooms[0].id;
   useEffect(() => {
     if (!roomId || (selected && selected !== roomId)) return;
+    if (groupId && !group) setGroup("");
     recent.current.set(p.id, roomId);
     if (independent) {
       history.replaceState(null, "", "/#room=" + encodeURIComponent(roomId));
@@ -227,54 +217,6 @@ function App({ resume }) {
       },
     }).catch((e) => warn(e.message));
   }, [roomId, selected, thread, code, board, group?.id]);
-  useEffect(() => {
-    if (!draftKey) return;
-    let live = true;
-    const legacy = localStorage.getItem(draftKey);
-    api("workspaceView", { kind: "draft", room: roomId, thread })
-      .then((value) => {
-        if (live)
-          setBuffer((old) =>
-            old.key === draftKey
-              ? old
-              : {
-                  key: draftKey,
-                  value: value ?? legacy ?? "",
-                  changed: value === null && !!legacy,
-                },
-          );
-      })
-      .catch((e) => warn(e.message));
-    return () => {
-      live = false;
-    };
-  }, [draftKey]);
-  const pendingDraft = useRef<(() => void) | null>(null);
-  useEffect(
-    () => () => {
-      pendingDraft.current?.();
-      pendingDraft.current = null;
-    },
-    [draftKey],
-  );
-  useEffect(() => {
-    if (!draftKey || buffer.key !== draftKey || !buffer.changed) return;
-    let sent = false;
-    function flush() {
-      if (sent) return;
-      sent = true;
-      api("workspaceView", { kind: "draft", room: roomId, thread, value: text })
-        .then(() => localStorage.removeItem(draftKey))
-        .catch((e) => warn(e.message));
-    }
-    pendingDraft.current = flush;
-    const timer = setTimeout(flush, 140);
-    window.addEventListener("pagehide", flush);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("pagehide", flush);
-    };
-  }, [draftKey, buffer]);
   const pending = db.projects.flatMap((proj) =>
     proj.rooms
       .filter(
@@ -381,8 +323,6 @@ function App({ resume }) {
     if (!leave()) return;
     setBoard(false);
 
-    if (group && !projects.some((q) => q.rooms.some((x) => x.id === id)))
-      setGroup("");
     if (!independent) localStorage.room = id;
     select(id);
     show("");
@@ -424,23 +364,12 @@ function App({ resume }) {
     draft((v) => v + "@" + name + " ");
     input.current?.focus();
   };
-  const currentDraft = useRef(draftKey);
-  currentDraft.current = draftKey;
   async function send(action = "chat") {
     if (!text.trim()) return;
     if (await act(action, { text, thread })) {
-      if (currentDraft.current !== draftKey) {
-        await api("workspaceView", {
-          kind: "draft",
-          room: r.id,
-          thread,
-          value: "",
-          expected: text,
-        });
-        return;
-      }
-      draft((value) => (value === text ? "" : value));
-      page({});
+      sent(text);
+      if (view.current.room === selected && view.current.thread === thread)
+        page({});
     }
   }
   const ff = {

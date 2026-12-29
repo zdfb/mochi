@@ -77,6 +77,24 @@ try {
   await page.getByText("background done", { exact: true }).waitFor();
   await popup.bringToFront();
   await popup.getByText("background done", { exact: true }).waitFor();
+  const saveDraft = popup.waitForResponse(
+    (res) =>
+      res.url().endsWith("/api") &&
+      res.request().postDataJSON()?.value === "other window",
+  );
+  await popup.locator(".composer textarea").fill("other window");
+  await saveDraft;
+  await page.bringToFront();
+  await input.fill("stale local");
+  await page.getByText(/其他窗口已更新草稿/).waitFor();
+  assert.equal(await input.inputValue(), "stale local");
+  await input.press("Enter");
+  await page.getByText("stale local", { exact: true }).waitFor();
+  await popup.reload();
+  await popup.waitForFunction(
+    () =>
+      document.querySelector(".composer textarea")?.value === "other window",
+  );
   await popup.close();
   await tab("beta").click();
   await page.waitForFunction(
@@ -84,6 +102,11 @@ try {
   );
   await tab("alpha").click();
   await page.locator("main header").getByText("alpha dev").waitFor();
+  await page.getByRole("button", { name: "新建频道", exact: true }).click();
+  await page.locator("input[name=title]").fill("new inside group");
+  await page.getByRole("button", { name: "确认", exact: true }).click();
+  await page.locator("main header").getByText("new inside group").waitFor();
+  assert.equal(await tab("gamma").count(), 0);
   await page.getByLabel("项目组合", { exact: true }).selectOption("");
   await tab("gamma").waitFor();
   await page.getByTitle("管理项目组合").click();

@@ -1,3 +1,4 @@
+import { rootIdentity } from "./root.mjs";
 import { analysisHistory, sessionView } from "./session-view.mjs";
 import { transcript } from "./transcript.mjs";
 import { options } from "../shared/capabilities.mjs";
@@ -192,6 +193,7 @@ export function project(root) {
   return {
     id: id(),
     root,
+    rootIdentity: rootIdentity(root),
     name: path.basename(root),
     command: "",
     setup: "",
@@ -265,6 +267,10 @@ function initializeStore(db, home, legacy) {
       '{"projects":[]}',
   );
   const persist = db.prepare("INSERT OR REPLACE INTO snapshot VALUES(1,?)");
+  for (const project of state.projects) {
+    if (!Object.hasOwn(project, "rootIdentity"))
+      project.rootIdentity = rootIdentity(project.root);
+  }
   history.initialize(state);
   function save() {
     history.save(state, persist);

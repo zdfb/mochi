@@ -1,4 +1,8 @@
 const english: Record<string, string> = {
+  "已达到扫描上限，列表可能不完整。":
+    "Scan limit reached. Results may be incomplete.",
+  "其他窗口已更新草稿，已保留另一窗口的修改。":
+    "Another window updated this draft. Your changes have not overwritten it.",
   项目分析: "Project analysis",
   初始化向导: "Setup wizard",
   "确认在项目根目录创建勾选的文件？":

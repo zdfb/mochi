@@ -1,3 +1,4 @@
+import { rootIdentity, requireRoot } from "./root.mjs";
 import { setupPlan, setupFiles, scanProject, analyze } from "./onboarding.mjs";
 import { arrange } from "./groups.mjs";
 import { planRelease, publish, policy } from "./publish.mjs";
@@ -258,7 +259,10 @@ export async function start(
     if (action === "project") {
       const root = fs.realpathSync(data.root);
       const info = await inspect(root);
-      const found = state.projects.find((p) => p.root === root);
+      const identity = rootIdentity(root);
+      const found = state.projects.find(
+        (p) => p.root === root && identity && p.rootIdentity === identity,
+      );
       if (found) {
         found.info = info;
         save();
@@ -276,7 +280,13 @@ export async function start(
       check(typeof data.member === "string", "成员不存在");
       return db.usage.timeline(p.id, data.member);
     }
-    if (action === "setupPlan") return setupPlan(p.root);
+    requireRoot(p);
+    if (action === "setupPlan") {
+      p.info = await inspect(p.root);
+      requireRoot(p);
+      save();
+      return { ...setupPlan(p.root), info: p.info };
+    }
     if (action === "setupFiles") {
       check(
         !restoring.has(p.root) && !p.rooms.some((x) => x.busy),
@@ -689,7 +699,16 @@ export async function start(
     }
     if (action === "startTask") allowDrop(r, data.task, data.target);
     const actions = {
-      analyze: () => analyze(db, p, r, analysis, ctl.signal, agentRunner, flow),
+      analyze: () =>
+        analyze({
+          db,
+          p,
+          r,
+          plan: analysis,
+          signal: ctl.signal,
+          runner: agentRunner,
+          flow,
+        }),
       startTask: () => flow.execute(data.task),
       chat: () =>
         flow.chat(

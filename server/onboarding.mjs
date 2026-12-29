@@ -1,3 +1,4 @@
+import { requireRoot } from "./root.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -62,10 +63,16 @@ export async function scanProject(db, p, r) {
     else index.delete(name);
   }
   for (const [name] of previous)
-    if (!seen.has(name) && paths.length < 10000) add(name, "removed");
+    if (!seen.has(name)) {
+      if (paths.length >= 10000 && fs.existsSync(file(root, name))) continue;
+      add(name, "removed");
+    }
   let i = 0;
   for (const name of paths) {
-    if (++i % 100 === 0) await yieldLoop();
+    if (++i % 100 === 0) {
+      await yieldLoop();
+      requireRoot(p);
+    }
     if (
       !allowed.test(name) ||
       /secret|credential|password|token|private[-_]?key/i.test(name)
@@ -125,6 +132,7 @@ export async function scanProject(db, p, r) {
       changes,
       count,
       total: paths.length,
+      truncated: paths.length >= 10000,
       prompt,
       hash,
       member: agent.name,
@@ -134,7 +142,7 @@ export async function scanProject(db, p, r) {
     index,
   };
 }
-export async function analyze(db, p, r, plan, signal, runner, flow) {
+export async function analyze({ db, p, r, plan, signal, runner, flow }) {
   const { agent, view, index } = plan;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-analysis-"));
   try {

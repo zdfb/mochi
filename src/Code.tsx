@@ -1,3 +1,4 @@
+import { restoredTabLimit } from "../shared/workspace.mjs";
 import { tr } from "./locale";
 import React, { useEffect, useState, useRef } from "react";
 import * as monaco from "monaco-editor/editor.js";
@@ -241,14 +242,22 @@ export default function Code({ act, r, back, dirty, dark, p, api }) {
       live = false;
     };
   }, [room]);
+  const persisted = useRef(false);
   const names = JSON.stringify(tabs.map((t) => t.name));
   useEffect(() => {
     if (!restored) return;
+    if (!persisted.current) {
+      persisted.current = true;
+      return;
+    }
     const list = JSON.parse(names);
     const keep =
-      list.length <= 24
+      list.length <= restoredTabLimit
         ? list
-        : [current, ...list.filter((n) => n !== current).slice(-23)];
+        : [
+            current,
+            ...list.filter((n) => n !== current).slice(1 - restoredTabLimit),
+          ];
     api("workspaceView", {
       kind: "tabs",
       room,
