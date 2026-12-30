@@ -132,3 +132,59 @@ test("release verifies the original live CLI report beside the manifest", (t) =>
     assert(fails());
   }
 });
+
+test("release requires readable local evidence and complete passing memory samples", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-gate-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const row = { commit: sha, ok: true, evidence: "record.log" };
+  const file = path.join(dir, row.evidence);
+  const missing = (key) =>
+    missingEvidence({ [key]: row }, sha, dir).includes(key);
+  assert(missing("archive"));
+  fs.writeFileSync(file, "   ");
+  assert(missing("archive"));
+  fs.writeFileSync(file, "archive report");
+  assert(!missing("archive"));
+  assert(missing("memory"));
+  const runs = ["home", "chat", "multi", "office", "editor", "closed"].map(
+    (name) => ({
+      name,
+      samples: Array.from({ length: 60 }, (_, i) => ({
+        at: i * 1000,
+        application: 100,
+        total: 105,
+        external: 5,
+      })),
+    }),
+  );
+  const report = { commit: sha, exit: 0, runs };
+  function fails() {
+    fs.writeFileSync(file, JSON.stringify(report));
+    return missing("memory");
+  }
+  assert(!fails());
+  report.exit = 1;
+  assert(fails());
+  report.exit = 0;
+  runs[1].samples[18] = {
+    at: 18000,
+    application: 180000001,
+    total: 180000006,
+    external: 5,
+  };
+  assert(fails());
+  runs[1].samples[18] = {
+    at: 18000,
+    application: 180000000,
+    total: 180000005,
+    external: 5,
+  };
+  assert(!fails());
+  runs[1].samples.pop();
+  assert(fails());
+  runs.splice(1, 1);
+  assert(fails());
+  fs.unlinkSync(file);
+  fs.symlinkSync(import.meta.filename, file);
+  assert(missing("archive"));
+});

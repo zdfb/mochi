@@ -21,3 +21,4 @@
 - Q67、Q68 在 60c2204 的干净工作树上，Codex 和 DSH 分别完成 10 次真实调用，七个阶段均通过，未推送。新检查对该提交的两份日志复核通过。tests/release.test.mjs 覆盖调用数不符、缺少明细、审查结果矛盾、重复审查员和超限修复。tests/live-cli.mjs 复用脱敏错误分类，Pi 返回 auth，Claude 返回 model。正式候选提交仍需四份对应版本的原始日志。
 - Q67 在干净提交 2712bb0 上，Codex、Claude Code、Pi 和 DSH 分别独立完成两轮会话、需求澄清、提案、样例审批、交接、工作树、TDD、双轴审查、归档和本地合并。四份原始通过日志各含 10 次调用，release:check 已核对，样例仓库均无远端。Claude Code 和 Pi 使用独立账号的 deepseek-v41，Pi 首次审查超时、第二次 GREEN 范围或数据校验失败，调整采样温度为 0 后通过。保留失败日志。后续提交须重跑，不能沿用为正式候选版本证据。
 - Q67 复核修正 tests/live-delivery.mjs。首轮始终检查 Pando 的交接标识，修复轮改查审查轴和缺陷说明。tests/delivery-fixture.test.mjs 覆盖两类交接不能互相替代。上述真实通过记录未触发修复轮。
+- Q68 非 CLI 项也要求同目录可读非空普通文件。memory 检查六场景各 60 个样本、应用峰值、整树与外部差额、提交及退出码。tests/release.test.mjs 复现旧检查误放行并覆盖超标、缺样、缺场景、失败、链接及不可用证据。报告生成方式见 docs/macos-preview.md。最终候选实测尚未通过。

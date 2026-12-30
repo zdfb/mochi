@@ -1,3 +1,4 @@
+import { budgets } from "../shared/memory-budgets.mjs";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -64,15 +65,52 @@ function verifiedSteps(run) {
   return false;
 }
 
-function verifiedRun(dir, row, key, sha) {
-  if (!dir || !/^[a-zA-Z0-9_-]+[.](log|json)$/.test(row.evidence)) return false;
-  const file = path.join(dir, row.evidence);
+function evidenceText(dir, name) {
+  if (!dir || !/^[a-zA-Z0-9_-]+[.](log|json|md|txt)$/.test(name)) return "";
   try {
+    const file = path.join(dir, name);
     const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.size > 1024 * 1024) return false;
-    const run = JSON.parse(
-      fs.readFileSync(file, "utf8").trimEnd().split("\n").at(-1),
-    );
+    if (!stat.isFile() || stat.size > 1024 * 1024) return "";
+    return fs.readFileSync(file, "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+function verifiedMemory(text, sha) {
+  try {
+    const { commit, exit, runs } = JSON.parse(text);
+    if (
+      commit !== sha ||
+      exit !== 0 ||
+      !Array.isArray(runs) ||
+      runs.length !== Object.keys(budgets).length
+    )
+      return false;
+    return Object.entries(budgets).every(([name, mb]) => {
+      const samples = runs.find((run) => run.name === name)?.samples;
+      return (
+        Array.isArray(samples) &&
+        samples.length === 60 &&
+        samples.every(
+          ({ at, application, total, external }, i) =>
+            [at, application, total, external].every(Number.isSafeInteger) &&
+            (i === 0 || at > samples[i - 1].at) &&
+            Math.abs(at - samples[0].at - i * 1000) < 1000 &&
+            application > 0 &&
+            application <= mb * 1000000 &&
+            external >= 0 &&
+            total === application + external,
+        )
+      );
+    });
+  } catch {
+    return false;
+  }
+}
+function verifiedRun(dir, row, key, sha) {
+  if (!/\.(log|json)$/.test(row.evidence)) return false;
+  try {
+    const run = JSON.parse(evidenceText(dir, row.evidence).split("\n").at(-1));
     return (
       run.provider === key &&
       run.commit === sha &&
@@ -126,8 +164,15 @@ export function missingEvidence(report, sha, dir) {
       missing.push(key);
     } else if (["codex", "claude", "pi", "dsh"].includes(key)) {
       if (!verifiedRun(dir, row, key, sha)) missing.push(key);
-    } else if (row.commit !== sha || row.ok !== true) {
-      missing.push(key);
+    } else {
+      const text = evidenceText(dir, row.evidence);
+      if (
+        row.commit !== sha ||
+        row.ok !== true ||
+        !text ||
+        (key === "memory" && !verifiedMemory(text, sha))
+      )
+        missing.push(key);
     }
   }
   return missing;

@@ -15,14 +15,9 @@ import {
   closedSnapshot,
 } from "./process-tree.mjs";
 
-const budgets = {
-  home: 120,
-  chat: 180,
-  multi: 250,
-  office: 300,
-  editor: 350,
-  closed: 60,
-};
+import { budgets } from "../shared/memory-budgets.mjs";
+const evidence = process.env.MOCHI_MEMORY_REPORT;
+const runs = [];
 const source = path.resolve(process.argv[2], "Mochi-2.0-preview-arm64.zip");
 const quick = process.argv.includes("--smoke");
 const workspace = process.argv.includes("--workspace");
@@ -57,6 +52,19 @@ if (autoClose) {
 assert(process.platform === "darwin" && process.arch === "arm64");
 const run = (bin, ...args) =>
   execFileSync(bin, args, { encoding: "utf8", maxBuffer: 4000000 }).trim();
+function candidate() {
+  assert.equal(
+    run("git", "status", "--porcelain"),
+    "",
+    "dirty release candidate",
+  );
+  return run("git", "rev-parse", "HEAD");
+}
+const commit = evidence && candidate();
+if (evidence) {
+  assert(!workspace && !quick && !preview && !refocus && !soak);
+  assert.deepEqual([...scenarios].sort(), Object.keys(budgets).sort());
+}
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-tree-"));
 const app = path.join(temp, "Mochi.app"),
   meter = path.join(temp, "meter");
@@ -502,6 +510,7 @@ async function scene(name) {
         assert(trace.idle, "scene changed or received input while sampling");
       }
     }
+    if (evidence) runs.push({ name, samples });
     if (!quick && stats.application.peak > budgets[name] * 1000000)
       process.exitCode = 1;
   } finally {
@@ -589,4 +598,13 @@ try {
   }
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
+}
+
+if (evidence) {
+  assert.equal(candidate(), commit);
+  fs.writeFileSync(
+    evidence,
+    JSON.stringify({ commit, exit: process.exitCode ?? 0, runs }),
+    { flag: "wx", mode: 0o600 },
+  );
 }
