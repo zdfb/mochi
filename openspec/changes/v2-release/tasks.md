@@ -15,3 +15,4 @@
 - 本次 Apple Silicon Release 构建及 tests/preview-macos.mjs 通过。ZIP 和 DMG 采用临时签名，仍有 rust-objcopy 调试信息剥离和临时目录 sandbox_extension_issue_file_to_process 警告。预览构建不代表整版验收。
 - Q67 新增 tests/live-delivery.mjs 和样例范围回归，见 docs/live-delivery.md。开发中 DSH headless 完成七阶段共十次调用。Pi 登录与 Claude Code 模型权限尚未就绪。开发工作树上的演练不计入候选提交验收。
 - beb94bf 干净工作树上的 DSH 复测第一次在 GREEN 阶段退出，未获得具体原因。同一提交再次运行 10 次调用通过全部七阶段，首尾均干净、无推送，耗时约 71 秒。保留第一次失败记录，后续报告增加 check 字段区分调用、样例 JSON、范围或数据、规格和工作流错误。该结果仅对应本次提交和本机 DSH。
+- Codex 开发演练（基于 e220f25，含当时未提交的验收脚本）共 10 次真实调用，通过两轮会话、澄清、规格、交接、工作树、TDD 与双轴审查、归档合并七阶段，无推送。此轮早于收紧样例校验和增加首尾工作树检查，仍须在最终候选版本重验。
