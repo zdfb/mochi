@@ -116,6 +116,7 @@ export function cliArgs(
 export function cliEvents(provider, emit = () => {}) {
   let buffer = "",
     text = "",
+    separateMessage = false,
     session,
     usage,
     error;
@@ -150,6 +151,10 @@ export function cliEvents(provider, emit = () => {}) {
       if (e.type === "turn.failed")
         error = e.error?.message || "Codex 执行失败";
     } else if (provider === "pi") {
+      if (e.type === "message_start" && e.message?.role === "assistant") {
+        separateMessage ||= !!text;
+        text = "";
+      }
       if (
         e.type === "message_update" &&
         e.assistantMessageEvent?.type === "text_delta"
@@ -162,7 +167,8 @@ export function cliEvents(provider, emit = () => {}) {
     }
     if (delta) {
       text += delta;
-      emit(delta);
+      emit((separateMessage ? "\n" : "") + delta);
+      separateMessage = false;
     }
   }
   return {

@@ -421,6 +421,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         questionId: question.id,
         checkpoint,
       });
+      let progressTimer;
       try {
         const a = effectiveMember(member(key), p);
         if (!store.sessions) r.sessions ??= {};
@@ -456,6 +457,25 @@ export function workflow(store, p, r, signal, call = invoke) {
         m.account = a.account;
         let partial = "",
           last = 0;
+        function flushProgress() {
+          clearTimeout(progressTimer);
+          progressTimer = undefined;
+          if (signal.aborted || !m.pending) return;
+          last = Date.now();
+          const offset = m.partialLength || 0;
+          m.text = partial;
+          m.partialLength = partial.length;
+          if (store.progress) store.progress(r.id, m, offset);
+          else save();
+        }
+        function resetProgress() {
+          clearTimeout(progressTimer);
+          progressTimer = undefined;
+          partial = "";
+          last = 0;
+          delete m.firstAt;
+          delete m.partialLength;
+        }
         m.text = await ask(
           key,
           q,
@@ -469,17 +489,13 @@ export function workflow(store, p, r, signal, call = invoke) {
             images: payload?.images,
             rebuild() {
               rememberSession(null);
-              partial = "";
-              last = 0;
-              delete m.firstAt;
-              delete m.partialLength;
+              resetProgress();
               m.context = "摘要重建";
               m.text = "正在重建上下文…";
               save();
             },
             handoff(target) {
-              partial = "";
-              delete m.partialLength;
+              resetProgress();
               m.provider = target.provider;
               m.account = target.account;
               m.context = "备用交接";
@@ -490,14 +506,9 @@ export function workflow(store, p, r, signal, call = invoke) {
             emit(delta) {
               m.firstAt ??= Date.now();
               partial += delta;
-              if (Date.now() - last > 200) {
-                last = Date.now();
-                const offset = m.partialLength || 0;
-                m.text = partial;
-                m.partialLength = partial.length;
-                if (store.progress) store.progress(r.id, m, offset);
-                else save();
-              }
+              const delay = 200 - (Date.now() - last);
+              if (delay <= 0) flushProgress();
+              else progressTimer ??= setTimeout(flushProgress, delay);
             },
             done(next, usage) {
               if (next && /^[a-zA-Z0-9_-]+$/.test(next)) rememberSession(next);
@@ -517,6 +528,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         m.error = true;
         throw e;
       } finally {
+        clearTimeout(progressTimer);
         m.finishedAt = Date.now();
         delete m.partialLength;
         m.pending = false;

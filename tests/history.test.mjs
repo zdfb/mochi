@@ -74,11 +74,22 @@ test("stream fragments notify subscribers without rewriting the full snapshot", 
     async (_, a, q, s, chat) => {
       const before = saves;
       chat.emit("partial");
+      chat.emit(" tail");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.deepEqual(events, [
+        [r.id, "partial"],
+        [r.id, "partial tail"],
+      ]);
+      chat.emit(" stale");
       assert.equal(saves, before);
       return "final";
     },
   ).chat("hello");
-  assert.deepEqual(events, [[r.id, "partial"]]);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.deepEqual(events, [
+    [r.id, "partial"],
+    [r.id, "partial tail"],
+  ]);
   assert.equal(r.messages.at(-1).text, "final");
   assert.equal(r.messages.at(-1).pending, false);
 });

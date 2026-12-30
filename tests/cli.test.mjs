@@ -142,3 +142,31 @@ test("Pi creates an ID once and fails closed when resuming a missing session", a
   assert(args.every((a) => a.includes(chat.session)));
   assert.equal(routeFailure(Error("No session found matching 'id'")), "上下文");
 });
+
+test("Pi streams progress but returns only the last assistant answer after tool use", () => {
+  const chunks = [];
+  const events = cliEvents("pi", (chunk) => chunks.push(chunk));
+  for (const [text, stopReason] of [
+    ["正在读取", "toolUse"],
+    ["完成", "stop"],
+  ]) {
+    for (const event of [
+      { type: "message_start", message: { role: "assistant" } },
+      {
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", delta: text },
+      },
+      {
+        type: "message_end",
+        message: {
+          role: "assistant",
+          stopReason,
+          content: [{ type: "text", text }],
+        },
+      },
+    ])
+      events.feed(JSON.stringify(event) + "\n");
+  }
+  assert.equal(events.end().text, "完成");
+  assert.deepEqual(chunks, ["正在读取", "\n完成"]);
+});

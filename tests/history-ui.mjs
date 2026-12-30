@@ -30,7 +30,7 @@ let finish;
 const gate = new Promise((ok) => (finish = ok));
 const app = await start(0, home, async (_, a, q, s, chat) => {
   chat.emit("first chunk");
-  await new Promise((ok) => setTimeout(ok, 600));
+  // Both chunks arrive within one throttle interval. No third event flushes the tail.
   chat.emit(" next chunk");
   await gate;
   return "complete";
