@@ -1,3 +1,4 @@
+import { zipName } from "../shared/mochi-version.mjs";
 import { execFileSync } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import fs from "node:fs";
@@ -18,7 +19,7 @@ import {
 import { budgets } from "../shared/memory-budgets.mjs";
 const evidence = process.env.MOCHI_MEMORY_REPORT;
 const runs = [];
-const source = path.resolve(process.argv[2], "Mochi-2.0-preview-arm64.zip");
+const source = path.resolve(process.argv[2], zipName);
 const quick = process.argv.includes("--smoke");
 const workspace = process.argv.includes("--workspace");
 const autoClose = process.argv.includes("--auto-close");
@@ -61,6 +62,9 @@ function candidate() {
   return run("git", "rev-parse", "HEAD");
 }
 const commit = evidence && candidate();
+const digestZip = () => run("shasum", "-a", "256", source).split(" ")[0];
+const zipSHA256 = digestZip();
+let packageCommit;
 if (evidence) {
   assert(!workspace && !quick && !preview && !refocus && !soak);
   assert.deepEqual([...scenarios].sort(), Object.keys(budgets).sort());
@@ -534,6 +538,13 @@ try {
   run("xcrun", "clang", "-Wall", "-Werror", "tests/tree-meter.c", "-o", meter);
   run("ditto", "-x", "-k", source, temp);
   run("codesign", "--verify", "--deep", "--strict", app);
+  if (evidence) {
+    packageCommit = fs
+      .readFileSync(path.join(app, "Contents/Resources/source-commit"), "utf8")
+      .trim();
+    assert.equal(packageCommit, commit, "package built from different source");
+    assert.equal(digestZip(), zipSHA256, "ZIP changed during extraction");
+  }
   if (workspace) {
     fs.copyFileSync(
       autoClose
@@ -584,7 +595,7 @@ try {
     os.totalmem(),
     run("sw_vers", "-productVersion"),
     run("git", "rev-parse", "--short", "HEAD"),
-    run("shasum", "-a", "256", source).split(" ")[0],
+    zipSHA256,
   );
   for (const name of scenarios.length
     ? scenarios
@@ -604,7 +615,13 @@ if (evidence) {
   assert.equal(candidate(), commit);
   fs.writeFileSync(
     evidence,
-    JSON.stringify({ commit, exit: process.exitCode ?? 0, runs }),
+    JSON.stringify({
+      commit,
+      packageCommit,
+      zipSHA256,
+      exit: process.exitCode ?? 0,
+      runs,
+    }),
     { flag: "wx", mode: 0o600 },
   );
 }

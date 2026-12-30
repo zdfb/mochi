@@ -138,8 +138,14 @@ test("release requires readable local evidence and complete passing memory sampl
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const row = { commit: sha, ok: true, evidence: "record.log" };
   const file = path.join(dir, row.evidence);
+  const zipSHA256 = "b".repeat(64);
+  const checksums = { ...row, evidence: "sums.txt" };
+  fs.writeFileSync(
+    path.join(dir, checksums.evidence),
+    zipSHA256 + "  Mochi-2.0-preview-arm64.zip\n",
+  );
   const missing = (key) =>
-    missingEvidence({ [key]: row }, sha, dir).includes(key);
+    missingEvidence({ checksums, [key]: row }, sha, dir).includes(key);
   assert(missing("archive"));
   fs.writeFileSync(file, "   ");
   assert(missing("archive"));
@@ -157,12 +163,18 @@ test("release requires readable local evidence and complete passing memory sampl
       })),
     }),
   );
-  const report = { commit: sha, exit: 0, runs };
+  const report = { commit: sha, packageCommit: sha, zipSHA256, exit: 0, runs };
   function fails() {
     fs.writeFileSync(file, JSON.stringify(report));
     return missing("memory");
   }
   assert(!fails());
+  report.packageCommit = "c".repeat(40);
+  assert(fails());
+  report.packageCommit = sha;
+  report.zipSHA256 = "d".repeat(64);
+  assert(fails());
+  report.zipSHA256 = zipSHA256;
   report.exit = 1;
   assert(fails());
   report.exit = 0;

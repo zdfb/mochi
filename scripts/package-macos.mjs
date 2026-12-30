@@ -1,4 +1,8 @@
-import { version, preview } from "../shared/mochi-version.mjs";
+import {
+  version,
+  preview,
+  packageLabel as buildLabel,
+} from "../shared/mochi-version.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -30,7 +34,11 @@ assert.equal(
   await digest(archive),
   "1901d539912c02afa10d1cc126943a8855a7eedebe830119463470db5e6c59e8",
 );
-const buildLabel = preview ? version.replace(/\.0$/, "") + "-preview" : version;
+const sourceCommit = () =>
+  run("git", "status", "--porcelain")
+    ? "dirty"
+    : run("git", "rev-parse", "HEAD");
+const commit = sourceCommit();
 assert.equal(
   JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8")).version,
   version,
@@ -65,6 +73,7 @@ try {
     copy(node + "/" + file, root + "/" + file);
   for (const file of ["server", "shared", "dist", "package.json"])
     copy(file, root + "/" + file);
+  fs.writeFileSync(path.join(resources, "source-commit"), commit + "\n");
   const seen = new Set();
   function include(name, parent = "", optional = false) {
     let dir = parent;
@@ -190,6 +199,7 @@ try {
     const file = stem + "." + ext;
     sums += (await digest(output + "/" + file)) + "  " + file + "\n";
   }
+  assert.equal(sourceCommit(), commit, "source changed while packaging");
   fs.writeFileSync(output + "/SHA256SUMS", sums);
   const destination = path.resolve("release", path.basename(output));
   fs.renameSync(output, destination);

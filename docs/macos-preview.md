@@ -75,3 +75,5 @@ MOCHI_MEMORY_REPORT="$evidence_dir/memory.json" npm run test:memory:desktop -- "
 ```
 
 报告只新建，不覆盖。命令失败时保留失败记录。检查器对 memory 项除了核对清单的 commit、ok、evidence，还读取报告内的提交和退出状态，检查六个场景各 60 次采样的时间、应用内存、完整进程树和外部进程差额。任一次应用峰值超出对应预算都会阻止通过。该检查不能鉴定报告来源，仍需核对安装包校验和、采样日志、长测与真实 CLI 运行记录。
+
+候选包须在干净的 Git 提交上构建，签名前写入 Contents/Resources/source-commit。含本地修改的预览包记录 dirty，仅可用于开发。内存报告中的 packageCommit 必须等于候选提交，zipSHA256 必须与 checksums 证据中唯一一条对应 ZIP 的 SHA-256 记录一致。将包目录内的 SHA256SUMS 复制到证据目录并命名为 checksums.txt，保留原文件名和摘要之间的两个空格。旧包不具备来源记录，需要重新构建。

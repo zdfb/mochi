@@ -1,3 +1,4 @@
+import { zipName } from "../shared/mochi-version.mjs";
 import { budgets } from "../shared/memory-budgets.mjs";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -76,9 +77,20 @@ function evidenceText(dir, name) {
     return "";
   }
 }
-function verifiedMemory(text, sha) {
+function verifiedMemory(text, sha, checksums) {
   try {
-    const { commit, exit, runs } = JSON.parse(text);
+    const { commit, packageCommit, zipSHA256, exit, runs } = JSON.parse(text);
+    const matches = checksums
+      .split(/\r?\n/)
+      .filter((line) => line.endsWith("  " + zipName));
+    if (
+      packageCommit !== sha ||
+      typeof zipSHA256 !== "string" ||
+      !/^[a-f0-9]{64}$/.test(zipSHA256) ||
+      matches.length !== 1 ||
+      matches[0] !== zipSHA256 + "  " + zipName
+    )
+      return false;
     if (
       commit !== sha ||
       exit !== 0 ||
@@ -170,7 +182,12 @@ export function missingEvidence(report, sha, dir) {
         row.commit !== sha ||
         row.ok !== true ||
         !text ||
-        (key === "memory" && !verifiedMemory(text, sha))
+        (key === "memory" &&
+          !verifiedMemory(
+            text,
+            sha,
+            evidenceText(dir, report.checksums?.evidence),
+          ))
       )
         missing.push(key);
     }
