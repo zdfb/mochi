@@ -67,6 +67,71 @@ try {
   assert.equal(room.messages.at(-1).text, r.messages.at(-1).text);
   const api = (action, extra = {}) =>
     request(client, { action, project: p.id, room: r.id, ...extra });
+  const terminal = (op, params = {}) => api("code", { op, ...params });
+  const { token } = await terminal("pty");
+  let shellPid, jobPid;
+  try {
+    await terminal("resize", { token, cols: 123, rows: 37 });
+    await terminal("input", { token, text: "export MOCHI_WORD=小队\r" });
+    await terminal("input", {
+      token,
+      text: 'printf "shell=%s parent=%s word=%s\\n" "$$" "$PPID" "$MOCHI_WORD"; stty size\r',
+    });
+    let text = "";
+    for (let i = 0; i < 80 && !text.includes("37 123"); i++) {
+      await wait(50);
+      text += await terminal("poll", { token });
+    }
+    const result = text.match(/shell=(\d+) parent=(\d+) word=小队/);
+    assert(result, "shell state and unicode");
+    assert.equal(Number(result[2]), client.storePid, "Rust must own the shell");
+    shellPid = Number(result[1]);
+    assert.match(text, /37 123/);
+    await assert.rejects(terminal("resize", { token, rows: "xyz", cols: 1 }));
+    await assert.rejects(
+      terminal("input", { token, text: "a".repeat(128001) }),
+    );
+    await terminal("input", {
+      token,
+      text: `/usr/bin/yes abc | /usr/bin/head -n 60000; echo 结束; /bin/sh -c 'echo $$ >fg.pid; exec /bin/sleep 30'\r`,
+    });
+    const pidFile = path.join(home, "fg.pid");
+    for (let i = 0; i < 100 && !fs.existsSync(pidFile); i++) await wait(50);
+    jobPid = Number(fs.readFileSync(pidFile, "utf8"));
+    assert(jobPid > 1);
+    process.kill(jobPid, 0);
+    const out = await terminal("poll", { token });
+    assert(out.length <= 128000 && out.includes("结束"));
+    assert.equal((await state()).projects[0].rooms[0].messageCount, 10000);
+    await assert.rejects(request(client, { action: "shutdown" }));
+  } finally {
+    await terminal("close", { token });
+  }
+  await assert.rejects(terminal("poll", { token }));
+  for (const pid of [shellPid, jobPid]) {
+    for (let i = 0; i < 40; i++) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        break;
+      }
+      await wait(50);
+    }
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  }
+  const last = await terminal("pty");
+  await terminal("input", { ...last, text: "echo 终端结束; exit 7\r" });
+  let final = "",
+    exited = false;
+  for (let i = 0; i < 80 && !exited; i++) {
+    await wait(50);
+    const packet = await terminal("poll", { ...last, status: true });
+    final += packet.text;
+    exited = packet.exited;
+  }
+  assert(exited);
+  assert.match(final, /\r?\n终端结束\r?\n/);
+  await terminal("close", last);
   const body = Buffer.from("测试".repeat(9000)).toString("base64");
   const doc = await api("attachment", { name: "test.md", body });
   assert.equal(doc.size, 54000);
@@ -111,7 +176,7 @@ try {
   );
   verify.close();
   console.log(
-    "Rust store rollback, exclusive launch, 10k migration, attachment, draft and restart passed",
+    "Native zsh, resize, bounded output, cleanup, Rust store rollback, exclusive launch, 10k migration, attachment, draft and restart passed",
   );
 } finally {
   if (client) await request(client, { action: "shutdown" }).catch(() => {});

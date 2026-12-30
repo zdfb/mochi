@@ -71,14 +71,24 @@ function Shell({ call }) {
       resize();
       x.focus();
       let writes = Promise.resolve();
-      x.onData((text) => {
+      const keyboard = x.onData((text) => {
         writes = writes.then(() => call("input", { token, text }));
       });
       async function poll() {
         if (dead) return;
-        const out = await call("poll", { token });
+        const out = await call("poll", { token, status: true });
         if (dead || out === null) return;
-        if (out) x.write(out);
+        if (out.text) x.write(out.text);
+        if (out.exited) {
+          keyboard.dispose();
+          observer.disconnect();
+          x.options.disableStdin = true;
+          x.writeln("\r\n" + tr("终端已退出，重新打开终端可启动新会话。"));
+          const closed = token;
+          token = undefined;
+          await call("close", { token: closed });
+          return;
+        }
         timer = setTimeout(poll, document.hidden ? 1500 : 200);
       }
       poll();

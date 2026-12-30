@@ -93,7 +93,7 @@ async function development(s, root, command) {
   }
   throw Error("启动超时，请检查预览命令是否使用 HOST 和 PORT");
 }
-export function workbench() {
+export function workbench(nativeTerminal) {
   const sessions = new Map();
   async function stop(token) {
     const s = sessions.get(token);
@@ -193,6 +193,10 @@ export function workbench() {
       touch(s);
       try {
         if (op === "pty") {
+          if (nativeTerminal) {
+            s.pty = nativeTerminal(s.token, dir);
+            return { token: s.token };
+          }
           const { spawn } = await import("node-pty");
           s.pty = spawn("/bin/zsh", ["-f"], {
             cwd: dir,
@@ -260,9 +264,14 @@ export function workbench() {
       return true;
     }
     if (op === "poll") {
+      if (s.pty?.poll) {
+        const { text, exited } = s.pty.poll();
+        s.exited = exited;
+        return d.status ? { text, exited } : text;
+      }
       const out = s.output;
       s.output = "";
-      return out;
+      return d.status ? { text: out, exited: !!s.exited } : out;
     }
     if (op === "input") {
       check(s.pty && !s.exited, "终端已退出");
@@ -270,6 +279,11 @@ export function workbench() {
       return true;
     }
     if (op === "resize") {
+      check(s.pty && !s.exited, "终端已退出");
+      check(
+        Number.isInteger(d.cols) && Number.isInteger(d.rows),
+        "终端尺寸无效",
+      );
       s.pty.resize(
         Math.min(400, Math.max(2, d.cols)),
         Math.min(150, Math.max(2, d.rows)),

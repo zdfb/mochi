@@ -35,3 +35,7 @@
 - src-tauri/src/bin/mochi-store.rs 通过系统 SQLite 独占 service.lock 并持有 workspace.db 写连接。server/native-store.mjs 使用私有同步管道，SQLite 实际事务状态随响应返回，消息和快照仍在同一事务提交。桌面端和包内 CLI 均通过该服务启动。源码 Node 入口保留开发兼容实现。
 - tests/native-store.mjs 对调试版与打包版验证重复消息回滚、独占服务锁、10,000 条消息迁移、分页、54,000 字节附件往返、草稿、崩溃重连与数据库完整性。测试杀掉 Rust 父进程后原 HTTP 服务退出，重启仍能恢复草稿和历史。cargo test 和 npm run test:windows 通过。
 - tests/preview-macos.mjs 对本轮 Apple Silicon 临时签名预览包验证 DMG 与 ZIP、启动、认证及后台父子关系。仅发布预览，仍需最终版本验收。PTY、Git、队列及按需启动适配进程仍在迁移。
+
+## Q69 交互终端
+- Rust 服务通过 openpty 持有代码工作台的交互会话，非阻塞读写和有限缓冲，使用私有管道处理输入、缩放、输出和关闭。桌面包不再显式安装 node-pty。Node 源码开发入口保留兼容路径。
+- tests/native-store.mjs 在临时工作区启动真实 zsh，核对父 PID、中文变量、37 × 123 尺寸、拒绝过大输入、六万行输出后的尾部、数据库响应、忙碌退出拦截、关闭后进程回收和主动 exit。tests/ui.mjs 验证主动退出后前端发出关闭请求。Git 和会话队列迁移仍待完成。

@@ -123,6 +123,16 @@ try {
   await click("终端");
   await page.locator(".shell .xterm").waitFor();
   await page.screenshot({ path: "/tmp/mochi-code-ui.png" });
+  const closed = page.waitForRequest(
+    (req) =>
+      req.url().endsWith("/api") &&
+      req.method() === "POST" &&
+      req.postDataJSON()?.op === "close",
+  );
+  await page.locator(".shell .xterm-helper-textarea").focus();
+  await page.keyboard.type("exit");
+  await page.keyboard.press("Enter");
+  await closed;
   await click("返回聊天");
   await page.setViewportSize({ width: 390, height: 820 });
   await page.screenshot({ path: "/tmp/mochi-mobile.png" });

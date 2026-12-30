@@ -54,11 +54,6 @@ function copy(src, dst) {
         src.startsWith("node_modules")
       )
         return false;
-      if (
-        src === "node_modules/node-pty" &&
-        /^(deps|build|third_party|prebuilds\/(?!darwin-arm64))/.test(rel)
-      )
-        return false;
       return true;
     },
   });
@@ -98,7 +93,6 @@ try {
     }
   }
   for (const name of [
-    "node-pty",
     "@fission-ai/openspec",
     "@earendil-works/pi-coding-agent",
     "yaml",
@@ -134,14 +128,7 @@ try {
  <key>NSHighResolutionCapable</key><true/>
  </dict></plist>`,
   );
-  const helper = root + "/node_modules/node-pty/prebuilds/darwin-arm64/";
-  fs.chmodSync(helper + "spawn-helper", 0o755);
-  for (const target of [
-    helper + "spawn-helper",
-    helper + "pty.node",
-    root + "/bin/mochi-store",
-    app,
-  ])
+  for (const target of [root + "/bin/mochi-store", app])
     run("codesign", "--force", "--sign", "-", target);
   run("codesign", "--verify", "--deep", "--strict", app);
   const env = {
@@ -164,7 +151,7 @@ try {
       "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
       "--version",
     ],
-    ["-e", "require('node-pty');require('playwright-core');require('yaml')"],
+    ["-e", "require('playwright-core');require('yaml')"],
   ])
     console.log(smoke(...args));
   try {
@@ -180,6 +167,9 @@ try {
   } finally {
     smoke("server/daemon.mjs", "stop");
   }
+  console.log(
+    run(process.execPath, "tests/native-store.mjs", root + "/bin/mochi-store"),
+  );
   const stem = "Mochi-" + buildLabel + "-arm64";
   run("ditto", "-c", "-k", "--keepParent", app, output + "/" + stem + ".zip");
   run(

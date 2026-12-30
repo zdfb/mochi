@@ -5,3 +5,6 @@
 ## 2. 验收
 - [x] 2.1 验证使用独立端口并准确关联任务
 - [ ] 2.2 测试、构建、双轴审查，人工验收后归档
+
+## Q44 终端迁移验证
+- tests/native-store.mjs 验证 Rust PTY，tests/ui.mjs 验证 xterm 主动退出后关闭会话。缓冲和进程回收限制见 docs/macos-preview.md。

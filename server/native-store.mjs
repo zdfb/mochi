@@ -19,6 +19,26 @@ function read(size) {
 export function nativeStore() {
   const db = {
     isTransaction: false,
+    terminal(token, cwd) {
+      const decoder = new TextDecoder();
+      const send = (action, params = {}) =>
+        exchange({ op: "pty", action, token, ...params });
+      send("open", { cwd });
+      return {
+        kill: () => send("close"),
+        write: (text) => send("input", { text }),
+        resize: (cols, rows) => send("resize", { cols, rows }),
+        poll() {
+          const { output, exited } = send("poll");
+          return {
+            exited,
+            text: decoder.decode(Buffer.from(output, "base64"), {
+              stream: !exited,
+            }),
+          };
+        },
+      };
+    },
     exec(sql) {
       rpc("exec", sql, []);
     },
@@ -39,7 +59,10 @@ export function nativeStore() {
         ? { blob: Buffer.from(value).toString("base64") }
         : value,
     );
-    const data = Buffer.from(JSON.stringify({ op, sql, args }));
+    return exchange({ op, sql, args });
+  }
+  function exchange(message) {
+    const data = Buffer.from(JSON.stringify(message));
     if (data.length > 128 * 1024 * 1024) throw Error("数据库请求过大");
     const length = Buffer.allocUnsafe(4);
     length.writeUInt32BE(data.length);

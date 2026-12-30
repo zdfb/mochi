@@ -1,4 +1,6 @@
 // One SQLite writer per home. Only the child adapter inherits the two pipes.
+#[path = "../terminal.rs"]
+mod terminal;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rusqlite::{
     params_from_iter,
@@ -90,6 +92,7 @@ fn query(db: &Connection, request: Value) -> Result<Value> {
 }
 
 fn serve(db: &Connection, mut input: impl Read, mut output: impl Write) -> Result<()> {
+    let mut terminals = terminal::Terminals::default();
     loop {
         let mut header = [0u8; 4];
         if input.read(&mut header[..1])? == 0 {
@@ -102,9 +105,14 @@ fn serve(db: &Connection, mut input: impl Read, mut output: impl Write) -> Resul
         }
         let mut buf = vec![0; len];
         input.read_exact(&mut buf)?;
-        let request = serde_json::from_slice(&buf)?;
+        let request: Value = serde_json::from_slice(&buf)?;
         drop(buf);
-        let mut response = match query(db, request) {
+        let result = if request["op"] == "pty" {
+            terminals.handle(&request)
+        } else {
+            query(db, request)
+        };
+        let mut response = match result {
             Ok(value) => json!({"value":value}),
             Err(e) => json!({"error":e.to_string()}),
         };

@@ -79,7 +79,7 @@ export async function start(
   const { state } = db;
   if (desktop) state.stopWhenIdle ??= true;
 
-  const code = workbench();
+  const code = workbench(database?.terminal);
   db.previewing = code.previewing;
   const subscribers = new Set();
   const refresh = () => {
