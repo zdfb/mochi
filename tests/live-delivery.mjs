@@ -222,6 +222,8 @@ try {
   report.cleanAtEnd =
     report.commit === (await head(process.cwd())) &&
     !(await git(process.cwd(), "status", "--porcelain"));
+  report.real = true;
+  report.isolated = true;
   report.pushed = false;
   delete report.check;
   report.ok = true;

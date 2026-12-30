@@ -19,3 +19,16 @@ npm run test:live-delivery -- dsh
 4. 检查两个审查角色对同一已测试提交的结论。归档后仅在临时仓库合并，核对主规格、结果数据、工作区及远端列表。结束后删除临时目录。
 
 任何失败均需复查后重跑。仅当 ok、cleanAtStart、cleanAtEnd 均为 true，pushed 为 false，七个阶段完整且提交号匹配候选版本，才可作为该 CLI 的验收证据。测试不会批准 Mochi 本身的发布、归档或推送。
+
+## 交给发布检查
+
+用仓库外的独立目录保存同一候选提交的验收材料，每次尝试使用新文件，保留失败记录。例如在项目根目录执行以下命令。
+
+```sh
+evidence_dir=$(mktemp -d)
+npm run test:live-delivery -- dsh > "$evidence_dir/dsh-1.log"
+```
+
+在同目录的 evidence.json 中为每个 CLI 填写一个文件名，例如 `"dsh": {"evidence":"dsh-1.log"}`。其他三项分别使用 codex、claude、pi，不能复用其他工具的记录。其余验收项目按 docs/macos-preview.md 填写。运行 `npm run release:check -- "$evidence_dir/evidence.json"`。只有 DSH 日志时，检查仍会列出全部缺失项目并返回失败。
+
+CLI 证据必须是同目录内不超过 1 MiB 的普通文件，文件名主体仅限英文字母、数字、下划线或连字符，扩展名为 .log 或 .json。检查读取末行 JSON，要求七个阶段顺序完整、开始结束时间有效、至少十次调用、真实隔离运行、首尾干净且提交匹配。十次包括两轮会话、一次澄清、两次提案阶段调用、三步 TDD 和两个审查角色。旧版汇总标记无法单独通过。原始日志仍需人工核对，字段检查不能证明文件来源或排除篡改。

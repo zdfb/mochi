@@ -19,7 +19,7 @@ node tests/preview-macos.mjs release/Mochi-2.0-preview-XXXXXX
 
 ## 验收记录
 
-运行 `npm run release:check -- /path/to/evidence.json` 检查验收记录字段。键名见 `scripts/release-gate.mjs`。每项须提供当前 Git 提交、通过标志和原始证据位置。真实 CLI 记录还必须标注隔离测试、会话、交接、工作树、完整交付与未推送。字段检查不能替代对原始记录的人工复核。预览构建不会创建版本标签、推送制品或自动归档 OpenSpec。
+运行 `npm run release:check -- /path/to/evidence.json` 检查验收记录字段。键名见 `scripts/release-gate.mjs`。四种 CLI 项填写同目录的原始运行日志文件名，检查器读取末行 JSON 复核，详见 [真实交付验收](live-delivery.md)。其余每项须提供当前 Git 提交、通过标志和原始证据位置。字段检查不能替代对原始记录的人工复核。预览构建不会创建版本标签、推送制品或自动归档 OpenSpec。
 
 ## 手动更新 Mochi
 

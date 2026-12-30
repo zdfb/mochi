@@ -1,7 +1,56 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-export function missingEvidence(report, sha) {
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+
+const stages = [
+  "sessions",
+  "clarification",
+  "spec",
+  "handoff",
+  "worktree",
+  "tdd-review",
+  "delivery",
+];
+function verifiedRun(dir, row, key, sha) {
+  if (!dir || !/^[a-zA-Z0-9_-]+[.](log|json)$/.test(row.evidence)) return false;
+  const file = path.join(dir, row.evidence);
+  try {
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size > 1024 * 1024) return false;
+    const run = JSON.parse(
+      fs.readFileSync(file, "utf8").trimEnd().split("\n").at(-1),
+    );
+    return (
+      run.provider === key &&
+      run.commit === sha &&
+      run.ok === true &&
+      run.real === true &&
+      run.isolated === true &&
+      run.pushed === false &&
+      run.cleanAtStart === true &&
+      run.cleanAtEnd === true &&
+      !Object.hasOwn(run, "failedAt") &&
+      Number.isSafeInteger(run.calls) &&
+      run.calls >= 10 &&
+      typeof run.started === "string" &&
+      typeof run.finished === "string" &&
+      Date.parse(run.finished) > Date.parse(run.started) &&
+      isDeepStrictEqual(run.passed, stages) &&
+      Object.keys(row).every(
+        (field) =>
+          field === "evidence" ||
+          (Object.hasOwn(run, field) &&
+            isDeepStrictEqual(row[field], run[field])),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function missingEvidence(report, sha, dir) {
   const missing = [];
   for (const key of [
     "codex",
@@ -21,28 +70,13 @@ export function missingEvidence(report, sha) {
     "checksums",
   ]) {
     const row = report?.[key];
-    if (
-      !row ||
-      row.commit !== sha ||
-      row.ok !== true ||
-      !row.evidence?.trim?.()
-    ) {
+    if (typeof row?.evidence !== "string" || !row.evidence.trim()) {
       missing.push(key);
-      continue;
+    } else if (["codex", "claude", "pi", "dsh"].includes(key)) {
+      if (!verifiedRun(dir, row, key, sha)) missing.push(key);
+    } else if (row.commit !== sha || row.ok !== true) {
+      missing.push(key);
     }
-    if (
-      ["codex", "claude", "pi", "dsh"].includes(key) &&
-      (row.pushed !== false ||
-        [
-          "real",
-          "isolated",
-          "sessions",
-          "handoff",
-          "worktree",
-          "delivery",
-        ].some((k) => row[k] !== true))
-    )
-      missing.push(key);
   }
   return missing;
 }
@@ -53,7 +87,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ? JSON.parse(fs.readFileSync(process.argv[2], "utf8"))
     : {};
   const sha = git("rev-parse", "HEAD");
-  const missing = missingEvidence(report, sha);
+  const missing = missingEvidence(
+    report,
+    sha,
+    process.argv[2] && path.dirname(path.resolve(process.argv[2])),
+  );
   if (git("status", "--porcelain")) missing.push("working-tree");
   if (missing.length) {
     console.error("发布验收记录缺失或未通过", missing.join(", "));
