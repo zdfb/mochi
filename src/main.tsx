@@ -57,7 +57,7 @@ import {
   BookOpen,
   Users,
 } from "lucide-react";
-import { Face, Squad, Portraits, Customize } from "./Faces";
+import { ChatAvatar, Face, Squad, Portraits, Customize } from "./Faces";
 import "./style.css";
 import "./appearance.css";
 const stages = {
@@ -852,9 +852,12 @@ function App({ resume }) {
                     }
                   >
                     {a ? (
-                      <button className="avatar" onClick={() => show(a.id)}>
-                        <Face who={a.id} active={m.pending} />
-                      </button>
+                      <ChatAvatar
+                        who={a.id}
+                        label={a.name || a.id}
+                        active={m.pending}
+                        onClick={() => show(a.id)}
+                      />
                     ) : (
                       <div className={"initial " + m.from}>
                         {m.from === "you" ? tr("我") : <Check />}

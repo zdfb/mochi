@@ -38,6 +38,45 @@ export function Portraits({ p, api, children, style, className }) {
 export function useLooks() {
   return useContext(Looks);
 }
+// One observer per scroll container so the preload margin applies inside the feed.
+const watchers = new WeakMap<Element, IntersectionObserver>();
+const visibility = new WeakMap<Element, (visible: boolean) => void>();
+
+export function ChatAvatar({ who, label, active, onClick }) {
+  const ref = React.useRef<HTMLButtonElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const button = ref.current;
+    const feed = button?.closest(".feed");
+    if (!button || !feed || typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    let observer = watchers.get(feed);
+    if (!observer) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries)
+            visibility.get(entry.target)?.(entry.isIntersecting);
+        },
+        { root: feed, rootMargin: "360px 0px" },
+      );
+      watchers.set(feed, observer);
+    }
+    visibility.set(button, setVisible);
+    observer.observe(button);
+    return () => {
+      visibility.delete(button);
+      observer.unobserve(button);
+    };
+  }, []);
+  return (
+    <button className="avatar" ref={ref} aria-label={label} onClick={onClick}>
+      {visible && <Face who={who} active={active} />}
+    </button>
+  );
+}
+
 export function Face({
   who,
   size = 42,
@@ -71,7 +110,9 @@ export function Face({
       viewBox={bust ? "0 0 100 126" : "0 0 100 100"}
       aria-label={who}
     >
-      {shadow && <circle cx="50" cy={50 + 500 / size} r="49" fill="var(--line)" />}
+      {shadow && (
+        <circle cx="50" cy={50 + 500 / size} r="49" fill="var(--line)" />
+      )}
       <circle cx="50" cy="50" r="49" fill={bg} />
       {bust && (
         <g stroke={ink} strokeWidth="2.8" strokeLinejoin="round">

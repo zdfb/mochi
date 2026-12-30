@@ -226,3 +226,15 @@ npm run test:memory:desktop -- release/Mochi-2.0-preview-Ap9jvR --soak chat
 以 85d6773 ZIP 为基础，使用 --workspace 替换为本轮工作区构建。仅原生后台且所有窗口使用 EventSource 时尝试交给 Rust，最多 32 条订阅。没有活动请求、任务、终端、预览、MCP 绑定、保温会话或延后升级时，窗口空闲约 8 秒后释放 Node。下一次操作唤醒，重新连接后同步状态。可运行 npm run test:native-chat 验证。
 
 普通聊天 60 次前台采样峰值 128.52 MB。独立 10 分钟长测 600 次全部可见，68 次聚焦，所有样本均无 Node，应用和整树 P95 为 130.73 MB，峰值 201.86 MB，外部为 0。约第 68 秒失焦，峰值 GPU 75.14 MB、WebContent 73.04 MB。原长测 P95 156.34 MB、峰值 232.25 MB，两次窗口尺寸和焦点变化不同，不能把全部差异归因于释放 Node。180 MB 峰值预算仍未通过。
+
+### 聊天头像按可见范围渲染
+
+基于 d03bcbf 的工作区改动，使用 85d6773 预览 ZIP 与 --workspace。保留当前页所有消息、头像按钮和 42px 占位，仅渲染视口上下各延伸 360px 范围内的聊天头像。普通聊天一万条历史消息，600 次长测全程可见，未聚焦，Node 未驻留，应用与整树 P95 129.00 MB、峰值 129.55 MB。此组不含焦点切换。
+
+运行以下命令在聊天采样第 20 秒激活测试窗口。需要在预热期让测试窗口处于可见且未聚焦的状态。测试要求记录到聚焦事件，无事件或窗口被遮挡均不算通过。
+
+```sh
+MOCHI_MEMORY_TRACE=1 npm run test:memory:desktop -- release/Mochi-2.0-preview-Ap9jvR --workspace --refocus chat
+```
+
+60 次采样均可见，其中 40 次聚焦。第 20.105 秒收到聚焦事件，第 21、22 秒超预算。应用和整树 P95 136.60 MB、峰值 194.56 MB，峰值 GPU 77.56 MB、WebContent 63.13 MB。仍未满足 180 MB 峰值预算。

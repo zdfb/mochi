@@ -27,6 +27,7 @@ const quick = process.argv.includes("--smoke");
 const workspace = process.argv.includes("--workspace");
 const autoClose = process.argv.includes("--auto-close");
 const preview = process.argv.includes("--preview");
+const refocus = process.argv.includes("--refocus");
 const soak = process.argv.includes("--soak");
 assert(!(quick && soak), "soak requires full sampling");
 const scenarios = process.argv
@@ -39,8 +40,13 @@ const scenarios = process.argv
         "--auto-close",
         "--preview",
         "--soak",
+        "--refocus",
       ].includes(x),
   );
+if (refocus) {
+  assert(!quick && !soak);
+  assert.deepEqual(scenarios, ["chat"]);
+}
 if (preview) assert.deepEqual(scenarios, ["editor"]);
 if (soak) assert.deepEqual(scenarios, ["chat"]);
 if (autoClose) {
@@ -429,6 +435,7 @@ async function scene(name) {
       start = performance.now();
     for (let i = 0; i < (quick ? 2 : soak ? 600 : 60); i++) {
       await wait(Math.max(0, start + i * 1000 - performance.now()));
+      if (refocus && i === 20) run("open", app);
       const elapsed = performance.now() - start;
       assert(elapsed - i * 1000 < 1000, "missed sampling interval");
       const sample = read();
@@ -479,6 +486,14 @@ async function scene(name) {
         JSON.stringify(trace),
       );
       if (!quick) {
+        if (refocus)
+          assert(
+            trace.changes.some(
+              (event) =>
+                event.kind === "focus" && event.ms >= 19000 && event.ms < 59000,
+            ),
+            "no focus transition observed",
+          );
         assert(trace.visibleThroughout, "window was hidden during sampling");
         assert(trace.idle, "scene changed or received input while sampling");
       }

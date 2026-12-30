@@ -13,7 +13,7 @@ r.messages = Array.from({ length: 10000 }, (_, i) => ({
   id: "m" + i,
   text: "Row " + i + " " + "a".repeat(500),
   at: i,
-  from: "you",
+  from: i % 2 ? p.lead : "you",
 }));
 r.messages[9919].text = "**formatted**";
 r.messages.push({
@@ -44,6 +44,22 @@ try {
   page.setDefaultTimeout(5000);
   await page.goto(app.url);
   await page.locator("#message-m9999").waitFor();
+  const portraits = page.locator(".feed .avatar svg.face");
+  await page.locator("#message-m9999 .avatar svg.face").waitFor();
+  assert.equal(await page.locator(".feed .avatar").count(), 40);
+  assert((await portraits.count()) < 10);
+  const height = await page.locator(".feed").evaluate((el) => el.scrollHeight);
+  await page.locator("#message-m9921").scrollIntoViewIfNeeded();
+  await page.locator("#message-m9921 .avatar svg.face").waitFor();
+  await page
+    .locator("#message-m9999 .avatar svg.face")
+    .waitFor({ state: "detached" });
+  assert.equal(
+    await page.locator(".feed").evaluate((el) => el.scrollHeight),
+    height,
+  );
+  await page.locator("#message-m9999").scrollIntoViewIfNeeded();
+  await page.locator("#message-m9999 .avatar svg.face").waitFor();
   assert.equal(await page.locator(".message-tools button").count(), 0);
   const last = page.locator("#message-m9999 .message-tools");
   await last.locator("summary").click();

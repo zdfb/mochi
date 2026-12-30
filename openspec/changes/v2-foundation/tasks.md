@@ -69,3 +69,4 @@
 - Q64、Q70 在 2712bb0 重新构建 Apple Silicon 临时签名 .app、ZIP、DMG 和校验和。严格签名、镜像挂载、解压启动、服务认证、原生存储测试通过。docs/memory-macos.md 记录全部预算场景和四种真实 CLI 的应用及完整树数据，关窗为工作区副本。尚未作为最终候选提交验收。
 - Q70 新增 --preview editor 与 --soak chat，支持分列开发服务器、Chrome 进程树和持续 600 秒聊天采样。tests/process-tree.test.mjs 验证同名外部应用排除、浏览器子进程归属和进程缺失、歧义时停止。窗口失焦峰值和持续前台表现仍需验证。
 - Q69、Q70 项目窗口空闲时允许 Rust 接管 EventSource 订阅。tests/native-chat.mjs 在真实双窗口中复现旧版 Node 常驻，修复后两轮休眠、语言同步、草稿持久化通过。普通 SSE 连接、活动终端及空闲退出由 tests/native-idle.mjs 验证，MCP 会话和暂停队列由 tests/gateway.test.mjs、tests/v2.test.mjs 覆盖。长测峰值仍超过预算。
+- Q70 聊天头像按滚动区域延迟渲染。tests/history-ui.mjs 检查一万条消息数据集的头像数量、滚动后卸载与恢复、列表高度不变。tests/desktop-memory.mjs 新增 --refocus chat，要求有效聚焦事件。600 秒稳定长测通过，主动聚焦峰值 194.56 MB，仍保留未通过。
