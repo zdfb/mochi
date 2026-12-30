@@ -62,3 +62,4 @@
 - tests/desktop-memory.mjs 在临时测试副本中记录窗口可见性、焦点、尺寸、像素比、交互类别、弹窗状态和适配进程 PID 变化。tests/process-tree.test.mjs 验证采样间隙内短时遮挡、操作或弹窗也会令空闲场景无效，窗口失焦与隐藏分开记录。结果见 docs/memory-macos.md，Q70 尚未全量通过。
 - Q70 关窗采样复查。tests/process-tree.test.mjs 增加退出观察冲突与持续矛盾回归。桌面测试副本增加页内交互检测。本轮两次实机尝试均未形成有效验收数据，仍沿用上次有效峰值 67.14 MB，详见 docs/memory-macos.md。
 - Q70 增加独立 closebench 示例和 --workspace --auto-close closed，确认原生窗口销毁和 WebContent 退出。Apple M4 完整 60 次采样，应用与完整树峰值均为 44.62 MB。手动关窗和其他前台场景仍需在发行包复验。操作和限制见 docs/memory-macos.md。
+- Q70 首页七个功能面板按需加载，tests/ui.mjs 验证首次请求边界。IUwCTJ 预览包首页连续可见 60 次峰值 98.72 MB，单独测量本轮工作区副本首页峰值 100.80 MB，全程可见但未聚焦。入口脚本减少 30,993 字节，未观察到物理内存下降。详见 docs/memory-macos.md。

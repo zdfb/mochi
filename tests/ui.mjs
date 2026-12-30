@@ -15,7 +15,20 @@ try {
   page.setDefaultTimeout(4000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  const panels = [];
+  page.on("request", (request) => {
+    const match = new URL(request.url()).pathname.match(
+      /\/(AgentCenter|Memory|Gateway|MochiUpdate|SkillCenter|Usage|Board)-[^/]+\.js$/,
+    );
+    if (match) panels.push(match[1]);
+  });
   await page.goto(app.url);
+  await page.getByRole("heading", { name: "欢迎来到 Mochi" }).waitFor();
+  assert.deepEqual(panels, []);
+  await page.getByText("Agent 中心", { exact: true }).click();
+  await page.getByText("项目扩展 · CLI / ACP", { exact: true }).waitFor();
+  assert.deepEqual(panels, ["AgentCenter"]);
+  await page.locator("section header button").last().click();
   const click = (text) => page.getByText(text, { exact: true }).last().click();
   await click("打开文件夹");
   await page.locator("input[name=root]").fill(process.cwd());
