@@ -3,7 +3,7 @@
 - [x] 1.2 实现并验证 Q7 系统、应用内置、Mochi 托管及自定义路径共存，优先复用已有安装。
 - [x] 1.3 实现并验证 Q8 兼容 CLI 配置，可选择独立 Profile、账号和模型。
 - [x] 1.4 实现并验证 Q28 四种工具均提供检测、安装、升级、修复、卸载、版本锁定和诊断。托管版可回退，忙碌时延后升级。
-- [ ] 1.5 实现并验证 Q29 内置 Codex、Claude、DSH、Pi，扩展自定义 CLI、ACP 和插件。
+- [x] 1.5 实现并验证 Q29 内置 Codex、Claude、DSH、Pi，扩展自定义 CLI、ACP 和插件。
 - [ ] 1.6 实现并验证 Q30 原生和托管 Provider 共存，按真实协议和模型能力过滤组合。
 - [x] 1.7 实现并验证 Q31 多账号独立配置目录，支持连接测试、使用范围和真实用量，未知明确标注。
 - [x] 1.8 实现并验证 Q66 无市场，支持本地和指定 GitHub 来源扩展。
@@ -20,3 +20,4 @@
 - Q29 / Q66：项目扩展支持本机 CLI、ACP stdio 和声明式 JSON 适配器。tests/extensions.test.mjs 覆盖执行文件变更、项目隔离、ACP 协商、按会话流式过滤、拒绝文件请求、取消、固定提交和清单限制。tests/extensions-ui.mjs 验证浏览器本地清单预览、项目绑定、Lead 切换和进程回复。协议对端为独立测试进程。使用限制见 docs/extensions.md。
 - Q66 真实 GitHub 来源验证：previewExtension 从提交 4b94f182db44144b9ca9fbd0f7c04271a76533bc 读取 examples/extensions/codex-stdin.json，返回名称 Codex stdin、协议 cli 和全部五项参数，未执行远端代码。Q29 仍待第三方 ACP 实际联调。
 - Q28 真实连接复测。Codex 和 DSH 通过随机文件读取，Codex 用时 134 秒，检测超时调整为 240 秒。Pi 缺少登录、Claude Code 当前模型不可用，界面分别提示 /login 和 /model。tests/connection-errors.test.mjs 检查托管账号提示、文件不匹配和错误脱敏。
+- Q29 第三方 ACP 联调完成。tests/acp-wire.mjs 通过项目注册、授权解析、真实 stdio 协商、临时会话、流式回复和 end_turn。实测两个不同版本的 Codex ACP，具体版本与模型标识见 docs/extensions.md。上游 Responses 为本机测试服务，不能替代 Q30 托管账号验证和 Q67 四种 CLI 实机交付。

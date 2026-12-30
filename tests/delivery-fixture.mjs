@@ -53,3 +53,32 @@ export function fixtureApproval(
     ["expected.json", "labels.json"],
   );
 }
+
+// Provider diagnostics can contain credentials. Only return constant labels.
+export function callFailure(error, timedOut = false, cancelled = false) {
+  if (timedOut) return "timeout";
+  if (cancelled) return "cancelled";
+  const message = String(error?.message ?? "");
+  if (/login|not logged in|auth|API key|\b401\b/i.test(message)) return "auth";
+  if (/quota|insufficient credits|usage limit/i.test(message)) return "quota";
+  if (/rate.limit|too many requests|\b429\b/i.test(message))
+    return "rate-limit";
+  if (
+    /selected model|unrecognized_model|model_not_found|invalid model|模型不可用/i.test(
+      message,
+    )
+  )
+    return "model";
+  if (/超时|timeout|timed out/i.test(message)) return "timeout";
+  if (
+    /ECONN|ENOTFOUND|network|stream disconnected|connection reset|fetch failed|\b50[234]\b/i.test(
+      message,
+    )
+  )
+    return "transport";
+  if (/ENOENT/.test(message)) return "missing-file";
+  if (/未返回|没有收到/.test(message)) return "empty";
+  if (error instanceof SyntaxError) return "parse";
+  if (error instanceof assert.AssertionError) return "assertion";
+  return "unknown";
+}

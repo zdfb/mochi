@@ -53,3 +53,18 @@ test("fixture approval rejects extra tasks and changes outside the agreed behavi
     ),
   );
 });
+
+import { callFailure } from "./delivery-fixture.mjs";
+test("CLI failure categories discard untrusted error text", () => {
+  const secret = "private-account";
+  const error = new Error("429 Too Many Requests " + secret);
+  error.name = secret;
+  assert.equal(callFailure(error), "rate-limit");
+  assert.equal(callFailure(error, true), "timeout");
+  assert.equal(callFailure(new Error(secret)), "unknown");
+  assert.equal(
+    callFailure(new Error("stream disconnected " + secret)),
+    "transport",
+  );
+  assert.equal(callFailure(new Error("No API key for selected model. Use /login " + secret)), "auth");
+});

@@ -15,7 +15,11 @@ import {
   read,
 } from "../server/runtime.mjs";
 import { start } from "../server/index.mjs";
-import { fixtureApproval, fixturePatch } from "./delivery-fixture.mjs";
+import {
+  callFailure,
+  fixtureApproval,
+  fixturePatch,
+} from "./delivery-fixture.mjs";
 
 const provider = process.argv[2];
 const model = process.argv[3] || "";
@@ -41,6 +45,7 @@ const report = {
   model: model || "CLI default",
   started: new Date().toISOString(),
   calls: 0,
+  attempts: [],
   passed: [],
 };
 const pass = (step) => {
@@ -101,19 +106,43 @@ try {
     }
     console.log(provider, "call", report.calls, member.id, phase || stage);
     report.check = "cli";
-    const answer = await invoke(
-      cwd,
-      member,
-      prompt,
-      AbortSignal.any([signal, AbortSignal.timeout(240000)]),
-      chat || { ephemeral: true, done() {} },
-    );
+    const deadline = AbortSignal.timeout(240000);
+    const combined = AbortSignal.any([signal, deadline]);
+    const attempt = {
+      call: report.calls,
+      role: member.id,
+      stage: phase || stage,
+    };
+    report.attempts.push(attempt);
+    const started = performance.now();
+    let answer;
+    try {
+      answer = await invoke(
+        cwd,
+        member,
+        prompt,
+        combined,
+        chat || { ephemeral: true, done() {} },
+      );
+      attempt.ok = true;
+    } catch (error) {
+      attempt.ok = false;
+      attempt.reason = callFailure(
+        error,
+        deadline.aborted && combined.reason === deadline.reason,
+        signal.aborted,
+      );
+      throw error;
+    } finally {
+      attempt.elapsedMs = Math.round(performance.now() - started);
+    }
     if (phase) {
       report.check = "fixture-" + phase;
       try {
         fixturePatch(answer, phase);
       } catch (error) {
-        report.check += error instanceof SyntaxError ? "-json" : "-scope-or-data";
+        report.check +=
+          error instanceof SyntaxError ? "-json" : "-scope-or-data";
         throw Error("样例校验未通过");
       }
     }
@@ -198,6 +227,11 @@ try {
     [1, 0, 0],
   );
   assert.match(t.logs[0].output, /ready label missing/);
+  report.review = {
+    accepted: r.stage === "accept",
+    standards: r.reviews?.Standards?.pass === true,
+    spec: r.reviews?.Spec?.pass === true,
+  };
   assert.equal(r.stage, "accept");
   assert.equal(r.reviews.Standards.reviewer, p.standards);
   assert.equal(r.reviews.Spec.reviewer, p.spec);
@@ -230,10 +264,9 @@ try {
 } catch (e) {
   report.ok = false;
   report.failedAt = stage;
-  report.reason =
-    e.message.match(
-      /issue with the selected model|login|auth|quota|API key|unrecognized_model|not logged in|无效|未通过|格式|超时|上下文|未返回|没有收到|invalid model|timeout|模型不可用|ENOENT/i,
-    )?.[0] || e.name;
+  const failed = report.attempts.find((a) => a.ok === false);
+  if (failed) report.check = "cli";
+  report.reason = failed?.reason ?? callFailure(e);
   report.line = e.stack?.match(/live-delivery\.mjs:(\d+)/)?.[1];
   process.exitCode = 1;
 } finally {
