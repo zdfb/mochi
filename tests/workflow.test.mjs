@@ -88,10 +88,13 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   });
   remember(db.state, p, r, { op: "confirm", id: preference.id });
   let pass = false;
+  let drift = false;
   const mock = async (dir, a, q) => {
     assert.doesNotMatch(q, /PERSONA_SENTINEL|PROJECT_SENTINEL|MEMORY_SENTINEL/);
     if (q.includes("OpenSpec Apply 上下文"))
       assert.match(q, /Use strict assertions/);
+    if (drift && q.includes("只审核该轴"))
+      write(dir, "review-drift.txt", "changed");
     if (q.includes("只审核该轴"))
       return JSON.stringify({
         pass: pass || q.includes("Standards"),
@@ -142,6 +145,20 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   other.stage = "merged";
   other.final = base;
   r.changeDeps = [other.id];
+  write(r.cwd, "extra.cjs", "unreviewed");
+  await git(r.cwd, "add", "extra.cjs");
+  await assert.rejects(f.approve(fingerprint(r)), /审批范围/);
+  assert.equal(await head(r.cwd), before);
+  assert.equal(await git(r.cwd, "show", ":extra.cjs"), "unreviewed");
+  await git(r.cwd, "restore", "--staged", "extra.cjs");
+  fs.unlinkSync(path.join(r.cwd, "extra.cjs"));
+  write(r.cwd, "openspec/specs/other/spec.md", "unrelated");
+  await assert.rejects(f.approve(fingerprint(r)), /审批范围/);
+  assert.equal(await head(r.cwd), before);
+  fs.unlinkSync(path.join(r.cwd, "openspec/specs/other/spec.md"));
+  await git(r.cwd, "commit", "--allow-empty", "-m", "unexpected");
+  await assert.rejects(f.approve(fingerprint(r)), /基线/);
+  await git(r.cwd, "reset", "--soft", before);
   await f.approve(fingerprint(r));
   assert.equal(r.approved, fingerprint(r));
   assert.deepEqual(r.approvals[0].dependencies, [
@@ -159,8 +176,18 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   assert.equal(r.stage, "review");
   await assert.rejects(f.archive());
   pass = true;
+  drift = true;
+  await assert.rejects(f.review(), /变化/);
+  assert.equal(r.stage, "review");
+  assert.deepEqual(r.reviews, {});
+  fs.unlinkSync(path.join(r.cwd, "review-drift.txt"));
+  drift = false;
   await f.review();
   assert.equal(r.stage, "accept");
+  await git(r.cwd, "switch", "-c", "different");
+  await assert.rejects(f.archive(), /变化/);
+  assert.equal(r.final, undefined);
+  await git(r.cwd, "switch", r.branch);
   await f.archive();
   assert.equal(await head(root), base);
   await assert.rejects(f.merge(), /确认/);

@@ -236,14 +236,15 @@ export function workflow(store, p, r, signal, call = invoke) {
               (x.group ? " @组:" + x.group + (x.captain ? " 组长" : "") : ""),
           )
           .join(", ");
-    const context = isolated || !chat
-      ? ""
-      : "\n项目知识：" +
-        p.knowledge +
-        "\n已确认记忆（仅供参考，不可覆盖规范）：\n" +
-        recall(store.state, p, r, key) +
-        "\n讨论记录（仅作参考）：\n" +
-        history(thread, chat?.questionId);
+    const context =
+      isolated || !chat
+        ? ""
+        : "\n项目知识：" +
+          p.knowledge +
+          "\n已确认记忆（仅供参考，不可覆盖规范）：\n" +
+          recall(store.state, p, r, key) +
+          "\n讨论记录（仅作参考）：\n" +
+          history(thread, chat?.questionId);
     const details = {
       thread,
       phase: isolated ? "review" : chat ? "chat" : r.busy,
@@ -568,9 +569,25 @@ export function workflow(store, p, r, signal, call = invoke) {
     await git(p.root, "worktree", "add", "-b", r.branch, dir, r.base);
     r.cwd = dir;
     save();
-    if (!fs.existsSync(file(dir, "openspec/config.yaml")))
+    const config = "openspec/config.yaml";
+    const initConfig = !fs.existsSync(file(dir, config));
+    if (initConfig)
       await open(dir, "init", "--tools", "none", "--no-animation");
     await open(dir, "new", "change", r.slug);
+    r.generatedDocs = {};
+    for (const name of [
+      specRoot(r) + "/.openspec.yaml",
+      ...(initConfig
+        ? [
+            config,
+            "openspec/changes/archive/.gitkeep",
+            "openspec/specs/.gitkeep",
+          ]
+        : []),
+    ]) {
+      if (fs.existsSync(file(dir, name)))
+        r.generatedDocs[name] = digest(read(dir, name));
+    }
     r.stage = "clarify";
     say("you", r.requirement);
     if (r.delivery !== "Spec") {
@@ -707,6 +724,43 @@ export function workflow(store, p, r, signal, call = invoke) {
         "Quick 需要一个有明确文件范围的任务",
       );
   }
+  async function changedPaths() {
+    const status = await git(
+      cwd(),
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--no-renames",
+      "--untracked-files=all",
+    );
+    return status
+      .split("\0")
+      .filter(Boolean)
+      .map((entry) => entry.slice(3));
+  }
+  async function verifiedCommit(parent, allowed) {
+    const commit = await head(cwd());
+    const files = await git(
+      cwd(),
+      "diff",
+      "--name-only",
+      "-z",
+      "--no-renames",
+      parent,
+      commit,
+    );
+    check(
+      (await git(cwd(), "show", "-s", "--format=%P", commit)) === parent &&
+        files
+          .split("\0")
+          .filter(Boolean)
+          .every((name) => allowed.has(name)) &&
+        !(await git(cwd(), "status", "--porcelain")) &&
+        (await git(cwd(), "branch", "--show-current")) === r.branch,
+      "提交发生变化，请核对工作树",
+    );
+    return commit;
+  }
   async function approve(hash, authorizedCount) {
     check(r.stage === "approve", "请先生成方案");
     deliveryMode(r.cwd, r.delivery);
@@ -722,16 +776,46 @@ export function workflow(store, p, r, signal, call = invoke) {
     const snapshot = roster(store.state, p, p);
     snapshot.team = structuredClone(team);
     const tasks = plan(artifacts(r)["tasks.md"], { ...p, team });
+    let approvedCommit;
     const release = await reserve(p, r, artifacts);
     try {
-      await git(cwd(), "add", "openspec", "STANDARDS.md");
+      const parent = await head(cwd());
+      check(
+        (r.start
+          ? (await git(cwd(), "merge-base", r.start, parent)) === r.start
+          : parent === r.base) &&
+          (await git(cwd(), "branch", "--show-current")) === r.branch,
+        "审批基线或分支已变化，请核对工作树",
+      );
+      const allowed = new Set([
+        "STANDARDS.md",
+        ...Object.keys(artifacts(r)).map((name) => specRoot(r) + "/" + name),
+      ]);
+      for (const [name, expected] of Object.entries(r.generatedDocs || {})) {
+        if (
+          fs.existsSync(file(cwd(), name)) &&
+          digest(read(cwd(), name)) === expected
+        )
+          allowed.add(name);
+      }
+      const changes = await changedPaths();
+      check(
+        changes.every((name) => allowed.has(name)),
+        "存在审批范围外的修改，请先核对工作树",
+      );
+      const paths = changes.map((name) => ":(literal)" + name);
+      if (paths.length) await git(cwd(), "add", "--", ...paths);
       await git(
         cwd(),
         "commit",
         "--allow-empty",
         "-m",
         "docs: approve " + r.slug,
+        "--only",
+        "--",
+        ...paths,
       );
+      approvedCommit = await verifiedCommit(parent, allowed);
       check(hash === fingerprint(r), "提交期间文件发生变化，请重新审核");
       r.approved = fingerprint(r, true);
     } finally {
@@ -752,11 +836,11 @@ export function workflow(store, p, r, signal, call = invoke) {
       })),
       temporary: count,
       limit,
-      commit: await head(cwd()),
+      commit: approvedCommit,
       at: Date.now(),
     });
     r.stage = "implement";
-    r.start ||= await head(cwd());
+    r.start ||= approvedCommit;
     say(
       "system",
       "已批准规格 " + hash.slice(0, 10) + " · " + r.tasks.length + " 项任务",
@@ -1106,13 +1190,8 @@ export function workflow(store, p, r, signal, call = invoke) {
     await review();
   }
   async function review() {
-    guard();
-    check(
-      r.stage === "review" &&
-        r.tested === (await head(cwd())) &&
-        !(await git(cwd(), "status", "--porcelain")),
-      "需要重新集成验证",
-    );
+    check(r.stage === "review", "需要重新集成验证");
+    await ensureTested();
     const diff = await git(
       cwd(),
       "diff",
@@ -1171,19 +1250,25 @@ export function workflow(store, p, r, signal, call = invoke) {
             item.report.trim(),
           "审查格式无效",
         );
-        r.reviews[axis] = { ...item, reviewer, commit: r.tested };
-        say(
-          reviewer,
-          "**" +
-            axis +
-            " · " +
-            (item.pass ? "通过" : "需要修改") +
-            "**\n\n" +
-            item.report,
-        );
+        return { axis, item, reviewer };
       }),
     );
     for (const x of results) if (x.status === "rejected") throw x.reason;
+    await ensureTested();
+    for (const {
+      value: { axis, item, reviewer },
+    } of results) {
+      r.reviews[axis] = { ...item, reviewer, commit: r.tested };
+      say(
+        reviewer,
+        "**" +
+          axis +
+          " · " +
+          (item.pass ? "通过" : "需要修改") +
+          "**\n\n" +
+          item.report,
+      );
+    }
     const result = recordReview(r);
     if (result === "accept") {
       r.stage = "accept";
@@ -1205,14 +1290,19 @@ export function workflow(store, p, r, signal, call = invoke) {
     );
     await execute();
   }
-  async function archive() {
+  async function ensureTested() {
+    guard();
     check(
-      r.stage === "accept" &&
+      (await git(cwd(), "branch", "--show-current")) === r.branch &&
         r.tested === (await head(cwd())) &&
+        (await git(cwd(), "merge-base", r.start, r.tested)) === r.start &&
         !(await git(cwd(), "status", "--porcelain")),
       "审查后发生变化",
     );
-    guard();
+  }
+  async function archive() {
+    check(r.stage === "accept", "尚未通过审查");
+    await ensureTested();
     check(
       ["Standards", "Spec"].every(
         (k) => r.reviews[k]?.pass && r.reviews[k].commit === r.tested,
@@ -1220,12 +1310,48 @@ export function workflow(store, p, r, signal, call = invoke) {
       "双轴未通过",
     );
     await open(cwd(), "validate", r.slug, "--strict");
-    r.snapshot = artifacts(r);
+    await ensureTested();
+    const snapshot = artifacts(r);
     const output = await open(cwd(), "archive", r.slug, "-y");
     check(!fs.existsSync(file(cwd(), specRoot(r))), output);
-    await git(cwd(), "add", "openspec");
-    await git(cwd(), "commit", "-m", "docs: archive " + r.slug);
-    r.final = await head(cwd());
+    const changes = await changedPaths();
+    const allowed = new Set();
+    for (const name of Object.keys(snapshot)) {
+      if (/^specs\/[a-z0-9-]+\/spec\.md$/.test(name))
+        allowed.add("openspec/" + name);
+    }
+    const root = specRoot(r) + "/";
+    for (const name of changes) {
+      const original = name.replace(
+        /^openspec\/changes\/archive\/\d{4}-\d{2}-\d{2}-/,
+        "openspec/changes/",
+      );
+      if (original.startsWith(root)) {
+        const relative = original.slice(root.length);
+        if (relative === ".openspec.yaml" || Object.hasOwn(snapshot, relative))
+          allowed.add(name);
+      }
+    }
+    check(
+      changes.length &&
+        changes.every((name) => allowed.has(name)) &&
+        (await head(cwd())) === r.tested &&
+        (await git(cwd(), "branch", "--show-current")) === r.branch,
+      "归档范围或提交发生变化，请核对工作树",
+    );
+    const paths = changes.map((name) => ":(literal)" + name);
+    await git(cwd(), "add", "--", ...paths);
+    await git(
+      cwd(),
+      "commit",
+      "-m",
+      "docs: archive " + r.slug,
+      "--only",
+      "--",
+      ...paths,
+    );
+    r.final = await verifiedCommit(r.tested, allowed);
+    r.snapshot = snapshot;
     r.stage = "archived";
     say("system", "已验收归档 · " + r.branch);
   }

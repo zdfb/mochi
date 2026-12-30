@@ -18,3 +18,4 @@
 - Q6、Q49 tests/modes.test.mjs 使用真实 Git 和 OpenSpec，验证 Quick 单项范围、项目命令验证、Task 分解后 RED/GREEN/REFACTOR、共同审批及双轴审查。tests/delivery-ui.mjs 验证推荐和覆盖后直接发起 Spec。tests/onboarding-ui.mjs 验证 Chat 不初始化 Git 和 OpenSpec。tests/ui.mjs 验证 Mochi 项目锁定 Spec。推荐使用本地关键词规则，无模型调用，缺省 API 请求继续走 Spec。
 - Q51、Q52 tests/repair.test.mjs 通过真实 OpenSpec、Git、Node 测试命令和可控 Agent 响应验证首轮及三轮修复。四个提交分别运行 RED、GREEN、REFACTOR 和集成验证，两个独立审查员分别收到 STANDARDS.md 与当前变更规格。第四次仍阻塞时留在人工处理阶段，拒绝归档。tests/v2.test.mjs 另覆盖决策歧义。每轮历史保留双轴报告、审查员、提交及每条集成命令末尾 2000 字符。修复范围沿用原任务的授权路径并集。
 - Q53、Q54 tests/modes.test.mjs 通过本地 HTTP API 验证固定阶段限制、空需求和自定义工作流拒绝。模拟模型输出包含发起需求、审批、阶段和命令的 JSON，验证仅存为消息、不新增变更、不更改配置与工作目录。
+- Q52、Q54 tests/workflow.test.mjs 使用真实 Git 验证首次审批拒绝基线漂移、其他变更和无关暂存代码，保留原暂存内容。审批与归档限定提交路径并复核父提交。双轴返回时若工作树有变动，丢弃本轮结果。切换到相同提交的另一分支也无法归档。旧版未审批工作树若缺少初始化文件摘要，审批会拒绝未核实的元数据，需保留原工作树并重新发起。
