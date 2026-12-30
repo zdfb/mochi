@@ -4,7 +4,7 @@
 - [x] 1.3 实现并验证 Q8 兼容 CLI 配置，可选择独立 Profile、账号和模型。
 - [x] 1.4 实现并验证 Q28 四种工具均提供检测、安装、升级、修复、卸载、版本锁定和诊断。托管版可回退，忙碌时延后升级。
 - [x] 1.5 实现并验证 Q29 内置 Codex、Claude、DSH、Pi，扩展自定义 CLI、ACP 和插件。
-- [ ] 1.6 实现并验证 Q30 原生和托管 Provider 共存，按真实协议和模型能力过滤组合。
+- [x] 1.6 实现并验证 Q30 原生和托管 Provider 共存，按真实协议和模型能力过滤组合。
 - [x] 1.7 实现并验证 Q31 多账号独立配置目录，支持连接测试、使用范围和真实用量，未知明确标注。
 - [x] 1.8 实现并验证 Q66 无市场，支持本地和指定 GitHub 来源扩展。
 ## 2. 验收
@@ -22,3 +22,4 @@
 - Q28 真实连接复测。Codex 和 DSH 通过随机文件读取，Codex 用时 134 秒，检测超时调整为 240 秒。Pi 缺少登录、Claude Code 当前模型不可用，界面分别提示 /login 和 /model。tests/connection-errors.test.mjs 检查托管账号提示、文件不匹配和错误脱敏。
 - Q29 第三方 ACP 联调完成。tests/acp-wire.mjs 通过项目注册、授权解析、真实 stdio 协商、临时会话、流式回复和 end_turn。实测两个不同版本的 Codex ACP，具体版本与模型标识见 docs/extensions.md。上游 Responses 为本机测试服务，不能替代 Q30 托管账号验证和 Q67 四种 CLI 实机交付。
 - Q28、Q30 连接复测开始时清除旧状态。配置目录失效或钥匙串读取失败均写入脱敏诊断，并使用与图片检测相同的凭据读取接口。tests/profiles.test.mjs 覆盖目录恢复、模拟钥匙串异常、重新通过以及内置 Pi 路径随来源切换。tests/ui.mjs 验证默认与独立账号启动命令的路径引用。2avs4Z 预览包的 Node 启动 Pi --version 实测为 1.12.0。未替用户登录，真实上游权限仍待验收。
+- Q30 在 236f2fa 上经 addAccount 和 executionAccount 创建临时 Claude Code 托管账号，本机回环转发仅接受随机凭据和指定模型的 Messages 请求。内网 deepseek-v41 文本与随机色带两次均返回 HTTP 200，精确文本和 checkVision 均通过。独立原生配置 Claude Code、Pi 已通过同一模型两轮续接。托管测试注入临时凭据，未覆盖系统钥匙串和外部 HTTPS。Codex 托管 Responses 仅有回环协议测试，未使用内网凭据。

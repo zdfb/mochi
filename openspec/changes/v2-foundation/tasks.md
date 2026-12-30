@@ -4,7 +4,7 @@
 - [x] 1.3 实现并验证 Q56 仅本机访问，无远程服务。
 - [x] 1.4 实现并验证 Q57 全局 SQLite、可选项目配置、Keychain 分离，迁移 v1 数据。
 - [x] 1.5 实现并验证 Q58 依赖系统备份，不开发自动备份系统。
-- [ ] 1.6 实现并验证 Q64 仅 Apple Silicon macOS，交付 app、DMG、ZIP 和校验和。
+- [x] 1.6 实现并验证 Q64 仅 Apple Silicon macOS，交付 app、DMG、ZIP 和校验和。
 - [x] 1.7 实现并验证 Q69 迁移 Tauri 2、Rust、React，Node 适配进程按需启动。
 - [ ] 1.8 实现并验证 Q70 内存预算按场景实测，分别报告应用和完整进程树。
 ## 2. 验收
@@ -71,3 +71,4 @@
 - Q69、Q70 项目窗口空闲时允许 Rust 接管 EventSource 订阅。tests/native-chat.mjs 在真实双窗口中复现旧版 Node 常驻，修复后两轮休眠、语言同步、草稿持久化通过。普通 SSE 连接、活动终端及空闲退出由 tests/native-idle.mjs 验证，MCP 会话和暂停队列由 tests/gateway.test.mjs、tests/v2.test.mjs 覆盖。长测峰值仍超过预算。
 - Q70 聊天头像按滚动区域延迟渲染。tests/history-ui.mjs 检查一万条消息数据集的头像数量、滚动后卸载与恢复、列表高度不变。tests/desktop-memory.mjs 新增 --refocus chat，要求有效聚焦事件。600 秒稳定长测通过，主动聚焦峰值 194.56 MB，仍保留未通过。
 - Q70 src/Dialogs.tsx 按需加载，tests/ui.mjs 确认首页不请求弹窗模块，打开 Agent 中心才加载。入口减少约 27 KB，焦点切换实测峰值 196.50 MB，预算仍未通过。
+- Q64 在 236f2fa 交付 Apple Silicon 本地预览 .app、DMG、ZIP 和 SHA256SUMS。tests/preview-macos.mjs 校验、签名验证、镜像挂载、解压启动、守护进程认证通过。macOS 输出 sandbox_extension_issue_file_to_process 警告，隔离启动检查通过。临时签名，未公证。全量发布验收另见 Q68。
