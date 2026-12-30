@@ -448,3 +448,36 @@ test("waiting CLI validates the selected project and worktree again before launc
     check();
   }
 });
+
+test("worktree replacement before queueing blocks editor access and CLI launch", async (t) => {
+  const { guardLaunch, worktreeRoot, rootIdentity } =
+    await import("../server/root.mjs");
+  const parent = temp(t),
+    outside = temp(t),
+    p = project(parent);
+  const dir = path.join(parent, "tree");
+  fs.mkdirSync(dir);
+  const room = p.rooms[0];
+  room.cwd = dir;
+  room.cwdIdentity = rootIdentity(dir);
+  const { workbench } = await import("../server/code.mjs");
+  const editor = workbench();
+  t.after(() => editor.close());
+  fs.renameSync(dir, dir + "-saved");
+  fs.symlinkSync(outside, dir);
+  assert.throws(() => write(dir, "outside.txt", "blocked"), /符号链接/);
+  assert(!fs.existsSync(path.join(outside, "outside.txt")));
+  for (const replacement of ["link", "directory"]) {
+    if (replacement === "directory") {
+      fs.unlinkSync(dir);
+      fs.mkdirSync(dir);
+    }
+    for (const op of ["open", "save"])
+      await assert.rejects(
+        editor.handle(dir, room, { op, name: "outside.txt" }),
+        /目录已变化/,
+      );
+    assert.throws(() => worktreeRoot(room), /目录已变化/);
+    assert.throws(() => guardLaunch(p, dir), /目录已变化/);
+  }
+});

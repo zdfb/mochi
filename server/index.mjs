@@ -5,7 +5,12 @@ import { fetchSkill } from "./skills.mjs";
 import { repairScope } from "./review.mjs";
 import { coordination, setDependencies, syncBase } from "./coordination.mjs";
 import { limitAccess } from "../shared/capabilities.mjs";
-import { rootIdentity, requireRoot, guardLaunch } from "./root.mjs";
+import {
+  rootIdentity,
+  requireRoot,
+  guardLaunch,
+  worktreeRoot,
+} from "./root.mjs";
 import { setupPlan, setupFiles, scanProject, analyze } from "./onboarding.mjs";
 import { arrange } from "./groups.mjs";
 import { planRelease, publish, policy } from "./publish.mjs";
@@ -625,7 +630,7 @@ export async function start(
       save();
       return note;
     }
-    const dir = r.cwd || p.root;
+    const dir = r.cwd ? worktreeRoot(r) : p.root;
     if (action === "checkpoint") {
       const root = r.stage === "merged" ? p.root : dir;
       const target =

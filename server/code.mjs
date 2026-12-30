@@ -1,3 +1,4 @@
+import { worktreeRoot } from "./root.mjs";
 import { allocating } from "./workers.mjs";
 import { spawn as launch } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -125,6 +126,7 @@ export function workbench(nativeTerminal) {
   }
   async function handle(dir, r, d, command) {
     const { op, name, token } = d;
+    if (r.cwd) check(worktreeRoot(r) === dir, "工作树目录已变化");
     if (op === "open") return load(dir, name);
     if (op === "save") {
       check(!r.busy && !r.final, "执行中或已归档，禁止修改");
@@ -213,7 +215,7 @@ export function workbench(nativeTerminal) {
         }
         const task = r.tasks?.find((t) => t.id === d.task);
         check(!task || !allocating(task), "工作树正在重新分配");
-        const root = d.task ? task?.cwd : dir;
+        const root = d.task ? task?.cwd && worktreeRoot(task) : dir;
         check(root, "工作树不存在");
         if (command) await development(s, root, command);
         else {

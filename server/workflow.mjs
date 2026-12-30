@@ -1,3 +1,4 @@
+import { rootIdentity, worktreeRoot } from "./root.mjs";
 import { deliveryMode } from "./folders.mjs";
 import { reserve } from "./coordination.mjs";
 import { planRelease } from "./publish.mjs";
@@ -170,7 +171,7 @@ export function plan(text, p) {
 export function workflow(store, p, r, signal, call = invoke) {
   if (r.roster) p = { ...p, ...r.roster };
   const save = store.save;
-  const cwd = () => r.cwd || p.root;
+  const cwd = () => (r.cwd ? worktreeRoot(r) : p.root);
   const lead = p.lead || "Momo";
   const member = (key) => p.team.find((a) => a.id === key);
   function append(from, text, extra = {}) {
@@ -580,6 +581,8 @@ export function workflow(store, p, r, signal, call = invoke) {
     const dir = path.join(store.home, "trees", p.id, r.id);
     await git(p.root, "worktree", "add", "-b", r.branch, dir, r.base);
     r.cwd = dir;
+    r.cwdIdentity = rootIdentity(dir);
+    worktreeRoot(r);
     save();
     const config = "openspec/config.yaml";
     const initConfig = !fs.existsSync(file(dir, config));
@@ -949,7 +952,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         "超出任务范围：" + name,
       );
       check(typeof body === "string", "文件必须是文本");
-      write(t.cwd, name, body);
+      write(worktreeRoot(t), name, body);
       t.files[name] = digest(body);
     }
   }
@@ -990,6 +993,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       });
     }
     delete t.cwd;
+    delete t.cwdIdentity;
     delete t.commit;
     t.status = "running";
     t.startedAt = Date.now();

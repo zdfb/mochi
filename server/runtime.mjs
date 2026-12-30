@@ -28,6 +28,10 @@ export function file(root, name) {
     typeof name === "string" && name.length > 0 && !path.isAbsolute(name),
     "需要相对路径",
   );
+  check(
+    !fs.lstatSync(root, { throwIfNoEntry: false })?.isSymbolicLink(),
+    "不支持符号链接",
+  );
   let current = root;
   for (const part of name.split("/")) {
     check(
@@ -350,6 +354,10 @@ function initializeStore(db, home, legacy) {
   for (const project of state.projects) {
     if (!Object.hasOwn(project, "rootIdentity"))
       project.rootIdentity = rootIdentity(project.root);
+    for (const room of project.rooms)
+      for (const owner of [room, ...(room.tasks || [])])
+        if (owner.cwd && !Object.hasOwn(owner, "cwdIdentity"))
+          owner.cwdIdentity = rootIdentity(owner.cwd);
   }
   history.initialize(state);
   const sessions = sessionCache(db, state);

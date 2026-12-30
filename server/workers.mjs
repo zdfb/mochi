@@ -1,3 +1,4 @@
+import { rootIdentity, worktreeRoot } from "./root.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { git, head, id } from "./runtime.mjs";
@@ -8,7 +9,7 @@ export const allocating = (task) => claimed.has(task);
 const common = (dir) =>
   git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir");
 async function reuse(room, previous, base) {
-  const dir = previous.cwd;
+  const dir = worktreeRoot(previous);
   if (
     fs.lstatSync(dir).isSymbolicLink() ||
     !fs.lstatSync(path.join(dir, ".git")).isFile()
@@ -46,7 +47,9 @@ export async function allocate(parent, room, task, inUse = () => false) {
     try {
       if (!(await reuse(room, previous, base))) continue;
       task.cwd = previous.cwd;
+      task.cwdIdentity = previous.cwdIdentity;
       delete previous.cwd;
+      delete previous.cwdIdentity;
       previous.reusedBy = task.id;
       return task.cwd;
     } catch {
@@ -57,5 +60,6 @@ export async function allocate(parent, room, task, inUse = () => false) {
   }
   task.cwd = path.join(parent, room.id + "-" + task.id + "-" + id());
   await git(room.cwd, "worktree", "add", "--detach", task.cwd, base);
-  return task.cwd;
+  task.cwdIdentity = rootIdentity(task.cwd);
+  return worktreeRoot(task);
 }

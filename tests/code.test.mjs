@@ -1,3 +1,4 @@
+import { rootIdentity } from "../server/root.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -19,6 +20,7 @@ function setup(t) {
   };
   for (const task of r.tasks) {
     fs.mkdirSync(task.cwd);
+    task.cwdIdentity = rootIdentity(task.cwd);
     fs.writeFileSync(
       task.cwd + "/index.html",
       '<body style="margin:0"><button>task ' +
