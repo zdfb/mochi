@@ -113,3 +113,21 @@ test("idle home requires continuous visibility, no interaction and no overlay", 
     true,
   );
 });
+
+import { closedSnapshot } from "./process-tree.mjs";
+test("closed meter retries shutdown races but rejects persistent inconsistent evidence", () => {
+  const live = [[20, 10, 10, 50, "mochi-store"]];
+  const gone = { rows: [], descriptor: false, alive: false };
+  for (const partial of [
+    { ...gone, rows: live },
+    { ...gone, alive: true },
+    { ...gone, descriptor: true },
+  ]) {
+    let calls = 0;
+    assert.equal(closedSnapshot(20, () => calls++ ? gone : partial).exited, true);
+    assert.equal(calls, 2);
+    assert.throws(() => closedSnapshot(20, () => partial), /inconsistent/);
+  }
+  const active = { rows: live, descriptor: true, alive: true };
+  assert.equal(closedSnapshot(20, () => active).exited, false);
+});

@@ -6,7 +6,7 @@ import os from "node:os";
 import assert from "node:assert/strict";
 import { request } from "../server/daemon.mjs";
 import { project, room, store } from "../server/runtime.mjs";
-import { measure, summarize, homeTrace } from "./process-tree.mjs";
+import { measure, summarize, homeTrace, closedSnapshot } from "./process-tree.mjs";
 
 const budgets = {
   home: 120,
@@ -65,6 +65,16 @@ function driver(target, id) {
       )
     ).click();
   async function start() {
+    if (target === "closed") {
+      let invalid = false;
+      const invalidate = (event) => {
+        if (invalid || !event.isTrusted) return;
+        invalid = true;
+        void api({ action: "lifecycle", timeline: [{ kind: event.type }] });
+      };
+      for (const type of ["pointerdown", "keydown", "wheel"])
+        document.addEventListener(type, invalidate, true);
+    }
     if (target === "home") {
       await ready(() => document.querySelector("main.center h1"));
       const timeline = [];
@@ -268,18 +278,23 @@ async function scene(name) {
     });
     const read = () => {
       const at = Date.now();
-      const rows = run(meter, String(desktop), String(client.pid))
+      const scan = () => run(meter, String(desktop), String(client.pid))
         .split("\n")
         .map((line) => line.split(" ").map((v, i) => (i < 4 ? Number(v) : v)));
-      let exited = false;
-      if (name === "closed" && !fs.existsSync(file)) {
-        try {
-          process.kill(client.pid, 0);
-        } catch (e) {
-          assert.equal(e.code, "ESRCH");
-          exited = true;
-        }
-      }
+      const { rows, exited } = name === "closed"
+        ? closedSnapshot(client.pid, () => {
+            const rows = scan();
+            const descriptor = fs.existsSync(file);
+            let alive = true;
+            try {
+              process.kill(client.pid, 0);
+            } catch (e) {
+              assert.equal(e.code, "ESRCH");
+              alive = false;
+            }
+            return { rows, descriptor, alive };
+          })
+        : { rows: scan(), exited: false };
       const sample = measure(
         rows,
         desktop,
@@ -300,6 +315,10 @@ async function scene(name) {
       console.log("Close the isolated test window within 5 minutes:", app);
       for (let n = 0; n < 600 && read().parts.WebContent; n++) await wait(500);
       assert(!read().parts.WebContent, "could not confirm WebContent exit");
+      assert(
+        !fs.existsSync(path.join(home, "visibility.json")),
+        "closed fixture received input before native window close",
+      );
     }
     await wait(quick ? 3000 : name === "closed" ? 60000 : 30000);
     const samples = [],

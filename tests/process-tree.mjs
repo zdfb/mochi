@@ -109,3 +109,17 @@ export function homeTrace(samples, events) {
     changes: changes.map(({ at, ...state }) => ({ ms: at - start, ...state })),
   };
 }
+
+// The kernel process list, descriptor unlink and parent wait are not atomic.
+// Retry only contradictory observations, never select by memory footprint.
+export function closedSnapshot(pid, capture) {
+  let state;
+  for (let n = 0; n < 4; n++) {
+    const { rows, descriptor, alive } = capture();
+    const present = rows.some(([id]) => id === pid);
+    if (present === alive && descriptor === alive)
+      return { rows, exited: !alive };
+    state = { present, descriptor, alive };
+  }
+  throw Error("inconsistent daemon snapshot " + JSON.stringify(state));
+}
