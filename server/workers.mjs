@@ -9,26 +9,44 @@ export const allocating = (task) => claimed.has(task);
 const common = (dir) =>
   git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir");
 async function reuse(room, previous, base) {
-  const dir = worktreeRoot(previous);
+  function checkedDirectory() {
+    worktreeRoot(room);
+    return worktreeRoot(previous);
+  }
+  const dir = checkedDirectory();
   if (
     fs.lstatSync(dir).isSymbolicLink() ||
     !fs.lstatSync(path.join(dir, ".git")).isFile()
   )
     return false;
-  if ((await common(room.cwd)) !== (await common(dir))) return false;
+  if ((await common(worktreeRoot(room))) !== (await common(checkedDirectory())))
+    return false;
   if (
-    (await git(dir, "rev-parse", "--abbrev-ref", "HEAD")) !== "HEAD" ||
-    (await head(dir)) !== previous.commit
+    (await git(checkedDirectory(), "rev-parse", "--abbrev-ref", "HEAD")) !==
+      "HEAD" ||
+    (await head(checkedDirectory())) !== previous.commit
   )
     return false;
   const dirty = () =>
-    git(dir, "status", "--porcelain", "--ignored", "--untracked-files=all");
+    git(
+      checkedDirectory(),
+      "status",
+      "--porcelain",
+      "--ignored",
+      "--untracked-files=all",
+    );
   if (await dirty()) return false;
-  await git(dir, "checkout", "--detach", "--no-overwrite-ignore", base);
-  return (await head(dir)) === base && !(await dirty());
+  await git(
+    checkedDirectory(),
+    "checkout",
+    "--detach",
+    "--no-overwrite-ignore",
+    base,
+  );
+  return (await head(checkedDirectory())) === base && !(await dirty());
 }
 export async function allocate(parent, room, task, inUse = () => false) {
-  const base = await head(room.cwd);
+  const base = await head(worktreeRoot(room));
   for (const previous of room.tasks) {
     if (
       previous.status !== "done" ||
@@ -46,7 +64,8 @@ export async function allocate(parent, room, task, inUse = () => false) {
     claimed.add(previous);
     try {
       if (!(await reuse(room, previous, base))) continue;
-      task.cwd = previous.cwd;
+      worktreeRoot(room);
+      task.cwd = worktreeRoot(previous);
       task.cwdIdentity = previous.cwdIdentity;
       delete previous.cwd;
       delete previous.cwdIdentity;
@@ -59,9 +78,9 @@ export async function allocate(parent, room, task, inUse = () => false) {
     }
   }
   task.cwd = path.join(parent, room.id + "-" + task.id + "-" + id());
-  if (room.cwdIdentity) worktreeRoot(room);
   if (fs.lstatSync(parent).isSymbolicLink()) throw Error("不支持符号链接");
-  await git(room.cwd, "worktree", "add", "--detach", task.cwd, base);
+  await git(worktreeRoot(room), "worktree", "add", "--detach", task.cwd, base);
+  worktreeRoot(room);
   task.cwdIdentity = rootIdentity(task.cwd);
   return worktreeRoot(task);
 }
