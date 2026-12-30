@@ -46,3 +46,70 @@ test("closed window permits verified idle daemon exit only with desktop still al
   rows.push([20, 1, 10, 40, "node"]);
   assert.throws(idle);
 });
+
+import { homeTrace } from "./process-tree.mjs";
+test("home trace retains short occlusions and distinguishes adapter replacement from focus changes", () => {
+  const events = [
+    { at: 5, visible: true, focused: true },
+    { at: 12, visible: false, focused: false },
+    { at: 13, visible: true, focused: false },
+    { at: 20, visible: true, focused: true },
+    { at: 35, visible: false, focused: false },
+  ];
+  const samples = [
+    { at: 10, adapter: null },
+    { at: 15, adapter: 101 },
+    { at: 20, adapter: 101 },
+    { at: 30, adapter: 102 },
+  ];
+  const trace = homeTrace(samples, events);
+  assert.equal(trace.visibleThroughout, false);
+  assert.equal(trace.focusedSamples, 3);
+  assert.equal(trace.visibleSamples, 4);
+  assert.deepEqual(trace.adapters, [
+    { ms: 0, pid: null },
+    { ms: 5, pid: 101 },
+    { ms: 20, pid: 102 },
+  ]);
+  assert.equal(
+    homeTrace(samples, [events[0], events.at(-1)]).visibleThroughout,
+    true,
+  );
+  assert.throws(() => homeTrace(samples, events.slice(1)));
+  assert.throws(() => homeTrace(samples, events.toReversed()));
+});
+
+test("idle home requires continuous visibility, no interaction and no overlay", () => {
+  const samples = [
+    { at: 1, adapter: null },
+    { at: 10, adapter: null },
+  ];
+  const base = {
+    at: 0,
+    visible: true,
+    focused: false,
+    home: true,
+    overlay: false,
+  };
+  assert.equal(homeTrace(samples, [base]).idle, true);
+  for (const change of [
+    { visible: false },
+    { home: false },
+    { overlay: true },
+    { kind: "keydown" },
+    { kind: "pointerdown" },
+  ]) {
+    assert.equal(
+      homeTrace(samples, [
+        base,
+        { ...base, at: 3, ...change },
+        { ...base, at: 4 },
+      ]).idle,
+      false,
+    );
+  }
+  assert.equal(
+    homeTrace(samples, [base, { ...base, at: 12, kind: "pointerdown" }]).idle,
+    true,
+  );
+});

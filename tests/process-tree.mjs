@@ -64,3 +64,48 @@ export function measure(
     helpers: Object.fromEntries(helpers),
   };
 }
+
+// WebKit reports visibility transitions independently of the one-second meter.
+// Keep all transitions, including those entirely between samples.
+export function homeTrace(samples, events) {
+  assert(samples.length && events.length, "empty home telemetry");
+  const start = samples[0].at,
+    end = samples.at(-1).at;
+  for (const list of [samples, events])
+    for (const [i, item] of list.entries())
+      assert(
+        Number.isFinite(item.at) && (!i || item.at >= list[i - 1].at),
+        "clock moved backwards",
+      );
+  for (const event of events)
+    assert(
+      typeof event.visible === "boolean" && typeof event.focused === "boolean",
+    );
+  assert(events[0].at <= start, "missing initial visibility");
+  const states = events.filter((e) => e.at <= end);
+  const changes = states.slice(states.findLastIndex((e) => e.at <= start));
+  const adapters = [];
+  let visibleSamples = 0,
+    focusedSamples = 0;
+  for (const { at, adapter } of samples) {
+    const state = changes.findLast((e) => e.at <= at);
+    if (state.visible) visibleSamples++;
+    if (state.focused) focusedSamples++;
+    if (!adapters.length || adapters.at(-1).pid !== adapter)
+      adapters.push({ ms: at - start, pid: adapter });
+  }
+  return {
+    visibleThroughout: changes.every((e) => e.visible),
+    idle: changes.every(
+      (e) =>
+        e.visible &&
+        e.home === true &&
+        e.overlay === false &&
+        (e.at < start || !["pointerdown", "keydown"].includes(e.kind)),
+    ),
+    visibleSamples,
+    focusedSamples,
+    adapters,
+    changes: changes.map(({ at, ...state }) => ({ ms: at - start, ...state })),
+  };
+}

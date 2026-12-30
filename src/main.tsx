@@ -250,6 +250,7 @@ function App({ resume }) {
       )
       .map((x) => ({ ...x, project: proj.name })),
   );
+  const emptyHome = useRef(false);
   const refresh = async () => {
     try {
       const ticket = ++generation.current;
@@ -257,6 +258,7 @@ function App({ resume }) {
       if (ticket !== generation.current) return;
       document.documentElement.lang = next.language || "zh-CN";
       document.title = tr("Mochi · 研发小队");
+      emptyHome.current = next.projects.length === 0;
       setDB(next);
     } catch (e: any) {
       warn(e.message);
@@ -267,12 +269,21 @@ function App({ resume }) {
   }, [selected, thread, cursor]);
   useEffect(() => {
     const events = new EventSource("/events?session=" + session);
-    let timer;
+    let timer, pending = false;
     function update() {
       clearTimeout(timer);
-      if (!document.hidden) timer = setTimeout(refresh, 100);
+      // An unchanged welcome window can become visible without waking Node.
+      // A refresh received while hidden must still run on the next reveal.
+      if (!document.hidden && (pending || !emptyHome.current))
+        timer = setTimeout(() => {
+          pending = false;
+          void refresh();
+        }, 100);
     }
-    events.onmessage = update;
+    events.onmessage = () => {
+      pending = true;
+      update();
+    };
     events.addEventListener("progress", (event) => {
       if (document.hidden) return;
       const { room, id, offset, delta } = JSON.parse(event.data);

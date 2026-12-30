@@ -6,7 +6,7 @@ import os from "node:os";
 import assert from "node:assert/strict";
 import { request } from "../server/daemon.mjs";
 import { project, room, store } from "../server/runtime.mjs";
-import { measure, summarize } from "./process-tree.mjs";
+import { measure, summarize, homeTrace } from "./process-tree.mjs";
 
 const budgets = {
   home: 120,
@@ -67,13 +67,44 @@ function driver(target, id) {
   async function start() {
     if (target === "home") {
       await ready(() => document.querySelector("main.center h1"));
+      const timeline = [];
+      function record(event) {
+        const home = !!document.querySelector("main.center h1");
+        const overlay = !!document.querySelector(
+          ".overlay,.shade,dialog[open]",
+        );
+        if (
+          !event &&
+          timeline.at(-1)?.home === home &&
+          timeline.at(-1)?.overlay === overlay
+        )
+          return;
+        timeline.push({
+          kind: event?.type ?? "scene",
+          home,
+          overlay,
+          at: Date.now(),
+          visible: !document.hidden,
+          focused: document.hasFocus(),
+          width: innerWidth,
+          height: innerHeight,
+          scale: devicePixelRatio,
+        });
+      }
+      record();
+      document.addEventListener("visibilitychange", record);
+      for (const event of ["focus", "blur", "resize"])
+        window.addEventListener(event, record);
+      for (const event of ["pointerdown", "keydown"])
+        window.addEventListener(event, record, true);
       const observer = new MutationObserver(() => {
+        record();
         if (
           document.querySelector("main.center h1")?.textContent ===
           "Welcome to Mochi"
         ) {
           observer.disconnect();
-          void api({ action: "lifecycle", notifications: "all" });
+          void api({ action: "lifecycle", notifications: "all", timeline });
         }
       });
       observer.observe(document.body, {
@@ -236,6 +267,7 @@ async function scene(name) {
       return status;
     });
     const read = () => {
+      const at = Date.now();
       const rows = run(meter, String(desktop), String(client.pid))
         .split("\n")
         .map((line) => line.split(" ").map((v, i) => (i < 4 ? Number(v) : v)));
@@ -248,7 +280,7 @@ async function scene(name) {
           exited = true;
         }
       }
-      return measure(
+      const sample = measure(
         rows,
         desktop,
         client.pid,
@@ -256,8 +288,14 @@ async function scene(name) {
         name !== "closed",
         exited,
       );
+      const adapter =
+        rows.find(
+          ([, ppid, , , bin]) => ppid === client.pid && bin === "node",
+        )?.[0] ?? null;
+      return { at, adapter, ...sample };
     };
     console.log("ready", name, read().parts);
+    if (name === "home") run("open", app);
     if (name === "closed") {
       console.log("Close the isolated test window within 5 minutes:", app);
       for (let n = 0; n < 600 && read().parts.WebContent; n++) await wait(500);
@@ -302,7 +340,18 @@ async function scene(name) {
         async () =>
           (await request(client, { action: "state" })).notifications === "all",
       );
-      console.log("Home WebKit received external change after sampling");
+      const trace = homeTrace(
+        samples,
+        JSON.parse(fs.readFileSync(path.join(home, "visibility.json"))),
+      );
+      console.log(
+        "Home WebKit received external change after sampling",
+        JSON.stringify(trace),
+      );
+      if (!quick) {
+        assert(trace.visibleThroughout, "home was hidden during sampling");
+        assert(trace.idle, "home changed or received input while sampling");
+      }
     }
     if (!quick && stats.application.peak > budgets[name] * 1000000)
       process.exitCode = 1;
@@ -336,6 +385,22 @@ try {
       fs.cpSync(folder, target, { recursive: true });
     }
   }
+  // Collect after the measurement via the existing authenticated command.
+  // This receiver exists only in the temporary signed test copy.
+  const entry = path.join(app, "Contents/Resources/workspace/server/index.mjs");
+  const sourceText = fs.readFileSync(entry, "utf8");
+  const marker = 'if (action === "lifecycle") {';
+  assert(sourceText.includes(marker));
+  fs.writeFileSync(
+    entry,
+    sourceText.replace(
+      marker,
+      marker +
+        `
+    if (Array.isArray(data.timeline)) fs.writeFileSync(process.env.MOCHI_HOME+"/visibility.json",JSON.stringify(data.timeline),{flag:"wx",mode:0o600});
+  `,
+    ),
+  );
   fs.writeFileSync(
     index,
     fs

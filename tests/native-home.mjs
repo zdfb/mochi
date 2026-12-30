@@ -37,11 +37,30 @@ try {
   assert.equal(children().length, 1);
   await wait(19000);
   assert.deepEqual(children(), [], "empty windows kept Node alive");
+  const visibility = (hidden) =>
+    pages[1].evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: hidden,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await visibility(true);
+  await visibility(false);
+  await wait(500);
+  assert.deepEqual(children(), [], "unchanged home woke on visibility alone");
   await pages[0].close();
   await wait(45000);
   assert(fs.existsSync(descriptor), "last window lost its listener");
   assert.deepEqual(children(), [], "sleeping subscriber restarted Node");
+  await visibility(true);
   await request(client, { action: "language", language: "en" });
+  await wait(1500);
+  assert.equal(
+    await pages[1].evaluate(() => document.documentElement.lang),
+    "zh-CN",
+  );
+  await visibility(false);
   await pages[1].waitForFunction(() => document.documentElement.lang === "en");
   await pages[1].locator("main.center button.primary").click();
   await pages[1].locator(".overlay").waitFor();
