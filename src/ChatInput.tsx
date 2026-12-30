@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { tr } from "./locale";
 const commands = {
   spec: "发起需求",
@@ -69,6 +69,17 @@ export default function ChatInput({
             : []
         ).filter((name) => name.toLowerCase().startsWith(query));
   const current = index % options.length;
+  const completion = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = completion.current;
+    if (at === null) return;
+    completion.current = null;
+    const el = input.current;
+    if (el?.isConnected) {
+      el.focus();
+      el.setSelectionRange(at, at);
+    }
+  });
   function choose(name: string) {
     if (prefix === "/") {
       draft("");
@@ -79,16 +90,10 @@ export default function ChatInput({
       before.slice(0, -token.length) +
       (prefix === "@" ? "@" + name : "`" + name + "`") +
       " ";
+    completion.current = start.length;
     draft(start + text.slice(end));
     move(start.length);
     select(0);
-    const el = input.current;
-    requestAnimationFrame(() => {
-      if (el?.isConnected) {
-        el.focus();
-        el.setSelectionRange(start.length, start.length);
-      }
-    });
   }
   return (
     <>

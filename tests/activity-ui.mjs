@@ -51,8 +51,22 @@ try {
   assert.equal(await input.inputValue(), "@Momo ");
   await input.fill("@组:A");
   assert.equal(await page.locator(".mentions button").count(), 1);
-  await input.press("Tab");
+  // A user can select the completion before the next animation frame.
+  const selected = await input.evaluate(async (el) => {
+    el.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Tab",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await Promise.resolve();
+    el.select();
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    return [el.selectionStart, el.selectionEnd];
+  });
   assert.equal(await input.inputValue(), "@组:API ");
+  assert.deepEqual(selected, [0, "@组:API ".length]);
   await input.fill("/diff");
   await input.press("Enter");
   await page
