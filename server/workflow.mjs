@@ -761,6 +761,73 @@ export function workflow(store, p, r, signal, call = invoke) {
     );
     return commit;
   }
+  async function commitDocs(parent, allowed, changes, action, required = []) {
+    const paths = changes.map((name) => ":(literal)" + name);
+    const docs = required.map((name) => ":(literal)" + name);
+    if (docs.length) {
+      const visible = new Set(
+        (
+          await git(
+            cwd(),
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            ...docs,
+          )
+        ).split("\0"),
+      );
+      check(
+        required.every((name) => visible.has(name)),
+        "存在未纳入版本管理的文档，请检查忽略规则",
+      );
+    }
+    if (paths.length) await git(cwd(), "add", "--", ...paths);
+    const hashes = required.length
+      ? (
+          await git(cwd(), "hash-object", "--no-filters", "--", ...required)
+        ).split("\n")
+      : [];
+    async function verifyDocs(commit) {
+      if (!required.length) return;
+      const entries = await git(
+        cwd(),
+        ...(commit ? ["ls-tree", "-z", commit] : ["ls-files", "--stage", "-z"]),
+        "--",
+        ...docs,
+      );
+      const blobs = new Map();
+      for (const entry of entries.split("\0")) {
+        const match =
+          /^100(?:644|755) (?:blob )?([0-9a-f]+)(?: 0)?\t([\s\S]+)$/.exec(
+            entry,
+          );
+        if (match) blobs.set(match[2], match[1]);
+      }
+      check(
+        required.every(
+          (name, i) => blobs.has(name) && blobs.get(name) === hashes[i],
+        ),
+        "审批文件未完整纳入版本管理，请检查忽略规则或内容转换",
+      );
+    }
+    await verifyDocs();
+    await git(
+      cwd(),
+      "commit",
+      ...(action === "approve" ? ["--allow-empty"] : []),
+      "-m",
+      "docs: " + action + " " + r.slug,
+      "--only",
+      "--",
+      ...paths,
+    );
+    const commit = await verifiedCommit(parent, allowed);
+    await verifyDocs(commit);
+    return commit;
+  }
   async function approve(hash, authorizedCount) {
     check(r.stage === "approve", "请先生成方案");
     deliveryMode(r.cwd, r.delivery);
@@ -776,6 +843,14 @@ export function workflow(store, p, r, signal, call = invoke) {
     const snapshot = roster(store.state, p, p);
     snapshot.team = structuredClone(team);
     const tasks = plan(artifacts(r)["tasks.md"], { ...p, team });
+    check(
+      team.filter(
+        (member) =>
+          !r.implementers?.includes(member.id) &&
+          !tasks.some((task) => task.owner === member.id),
+      ).length >= 2,
+      "请保留至少两名未参与历次实现的独立审查员",
+    );
     let approvedCommit;
     const release = await reserve(p, r, artifacts);
     try {
@@ -791,6 +866,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         "STANDARDS.md",
         ...Object.keys(artifacts(r)).map((name) => specRoot(r) + "/" + name),
       ]);
+      const required = [...allowed];
       for (const [name, expected] of Object.entries(r.generatedDocs || {})) {
         if (
           fs.existsSync(file(cwd(), name)) &&
@@ -803,19 +879,13 @@ export function workflow(store, p, r, signal, call = invoke) {
         changes.every((name) => allowed.has(name)),
         "存在审批范围外的修改，请先核对工作树",
       );
-      const paths = changes.map((name) => ":(literal)" + name);
-      if (paths.length) await git(cwd(), "add", "--", ...paths);
-      await git(
-        cwd(),
-        "commit",
-        "--allow-empty",
-        "-m",
-        "docs: approve " + r.slug,
-        "--only",
-        "--",
-        ...paths,
+      approvedCommit = await commitDocs(
+        parent,
+        allowed,
+        changes,
+        "approve",
+        required,
       );
-      approvedCommit = await verifiedCommit(parent, allowed);
       check(hash === fingerprint(r), "提交期间文件发生变化，请重新审核");
       r.approved = fingerprint(r, true);
     } finally {
@@ -1088,6 +1158,7 @@ export function workflow(store, p, r, signal, call = invoke) {
       });
       throw e;
     }
+    r.implementers = [...new Set([...(r.implementers || []), t.owner])];
     t.status = "done";
     t.finishedAt = Date.now();
     const name = specRoot(r) + "/tasks.md";
@@ -1212,7 +1283,10 @@ export function workflow(store, p, r, signal, call = invoke) {
     const results = await Promise.allSettled(
       axes.map(async ([axis, key, source]) => {
         const reviewer = [key, ...p.team.map((a) => a.id)].find(
-          (k) => !r.tasks.some((t) => t.owner === k) && !used.has(k),
+          (k) =>
+            !r.implementers?.includes(k) &&
+            !r.tasks.some((t) => t.owner === k) &&
+            !used.has(k),
         );
         check(reviewer, "缺少独立审查员，请保留两位未参与实现的成员");
         used.add(reviewer);
@@ -1312,14 +1386,45 @@ export function workflow(store, p, r, signal, call = invoke) {
     await open(cwd(), "validate", r.slug, "--strict");
     await ensureTested();
     const snapshot = artifacts(r);
+    const allowed = new Set();
+    const archiveDir = file(cwd(), "openspec/changes/archive");
+    const previous = new Set(
+      fs.existsSync(archiveDir) ? fs.readdirSync(archiveDir) : [],
+    );
+    const specs = file(cwd(), specRoot(r) + "/specs");
+    for (const capability of fs.existsSync(specs)
+      ? fs.readdirSync(specs)
+      : []) {
+      const name = "specs/" + capability + "/spec.md";
+      check(
+        /^[a-z0-9-]+$/.test(capability) && Object.hasOwn(snapshot, name),
+        "归档能力未通过审批",
+      );
+      const target = "openspec/" + name;
+      const stat = fs.lstatSync(file(cwd(), target), { throwIfNoEntry: false });
+      check(
+        !stat || (stat.isFile() && stat.nlink === 1),
+        "归档目标必须是独立普通文件",
+      );
+      allowed.add(target);
+    }
     const output = await open(cwd(), "archive", r.slug, "-y");
     check(!fs.existsSync(file(cwd(), specRoot(r))), output);
-    const changes = await changedPaths();
-    const allowed = new Set();
-    for (const name of Object.keys(snapshot)) {
-      if (/^specs\/[a-z0-9-]+\/spec\.md$/.test(name))
-        allowed.add("openspec/" + name);
+    const archived = fs
+      .readdirSync(archiveDir)
+      .filter(
+        (name) =>
+          !previous.has(name) &&
+          name.replace(/^\d{4}-\d{2}-\d{2}-/, "") === r.slug,
+      );
+    check(archived.length === 1, "无法确认归档目录");
+    const required = [...allowed];
+    const prefix = "openspec/changes/archive/" + archived[0] + "/";
+    for (const [name, content] of Object.entries(snapshot)) {
+      check(read(cwd(), prefix + name) === content, "归档文档发生变化");
+      required.push(prefix + name);
     }
+    const changes = await changedPaths();
     const root = specRoot(r) + "/";
     for (const name of changes) {
       const original = name.replace(
@@ -1339,18 +1444,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         (await git(cwd(), "branch", "--show-current")) === r.branch,
       "归档范围或提交发生变化，请核对工作树",
     );
-    const paths = changes.map((name) => ":(literal)" + name);
-    await git(cwd(), "add", "--", ...paths);
-    await git(
-      cwd(),
-      "commit",
-      "-m",
-      "docs: archive " + r.slug,
-      "--only",
-      "--",
-      ...paths,
-    );
-    r.final = await verifiedCommit(r.tested, allowed);
+    r.final = await commitDocs(r.tested, allowed, changes, "archive", required);
     r.snapshot = snapshot;
     r.stage = "archived";
     say("system", "已验收归档 · " + r.branch);

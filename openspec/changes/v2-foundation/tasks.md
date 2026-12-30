@@ -66,3 +66,4 @@
 - Q70 五个前台场景统一记录可见性、场景变化和输入事件，超限拒绝。dc2a7e0 预览副本仅办公室和编辑器采样有效，编辑器峰值 361.98 MB 超标。终端改为按需加载后工作区副本编辑器 60 个可见样本峰值 334.52 MB。新包需复验，见 docs/memory-macos.md。
 - Q70 在工作区和重新构建的 2avs4Z 预览包中各测量首页和聊天。万条历史聊天两次均低于 180 MB。预览包首页失焦后两个样本超过 120 MB，峰值 165.34 MB，仍不通过。详见 docs/memory-macos.md。tests/ui.mjs 验证小队五个头像使用 SVG 阴影且无 CSS 滤镜。
 - Q70 新增 tests/agent-memory.mjs，通过包内服务发起真实会话，按启动 PID 区分同名 Node 进程及外部工具树。tests/process-tree.test.mjs 验证父子关系、去重、拒绝错误 PID。2avs4Z 的 DSH 测试观察到 macOS 压力等级 2 时暂停派发，任务未启动，外部工具实测仍待补齐。Agent 中心标明 Node 适配进程 RSS 的统计范围及 MiB 单位，并解释高压排队，tests/ui.mjs 覆盖。
+- Q64、Q70 在 2712bb0 重新构建 Apple Silicon 临时签名 .app、ZIP、DMG 和校验和。严格签名、镜像挂载、解压启动、服务认证、原生存储测试通过。docs/memory-macos.md 记录全部预算场景和四种真实 CLI 的应用及完整树数据，关窗为工作区副本。尚未作为最终候选提交验收。

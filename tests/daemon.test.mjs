@@ -153,3 +153,18 @@ test("desktop idle release defaults on but preserves an explicit keep-alive pref
     false,
   );
 });
+
+test("a new manual review decision alerts once even if the stage stays review", async () => {
+  const { alertText } = await import("../server/alerts.mjs");
+  const r = {
+    stage: "review",
+    reviewHistory: [{}],
+    reviews: { Standards: { pass: true }, Spec: { pass: false } },
+  };
+  assert.equal(alertText({}, r, "review", 0), "审查需要人工处理");
+  assert.equal(alertText({}, r, "review", 1), undefined);
+  assert.equal(
+    alertText({ notifications: "silent" }, r, "review", 0),
+    undefined,
+  );
+});

@@ -106,4 +106,11 @@ test("dependency sync fast forwards only a confirmed worktree, preserving local 
     "work",
   );
   await assert.rejects(syncBase(p, a, request));
+  await git(root, "reset", "--soft", request.base);
+  await assert.rejects(
+    syncBase(p, a, { confirmed: true, base: b.final, target: request.base }),
+    /快进/,
+  );
+  assert.equal(a.base, b.final);
+  assert.equal(await git(a.cwd, "rev-parse", "HEAD"), a.base);
 });

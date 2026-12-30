@@ -18,6 +18,7 @@ import { start } from "../server/index.mjs";
 import {
   callFailure,
   fixtureApproval,
+  fixtureHandoff,
   fixturePatch,
 } from "./delivery-fixture.mjs";
 
@@ -99,8 +100,9 @@ try {
     if (stage === "execute" && member.id === "Dudu") assert(phase);
     if (phase) {
       assert.equal(member.id, "Dudu");
-      assert(
-        prompt.includes("来自 Pando") && prompt.includes("acceptance-handoff"),
+      fixtureHandoff(
+        prompt,
+        report.attempts.some((a) => a.stage === "execute"),
       );
       handed = true;
     }

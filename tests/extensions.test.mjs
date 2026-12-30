@@ -126,3 +126,20 @@ test("ACP cancellation closes an unresponsive extension", async (t) => {
     clearTimeout(timer);
   }
 });
+
+for (const kind of ["cli", "acp"])
+  test(
+    kind +
+      " extensions recheck queued directory identity after executable verification",
+    async (t) => {
+      const { register, dir } = setup(t);
+      const member = await register(kind, "process.exit(17)");
+      member.verifyLaunch = () => {
+        throw Error("工作区目录已变化");
+      };
+      await assert.rejects(
+        invoke(dir, member, "test", new AbortController().signal),
+        /工作区目录已变化/,
+      );
+    },
+  );

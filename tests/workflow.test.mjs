@@ -159,6 +159,15 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   await git(r.cwd, "commit", "--allow-empty", "-m", "unexpected");
   await assert.rejects(f.approve(fingerprint(r)), /基线/);
   await git(r.cwd, "reset", "--soft", before);
+  const exclude = path.join(root, ".git/info/exclude");
+  const originalExclude = fs.existsSync(exclude)
+    ? fs.readFileSync(exclude, "utf8")
+    : "";
+  fs.writeFileSync(exclude, originalExclude + "\n/" + taskFile + "\n");
+  await assert.rejects(f.approve(fingerprint(r)), /版本管理/);
+  assert.equal(await head(r.cwd), before);
+  assert.equal(await git(r.cwd, "diff", "--cached", "--name-only"), "");
+  fs.writeFileSync(exclude, originalExclude);
   await f.approve(fingerprint(r));
   assert.equal(r.approved, fingerprint(r));
   assert.deepEqual(r.approvals[0].dependencies, [
@@ -175,6 +184,8 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   );
   assert.equal(r.stage, "review");
   await assert.rejects(f.archive());
+  assert.deepEqual(r.implementers, ["Pando"]);
+  r.implementers.push("Olli");
   pass = true;
   drift = true;
   await assert.rejects(f.review(), /变化/);
@@ -184,10 +195,20 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   drift = false;
   await f.review();
   assert.equal(r.stage, "accept");
+  assert(!Object.values(r.reviews).some((x) => x.reviewer === "Olli"));
   await git(r.cwd, "switch", "-c", "different");
   await assert.rejects(f.archive(), /变化/);
   assert.equal(r.final, undefined);
   await git(r.cwd, "switch", r.branch);
+  const outside = temp(t);
+  const link = path.join(r.cwd, "openspec/specs/sum");
+  fs.writeFileSync(exclude, originalExclude + "\n/openspec/specs/sum\n");
+  fs.symlinkSync(outside, link);
+  await assert.rejects(f.archive(), /符号链接/);
+  assert.deepEqual(fs.readdirSync(outside), []);
+  assert.equal(r.stage, "accept");
+  fs.unlinkSync(link);
+  fs.writeFileSync(exclude, originalExclude);
   await f.archive();
   assert.equal(await head(root), base);
   await assert.rejects(f.merge(), /确认/);
@@ -405,4 +426,25 @@ test("Lead routes small, delegated and grouped work without silently changing un
   assert.equal(tasks[2].captain, "Pando");
   assert.throws(() => plan("- [ ] one | @missing", p), /执行者/);
   assert.throws(() => plan("- [ ] one | @组:missing", p), /小组/);
+});
+
+test("waiting CLI validates the selected project and worktree again before launch", async (t) => {
+  const { guardLaunch } = await import("../server/root.mjs");
+  const root = temp(t),
+    cwd = temp(t),
+    p = project(root),
+    check = guardLaunch(p, cwd);
+  check();
+  for (const dir of [root, cwd]) {
+    const moved = dir + "-original";
+    fs.renameSync(dir, moved);
+    try {
+      fs.mkdirSync(dir);
+      assert.throws(check, /目录已变化/);
+      fs.rmdirSync(dir);
+    } finally {
+      fs.renameSync(moved, dir);
+    }
+    check();
+  }
 });

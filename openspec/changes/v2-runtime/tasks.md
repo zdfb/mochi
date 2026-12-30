@@ -17,3 +17,5 @@
 - Q22 项目、频道、成员取最严格的工具权限。tests/teams.test.mjs、tests/onboarding.test.mjs、tests/cli.test.mjs 与 tests/teams-ui.mjs 验证权限变更隔离会话和分析预览、受限 Pi 禁用扩展、无法落实的 Codex 和 DSH 在调用前拦截且不扣预算。
 - Q21 Pi 首轮用 --session-id 创建，续接用 --session 查找。真实内置 Pi 在随机缺失 ID 下返回 No session found matching，已验证归为上下文失效，避免自动创建空会话后误标原生续接。登录后多轮生成仍待验证。
 - Q21 node tests/live-cli.mjs pi claude codex dsh 实测，Codex 读出随机标记后在文件移走的第二轮通过原生续接复述，DSH headless 读取通过。Pi 提示登录，Claude Code 返回未分类错误，整组退出码 1。
+- Q20、Q21 在 2712bb0 上对 Claude Code、Pi、Codex 使用独立临时仓库连续两轮复述随机标记，核对会话 ID、输出片段拼接结果与最终文本。Claude Code 两轮分别收到 7、6 个片段，Pi 收到 8、6 个，Codex exec --json 每轮收到 1 条完整 agent_message 事件，未证明逐字输出。DSH headless 以摘要重建通过真实交付测试。tests/teams.test.mjs 补充 Pi 缺少 API key 的登录分类。
+- Q22 server/index.mjs 在排队前记录项目和执行目录的身份，解析账号后、启动 CLI 前再次检查。tests/workflow.test.mjs 验证分别替换同路径项目或工作树时拒绝启动。

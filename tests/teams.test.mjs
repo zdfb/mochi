@@ -61,6 +61,10 @@ test("only classified failures allow a single authorized fallback with a clean s
   assert.equal(routeFailure(Error("verification failed")), null);
   assert.equal(routeFailure(Error("ECONNRESET")), "网络");
   assert.equal(routeFailure(Error("not logged in")), "登录");
+  assert.equal(
+    routeFailure(Error("No API key for selected model. Use /login")),
+    "登录",
+  );
   assert.equal(routeFailure(Error("context_length_exceeded")), "上下文");
 });
 test("group mentions include only exact groups, captain first, and stop after two delegation levels", async () => {

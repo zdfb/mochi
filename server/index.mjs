@@ -5,7 +5,7 @@ import { fetchSkill } from "./skills.mjs";
 import { repairScope } from "./review.mjs";
 import { coordination, setDependencies, syncBase } from "./coordination.mjs";
 import { limitAccess } from "../shared/capabilities.mjs";
-import { rootIdentity, requireRoot } from "./root.mjs";
+import { rootIdentity, requireRoot, guardLaunch } from "./root.mjs";
 import { setupPlan, setupFiles, scanProject, analyze } from "./onboarding.mjs";
 import { arrange } from "./groups.mjs";
 import { planRelease, publish, policy } from "./publish.mjs";
@@ -146,6 +146,13 @@ export async function start(
       status: "queued",
       at: Date.now(),
     };
+    const project = state.projects.find((item) => item.id === projectId);
+    check(project, "项目不存在");
+    const verifyDirectory = guardLaunch(project, cwd);
+    const verifyLaunch = () => {
+      check(state.projects.includes(project), "项目已移除");
+      verifyDirectory();
+    };
     calls.add(event);
     try {
       return await pool.schedule(
@@ -158,7 +165,7 @@ export async function start(
           refresh();
           let usage,
             ok = false;
-          const project = state.projects.find((item) => item.id === projectId);
+
           const ticket =
             details.phase === "chat" && a.provider !== "extension"
               ? db.mcp.issue(project, a)
@@ -174,9 +181,10 @@ export async function start(
               }
             : a.env;
           try {
+            verifyLaunch();
             const output = await invoke(
               cwd,
-              { ...a, bin: selected.bin, env, gateway: url },
+              { ...a, bin: selected.bin, env, gateway: url, verifyLaunch },
               prompt,
               signal,
               {
@@ -946,9 +954,13 @@ export async function start(
         "\n" +
         text;
       check(
-        new Set(r.tasks.map((task) => (task === t ? data.owner : task.owner)))
-          .size <=
-          (r.roster?.team || p.team).length - 2,
+        (r.roster?.team || p.team).filter(
+          (member) =>
+            !r.implementers?.includes(member.id) &&
+            !r.tasks.some(
+              (task) => (task === t ? data.owner : task.owner) === member.id,
+            ),
+        ).length >= 2,
         "需保留两位独立审查员",
       );
       t.handoff = handoff;
@@ -985,6 +997,12 @@ export async function start(
       check(r.approved && !r.final, "当前不允许重新审批");
       r.approved = null;
       delete r.skillBindings;
+      r.implementers = [
+        ...new Set([
+          ...(r.implementers || []),
+          ...(r.tasks || []).filter((t) => t.integrated).map((t) => t.owner),
+        ]),
+      ];
       r.preview = r.tasks?.filter((t) => t.status !== "done");
       r.stage = "approve";
       r.reviews = {};
@@ -1060,6 +1078,7 @@ export async function start(
     };
     check(Object.hasOwn(actions, action), "未知操作");
     const previousStage = r.stage;
+    const previousReviews = r.reviewHistory?.length || 0;
     r.busy = action;
     r.error = "";
     active.set(r.id, ctl);
@@ -1074,7 +1093,7 @@ export async function start(
         db.sessions.trim();
         active.delete(r.id);
         if (r.error && r.queue?.length) r.paused = true;
-        if (token && !closing) notify(state, r, previousStage);
+        if (token && !closing) notify(state, r, previousStage, previousReviews);
         drain();
         if (!closing) void tools.flush();
         save();

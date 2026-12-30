@@ -66,5 +66,22 @@ test("CLI failure categories discard untrusted error text", () => {
     callFailure(new Error("stream disconnected " + secret)),
     "transport",
   );
-  assert.equal(callFailure(new Error("No API key for selected model. Use /login " + secret)), "auth");
+  assert.equal(
+    callFailure(
+      new Error("No API key for selected model. Use /login " + secret),
+    ),
+    "auth",
+  );
+});
+
+test("live repairs require review handoff, first implementation requires original assignment", async () => {
+  const { fixtureHandoff } = await import("./delivery-fixture.mjs");
+  const repair =
+    "任务 T2 自动修复 1/3，允许路径前缀 []\n交接记录 Spec\n修复错误";
+  fixtureHandoff("任务 T1 实现\n交接记录 来自 Pando acceptance-handoff", false);
+  fixtureHandoff(repair, true);
+  assert.throws(() => fixtureHandoff(repair, false));
+  assert.throws(() =>
+    fixtureHandoff("任务 T2 自动修复 1/3，允许路径前缀 []\n交接记录 ", true),
+  );
 });

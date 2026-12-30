@@ -144,6 +144,15 @@ export async function syncBase(p, r, data) {
       (await git(r.cwd, "rev-parse", "HEAD")) === r.base,
     "工作区已有提交，请手动整合",
   );
+  check(
+    (await git(r.cwd, "merge-base", r.base, data.target)) === r.base,
+    "目标无法快进，请手动整合",
+  );
   await git(r.cwd, "merge", "--ff-only", "--no-overwrite-ignore", data.target);
+  check(
+    (await git(r.cwd, "rev-parse", "HEAD")) === data.target &&
+      (await git(r.cwd, "branch", "--show-current")) === r.branch,
+    "快进结果已变化，请核对工作区",
+  );
   r.base = data.target;
 }

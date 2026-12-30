@@ -99,6 +99,7 @@ export async function executeExtension(cwd, member, prompt, signal, chat) {
     "扩展程序已变化，请重新绑定",
   );
   signal?.throwIfAborted();
+  member.verifyLaunch?.();
   if (ext.kind === "cli") {
     const env = Object.fromEntries(
       ["HOME", "USER", "PATH", "LANG", "TMPDIR"]

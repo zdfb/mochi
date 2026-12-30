@@ -102,7 +102,7 @@ export function routeFailure(error) {
   )
     return "额度";
   if (
-    /not logged in|unauthorized|invalid.api.key|authentication failed|\b401\b/i.test(
+    /no api key for selected model|not logged in|unauthorized|invalid.api.key|authentication failed|\b401\b/i.test(
       msg,
     )
   )

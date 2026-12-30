@@ -82,3 +82,14 @@ export function callFailure(error, timedOut = false, cancelled = false) {
   if (error instanceof assert.AssertionError) return "assertion";
   return "unknown";
 }
+
+export function fixtureHandoff(prompt, repair) {
+  if (repair) {
+    assert.match(prompt, /任务 T\d+ 自动修复 [1-3]\/3，/);
+    assert.match(prompt, /\n交接记录 (Standards|Spec)\n\S/);
+  } else {
+    assert(
+      prompt.includes("来自 Pando") && prompt.includes("acceptance-handoff"),
+    );
+  }
+}
