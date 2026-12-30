@@ -19,3 +19,4 @@
 - Q30 图片能力更新：取消手动勾选。托管账号默认仅文本，随机色带识别成功才启用图片。tests/profiles.test.mjs 验证伪造勾选无效、成功、关闭、复测失败和 CLI 来源切换。tests/provider-wire.mjs 通过真实 Codex、Claude Code CLI，将 PNG 发给本地模拟服务并从实际请求像素恢复答案。另在临时目录对本机原生 Codex 调用 server/vision.mjs 的 checkVision，真实模型返回正确。Claude 外部模型与托管上游账号仍未完成实测。
 - Q29 / Q66：项目扩展支持本机 CLI、ACP stdio 和声明式 JSON 适配器。tests/extensions.test.mjs 覆盖执行文件变更、项目隔离、ACP 协商、按会话流式过滤、拒绝文件请求、取消、固定提交和清单限制。tests/extensions-ui.mjs 验证浏览器本地清单预览、项目绑定、Lead 切换和进程回复。协议对端为独立测试进程。使用限制见 docs/extensions.md。
 - Q66 真实 GitHub 来源验证：previewExtension 从提交 4b94f182db44144b9ca9fbd0f7c04271a76533bc 读取 examples/extensions/codex-stdin.json，返回名称 Codex stdin、协议 cli 和全部五项参数，未执行远端代码。Q29 仍待第三方 ACP 实际联调。
+- Q28 真实连接复测。Codex 和 DSH 通过随机文件读取，Codex 用时 134 秒，检测超时调整为 240 秒。Pi 缺少登录、Claude Code 当前模型不可用，界面分别提示 /login 和 /model。tests/connection-errors.test.mjs 检查托管账号提示、文件不匹配和错误脱敏。

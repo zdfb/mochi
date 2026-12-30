@@ -9,6 +9,28 @@ export const packages = {
   dsh: "@deepseek-ai/dsh",
   pi: "@earendil-works/pi-coding-agent",
 };
+// Never persist CLI output here. It can include account details or credentials.
+export function connectionError(key, managed, error, model) {
+  const message = error.message || "";
+  if (
+    /login|not logged in|sign in|API key|unauthorized|\b401\b/i.test(message)
+  ) {
+    if (managed) return "请检查托管账号的 API 密钥和服务地址";
+    if (key === "pi") return "请在 Pi 中使用 /login 登录，然后重新测试";
+    return "请先登录或配置凭据";
+  }
+  if (/unrecognized_model|selected model|model_not_found/i.test(message)) {
+    if (managed || model)
+      return "所选模型不可用，请检查账号的模型名称和访问权限";
+    if (key === "claude")
+      return "请在 Claude Code 中使用 /model 选择有权限的模型，然后重新测试";
+    return "默认模型不可用，请检查 CLI 配置";
+  }
+  if (/超时|timed out|timeout/i.test(message)) return "连接超时";
+  if (message.startsWith("回复内容与测试文件不一致"))
+    return "回复内容与测试文件不一致";
+  return "连接或读取测试失败";
+}
 export function registry(db, execute = run, fetchSecret) {
   const config = (db.state.tools ??= {});
   const busy = new Set();
@@ -185,7 +207,7 @@ export function registry(db, execute = run, fetchSecret) {
             tmp,
             member,
             "请只读当前目录下的 sample.txt，原样输出文件内容，不访问网络，不改文件。",
-            AbortSignal.timeout(90000),
+            AbortSignal.timeout(key === "codex" ? 240000 : 90000),
           );
           check(result.trim() === marker, "回复内容与测试文件不一致");
           target.health = {
@@ -195,13 +217,12 @@ export function registry(db, execute = run, fetchSecret) {
             text: "文件读取测试通过",
           };
         } catch (e) {
-          const reason = /login|sign in|API key/i.test(e.message)
-            ? "请先登录或配置凭据"
-            : /unrecognized_model|selected model/.test(e.message)
-              ? "默认模型不可用，请检查 CLI 配置"
-              : /超时/.test(e.message)
-                ? "连接超时"
-                : "连接或读取测试失败";
+          const reason = connectionError(
+            key,
+            Boolean(target.protocol),
+            e,
+            member.model,
+          );
           target.health = {
             at: Date.now(),
             ok: false,

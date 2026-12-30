@@ -13,3 +13,4 @@
 
 - Q65 手动更新。点击 Mochi 或“外观设置 → 关于与更新”检查正式版，固定打开 zdfb/mochi 发布页，手动下载、校验和替换，不触发工具管理。tests/updates.test.mjs 覆盖版本比较、预览升级、缺失版本、异常响应、平台和摘要过滤。真实 GitHub 查询本次未找到公开正式版。tests/updates-ui.mjs 用测试发布记录验证无自动检查、错误重试、篡改拒绝及不触发工具升级。已在 Chrome 用真实预览 ZIP（114693500 字节）及 DMG（236741294 字节）验证分块 SHA-256，结果与打包输出一致。未从线上安装新正式版，未替换用户应用。
 - 本次 Apple Silicon Release 构建及 tests/preview-macos.mjs 通过。ZIP 和 DMG 采用临时签名，仍有 rust-objcopy 调试信息剥离和临时目录 sandbox_extension_issue_file_to_process 警告。预览构建不代表整版验收。
+- Q67 新增 tests/live-delivery.mjs 和样例范围回归，见 docs/live-delivery.md。开发中 DSH headless 完成七阶段共十次调用。Pi 登录与 Claude Code 模型权限尚未就绪。开发工作树上的演练不计入候选提交验收。
