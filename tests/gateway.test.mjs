@@ -25,8 +25,10 @@ function setup(t) {
 }
 test("ungranted MCP calls never reach stdio, audit excludes arguments, concurrent clients share connection", async (t) => {
   const { g, p, a } = setup(t);
+  assert.equal(g.hasBindings(), false);
   await assert.rejects(g.manage(p, { op: "connect", config }), /确认/);
   const info = await g.manage(p, { op: "connect", config, confirmed: true });
+  assert.equal(g.hasBindings(), true);
   assert.deepEqual(info.tools, ["echo", "erase"]);
   await g.manage(p, {
     op: "grant",
@@ -72,6 +74,7 @@ test("ungranted MCP calls never reach stdio, audit excludes arguments, concurren
   g.release(x);
   await assert.rejects(request(x, "tools/list"), /会话/);
   await g.manage(p, { op: "disconnect", name: "demo" });
+  assert.equal(g.hasBindings(), false);
   assert.equal(g.issue(p, a), null);
   await assert.rejects(request(y, "tools/list"), /会话/);
 });
@@ -229,6 +232,7 @@ test("idle stdio sleeps, reconnects on demand and rejects stale grants", async (
   const ticket = g.issue(p, a);
   await new Promise((ok) => setTimeout(ok, 60));
   assert.equal((await g.manage(p, { op: "list" })).servers[0].connected, false);
+  assert.equal(g.hasBindings(), true);
   const reply = await g.request(ticket, {
     jsonrpc: "2.0",
     id: 1,

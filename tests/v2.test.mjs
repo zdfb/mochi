@@ -310,12 +310,14 @@ test("restart pauses the backlog and assigns persistent identities to legacy ite
   let db = store(dir);
   const p = project(dir);
   p.rooms[0].queue = [{ text: "one" }, { text: "one" }];
+  p.rooms.push({ ...project(dir).rooms[0], paused: true, queue: [] });
   db.state.projects.push(p);
   db.save();
   db.close();
   db = store(dir);
   const r = db.state.projects[0].rooms[0];
   assert.equal(r.paused, true);
+  assert.equal(db.state.projects[0].rooms[1].paused, true);
   const ids = r.queue.map((x) => x.id);
   assert.ok(ids.every(Boolean));
   assert.notEqual(ids[0], ids[1]);

@@ -359,7 +359,7 @@ function initializeStore(db, home, legacy) {
   for (const p of state.projects)
     for (const r of p.rooms) {
       for (const item of r.queue || []) item.id ??= id();
-      r.paused = !!r.queue?.length;
+      r.paused = r.paused === true || !!r.queue?.length;
       if (r.busy) {
         r.error = "上次执行中断，请检查工作树后重试";
         delete r.busy;

@@ -15,6 +15,7 @@
     "test:desktop": "node tests/desktop.mjs",
     "test:acp-wire": "node tests/acp-wire.mjs",
     "test:live-delivery": "node tests/live-delivery.mjs",
+    "test:native-chat": "node tests/native-chat.mjs",
     "test:native-home": "node tests/native-home.mjs",
     "test:native-idle": "node tests/native-idle.mjs",
     "test:native-store": "node tests/native-store.mjs",

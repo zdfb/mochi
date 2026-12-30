@@ -276,6 +276,7 @@ export function gateway(db, idleMs = 60000) {
     revision,
     release: (token) => sessions.delete(token),
     valid: (token) => sessions.has(token),
+    hasBindings: () => entries.size > 0 || sessions.size > 0,
     close() {
       stopped = true;
       sessions.clear();

@@ -225,13 +225,27 @@ export async function start(
     idleTimer;
   const busy = () =>
     active.size || code.busy() || tools.list().some((item) => item.busy);
+  // Only EventSource clients reconnect with the generation ID. Preserve
+  // in-memory grants, deferred upgrades and explicitly warm CLI sessions.
+  function canParkSubscribers() {
+    return (
+      inherited &&
+      subscribers.size <= 32 &&
+      [...subscribers].every((res) =>
+        res.req.headers.accept?.includes("text/event-stream"),
+      ) &&
+      !db.mcp.hasBindings() &&
+      !db.sessions.size() &&
+      !tools.list().some((item) => item.pending)
+    );
+  }
   function scheduleIdle() {
     clearTimeout(idleTimer);
     if (
       !token ||
       closing ||
       (!state.stopWhenIdle && !inherited) ||
-      (subscribers.size && (!inherited || state.projects.length))
+      (subscribers.size && !inherited)
     )
       return;
     idleTimer = setTimeout(
@@ -240,9 +254,9 @@ export async function start(
         else {
           // The Rust parent keeps the listener alive while the adapter sleeps.
           if (inherited) {
-            if (subscribers.size && state.projects.length) return;
+            if (subscribers.size && !canParkSubscribers())
+              return scheduleIdle();
             // EventSource carries this generation back via Last-Event-ID.
-            // Only this adapter's empty windows can sleep in the Rust listener.
             for (const res of subscribers)
               res.write(
                 "retry: 750\nid: home-" +
