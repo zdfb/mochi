@@ -58,3 +58,9 @@ npm run test:memory:desktop -- release/Mochi-2.0-preview-DN9xUw --workspace clos
 在同一台 Apple M4 上运行 `npm run test:memory -- release/Mochi-2.0-preview-GANIPY`。ZIP 的 SHA-256 为 `57be832b81af69a2f2db3a8d57999d9792795d33cd8f46fb25b510d1ceb87193`。使用包内 CLI、Rust 存储服务和 Node v26.12.1，预置一万条消息，读取末页 80 条，预热 30 秒后每秒测量一次，共 60 次。
 
 后台应用及完整树 P95 和峰值均为 26,709,400 字节，低于 50 MB。峰值时 Rust 为 2,425,240 字节，Node 为 24,284,160 字节，无其他关联进程。未启动桌面窗口和外部 Agent，不能由这个数值推断关窗或前台场景达标。
+
+## 按需启动适配进程后复测
+
+Apple M4、16 GiB、macOS 27.2.1，使用预览包 QzniIX，ZIP SHA-256 为 `d5887ece05093ff458cf89d80cb646479137fd0760db809c00a93646fa83da47`。后台测试使用包内 CLI 启动服务，写入一万条测试消息的临时库后读取末页 80 条，启动时完整树为 27,545,032 字节。预热 30 秒后 Node 已退出，接下来每秒采集一次，共 60 次，应用及完整树 P95、峰值均为 2,441,648 字节。没有窗口、活跃任务或外部进程。后台预算为 50 MB。测量不会在采样期间轮询 HTTP 状态，以免主动唤醒适配进程。
+
+同一预览包的空工作区首页运行 `npm run test:memory:desktop -- release/Mochi-2.0-preview-QzniIX home`。60 次采样应用与完整树 P95 为 152,936,032 字节，峰值为 153,394,784 字节，外部进程为 0，超过 120 MB 预算。峰值包括桌面 38.34 MB、Rust 服务 2.06 MB、WebContent 50.71 MB、Networking 8.39 MB、GPU 23.66 MB、Node 24.37 MB 以及其余关联服务 5.87 MB。首页实时订阅保留了 Node，即使消除同等开销仍需继续降低 WebView 或桌面常驻开销。

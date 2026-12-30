@@ -38,6 +38,9 @@ try {
     client = JSON.parse(fs.readFileSync(path.join(home, "daemon.json")));
     assert(client.storePid > 1);
   } else client = await connect(home);
+  const adapter = packaged
+    ? (await request(client, { action: "status" })).pid
+    : null;
   const view = await request(client, { action: "state", view: {} });
   assert.equal(view.projects[0].rooms[0].messageCount, 10000);
   assert.equal(view.projects[0].rooms[0].messages.length, 80);
@@ -59,7 +62,7 @@ try {
       );
     const rows = execFileSync(
       meter,
-      [String(client.storePid), String(client.pid)],
+      [String(client.storePid), String(adapter)],
       { encoding: "utf8" },
     )
       .trim()
@@ -68,14 +71,15 @@ try {
     const current = measure(
       rows,
       client.storePid,
-      client.pid,
+      adapter,
       new Set(),
       false,
+      !rows.some(([pid]) => pid === adapter),
     );
     if (current.total > peak) {
       peak = current.total;
       const { desktop, daemon, ...helpers } = current.parts;
-      parts = { rust: desktop, node: daemon, ...helpers };
+      parts = { rust: desktop, node: daemon ?? 0, ...helpers };
     }
     return current.total;
   };

@@ -48,11 +48,13 @@ try {
     await delay(150);
   client = JSON.parse(fs.readFileSync(home + "/daemon.json"));
   assert(Number.isInteger(client.storePid) && client.storePid > 1);
+  assert.equal(client.pid, client.storePid);
+  const status = await request(client, { action: "status" });
   assert.equal(
-    Number(execFileSync("ps", ["-p", String(client.pid), "-o", "ppid="])),
+    Number(execFileSync("ps", ["-p", String(status.pid), "-o", "ppid="])),
     client.storePid,
   );
-  assert.equal((await request(client, { action: "status" })).projects, 0);
+  assert.equal(status.projects, 0);
   await delay(2500);
   assert.equal(child.exitCode, null);
   assert.equal(child.signalCode, null);

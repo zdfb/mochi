@@ -58,7 +58,10 @@ const seed = () =>
 let client, child;
 try {
   seed();
-  assert.notEqual(await launch().finished, 0);
+  child = launch();
+  client = await ready(child);
+  await assert.rejects(request(client, { action: "status" }));
+  assert.notEqual(await child.finished, 0);
   assert.equal(raw.prepare("SELECT count(*) n FROM transcript").get().n, 0);
   r.messages[30].id = "m30";
   seed();
@@ -193,6 +196,7 @@ try {
   // Losing the writer must terminate the child, never fall back to a second writer.
   child = launch();
   client = await ready(child);
+  await request(client, { action: "status" });
   child.kill("SIGKILL");
   await child.finished;
   for (let i = 0; i < 60 && fs.existsSync(descriptor); i++) await wait(50);

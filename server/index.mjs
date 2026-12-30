@@ -1,3 +1,4 @@
+import { Socket } from "node:net";
 import { checkUpdate, openReleases } from "./updates.mjs";
 import { projectConfig } from "./project-config.mjs";
 import { fetchSkill } from "./skills.mjs";
@@ -73,6 +74,7 @@ export async function start(
   measurePressure,
   desktop = false,
   database,
+  inherited,
 ) {
   const db = store(home, undefined, database),
     active = new Map();
@@ -217,11 +219,24 @@ export async function start(
     active.size || code.busy() || tools.list().some((item) => item.busy);
   function scheduleIdle() {
     clearTimeout(idleTimer);
-    if (!token || closing || !state.stopWhenIdle || subscribers.size) return;
-    idleTimer = setTimeout(() => {
-      if (requests || busy()) scheduleIdle();
-      else stop();
-    }, 60000);
+    if (
+      !token ||
+      closing ||
+      (!state.stopWhenIdle && !inherited) ||
+      subscribers.size
+    )
+      return;
+    idleTimer = setTimeout(
+      () => {
+        if (requests || busy()) scheduleIdle();
+        else {
+          // The Rust parent keeps the listener alive while the adapter sleeps.
+          if (inherited) process.exitCode = state.stopWhenIdle ? 76 : 75;
+          stop();
+        }
+      },
+      inherited ? 15000 : 60000,
+    );
     idleTimer.unref();
   }
   scheduleIdle();
@@ -1157,8 +1172,17 @@ export async function start(
   });
   await new Promise((ok, fail) => {
     server.once("error", fail);
-    server.listen(port, "127.0.0.1", ok);
+    if (inherited) server.listen({ fd: inherited.listener }, ok);
+    else server.listen(port, "127.0.0.1", ok);
   });
+  if (inherited) {
+    const first = new Socket({
+      fd: inherited.first,
+      readable: true,
+      writable: true,
+    });
+    server.emit("connection", first);
+  }
   return {
     server,
     url: "http://127.0.0.1:" + server.address().port,

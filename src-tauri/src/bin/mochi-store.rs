@@ -1,6 +1,10 @@
 // One SQLite writer per home. Only the child adapter inherits the two pipes.
+#[path = "../auth.rs"]
+mod auth;
 #[path = "../git.rs"]
 mod git;
+#[path = "../listener.rs"]
+mod listener;
 #[path = "../scheduler.rs"]
 mod scheduler;
 #[path = "../terminal.rs"]
@@ -95,7 +99,7 @@ fn query(db: &Connection, request: Value) -> Result<Value> {
     })
 }
 
-fn serve(db: &Connection, mut input: impl Read, mut output: impl Write) -> Result<()> {
+fn serve(db: &Connection, token: &str, mut input: impl Read, mut output: impl Write) -> Result<()> {
     let mut scheduler = scheduler::Scheduler::default();
     let mut jobs = git::Jobs::default();
     let mut terminals = terminal::Terminals::default();
@@ -113,7 +117,9 @@ fn serve(db: &Connection, mut input: impl Read, mut output: impl Write) -> Resul
         input.read_exact(&mut buf)?;
         let request: Value = serde_json::from_slice(&buf)?;
         drop(buf);
-        let result = if request["op"] == "pty" {
+        let result = if request["op"] == "session" {
+            Ok(json!(token))
+        } else if request["op"] == "pty" {
             terminals.handle(&request)
         } else if request["op"] == "git" {
             jobs.handle(&request)
@@ -171,30 +177,43 @@ fn main() -> Result<()> {
     } else {
         root.join("bin/node")
     };
-    let mut child = Command::new(node)
-        .current_dir(root)
-        .args([
-            "--optimize-for-size",
-            "--max-semi-space-size=1",
-            "server/daemon.mjs",
-            &mode,
-            "rust-store",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()?;
-    let result = serve(
-        &db,
-        child.stdout.take().unwrap(),
-        child.stdin.take().unwrap(),
-    );
-    if result.is_err() {
-        let _ = child.kill();
-    }
-    let status = child.wait()?;
-    result?;
-    if !status.success() {
-        return Err("adapter exited unsuccessfully".into());
+    let listener = listener::Listener::bind(&home)?;
+    let mut timeout = (mode == "desktop").then_some(Duration::from_secs(60));
+    while let Some(stream) = listener.accept(timeout)? {
+        let mut cmd = Command::new(&node);
+        cmd.current_dir(&root)
+            .args([
+                "--optimize-for-size",
+                "--max-semi-space-size=1",
+                "server/daemon.mjs",
+                &mode,
+                "rust-store",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        listener.inherit(&mut cmd, &stream);
+        let mut child = cmd.spawn()?;
+        drop(stream);
+        let result = serve(
+            &db,
+            &listener.token,
+            child.stdout.take().unwrap(),
+            child.stdin.take().unwrap(),
+        );
+        if result.is_err() {
+            let _ = child.kill();
+        }
+        let status = child.wait()?;
+        result?;
+        if !db.is_autocommit() {
+            db.execute_batch("ROLLBACK")?;
+        }
+        match status.code() {
+            Some(0) => break,
+            Some(75) => timeout = None,
+            Some(76) => timeout = Some(Duration::from_secs(45)),
+            _ => return Err("adapter exited unsuccessfully".into()),
+        }
     }
     Ok(())
 }
@@ -209,6 +228,7 @@ fn scheduler_adapter() -> Result<()> {
         .spawn()?;
     serve(
         &Connection::open_in_memory()?,
+        "",
         child.stdout.take().unwrap(),
         child.stdin.take().unwrap(),
     )?;

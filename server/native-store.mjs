@@ -21,6 +21,7 @@ function read(size) {
 export function nativeStore() {
   const db = {
     isTransaction: false,
+    session: () => exchange({ op: "session" }),
     scheduler(action, params) {
       return exchange({ op: "scheduler", action, ...params });
     },

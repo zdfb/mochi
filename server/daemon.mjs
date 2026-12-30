@@ -26,7 +26,7 @@ async function serve(home, desktop) {
     }
   }
   const { start } = await import("./index.mjs");
-  const token = randomBytes(32).toString("hex");
+  const token = native ? database.session() : randomBytes(32).toString("hex");
   const app = await start(
     0,
     home,
@@ -35,16 +35,22 @@ async function serve(home, desktop) {
     undefined,
     desktop,
     database,
+    native
+      ? { listener: Number(process.argv[4]), first: Number(process.argv[5]) }
+      : undefined,
   );
   const file = descriptor(home);
-  const temp = file + "." + process.pid;
-  fs.writeFileSync(
-    temp,
-    JSON.stringify({ pid: process.pid, storePid, url: app.url, token }),
-    { mode: 0o600, flag: "wx" },
-  );
-  fs.renameSync(temp, file);
+  if (!native) {
+    const temp = file + "." + process.pid;
+    fs.writeFileSync(
+      temp,
+      JSON.stringify({ pid: process.pid, storePid, url: app.url, token }),
+      { mode: 0o600, flag: "wx" },
+    );
+    fs.renameSync(temp, file);
+  }
   process.once("exit", () => {
+    if (native && process.ppid === storePid) return;
     try {
       if (JSON.parse(fs.readFileSync(file, "utf8")).token === token)
         fs.rmSync(file, { force: true });

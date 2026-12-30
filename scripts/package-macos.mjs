@@ -155,13 +155,15 @@ try {
   ])
     console.log(smoke(...args));
   try {
-    console.log(smoke("server/daemon.mjs", "status"));
+    const status = JSON.parse(smoke("server/daemon.mjs", "status"));
+    console.log(status);
     const descriptor = JSON.parse(
       fs.readFileSync(env.MOCHI_HOME + "/daemon.json"),
     );
     assert(Number.isInteger(descriptor.storePid) && descriptor.storePid > 1);
+    assert.equal(descriptor.pid, descriptor.storePid);
     assert.equal(
-      Number(run("ps", "-p", String(descriptor.pid), "-o", "ppid=")),
+      Number(run("ps", "-p", String(status.pid), "-o", "ppid=")),
       descriptor.storePid,
     );
   } finally {

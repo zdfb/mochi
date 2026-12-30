@@ -33,7 +33,7 @@ node tests/preview-macos.mjs release/Mochi-2.0-preview-XXXXXX
 
 ## 原生存储验证
 
-桌面程序和包内 CLI 启动的后台服务使用 `bin/mochi-store`。它持有独占服务锁和工作区 SQLite 写连接，启动 Node 适配进程，使用一对匿名管道传输带长度前缀的请求和结果。服务描述文件的 pid 指向本地 HTTP 进程，storePid 指向 Rust 父进程。不要分享描述文件，其中包含本机会话凭据。
+桌面程序和包内 CLI 启动的后台服务使用 `bin/mochi-store`。它持有独占服务锁、工作区 SQLite 写连接和回环监听端口。原生服务描述文件的 pid 和 storePid 同时指向 Rust 服务。包内 CLI 的 status 命令会唤醒 Node，返回的 pid 指向本次处理请求的适配进程。不要分享描述文件，其中包含本机会话凭据。
 
 在源码目录使用以下命令验证调试版以及已打包的原生服务。先构建两个二进制文件，再运行原生联调测试。目录名替换为实际输出。
 
@@ -41,6 +41,7 @@ node tests/preview-macos.mjs release/Mochi-2.0-preview-XXXXXX
 cargo build --locked --manifest-path src-tauri/Cargo.toml
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm run test:native-store
+npm run test:native-idle
 node tests/native-store.mjs release/Mochi-2.0-preview-XXXXXX/Mochi.app/Contents/Resources/workspace/bin/mochi-store
 npm run test:memory -- release/Mochi-2.0-preview-XXXXXX
 ```
@@ -53,4 +54,8 @@ npm run test:memory -- release/Mochi-2.0-preview-XXXXXX
 
 打包时运行 tests/native-store.mjs，在隔离目录中验证真实 zsh 的父进程、缩放、输出上限、前台任务清理及退出行为。源码 Node 开发入口仍依赖 node-pty。
 
-当前服务尚未把 Git、HTTP 和任务队列迁入 Rust。Node 适配进程在服务启动时一同启动，仍需继续拆分。
+## 按需启动
+
+Rust 直接处理休眠期间的健康检查，校验首个请求的 Host、Origin 和 API 凭据。加载本机网页、建立事件订阅或调用 API 时，服务将监听套接字和首个连接交给同一个 Node 进程。适配进程继续校验每个请求，处理 HTTP、消息编排和 CLI 适配。它通过私有管道请求 Rust 执行数据库、Git、终端和 Agent 调度操作。端口和会话凭据在适配进程休眠期间保持有效。
+
+没有订阅窗口、请求、运行任务、终端、预览或工具安装时，适配进程空闲约 15 秒后退出。开启空闲自动停止时，Rust 服务再等待约 45 秒后退出。关闭自动停止时，Rust 继续监听并在需要时唤醒适配进程。仅驻留 Rust 时不会维持 Node 内存中的临时连接或授权。
