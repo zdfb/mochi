@@ -1,3 +1,4 @@
+import { callFailure } from "./delivery-fixture.mjs";
 import { invoke, git } from "../server/runtime.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -40,13 +41,7 @@ try {
     } catch (e) {
       if (fs.existsSync(path.join(root, "hidden")))
         fs.renameSync(path.join(root, "hidden"), path.join(root, "sample.txt"));
-      console.error(
-        provider,
-        "failed",
-        e.message.match(
-          /unrecognized_model|login|auth|quota|超时|ENOENT|API key|unexpected argument|not logged in|invalid value/i,
-        )?.[0] || e.name,
-      );
+      console.error(provider, "failed", callFailure(e));
       process.exitCode = 1;
     }
   }

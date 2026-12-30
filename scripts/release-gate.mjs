@@ -13,6 +13,57 @@ const stages = [
   "tdd-review",
   "delivery",
 ];
+function verifiedSteps(run) {
+  if (
+    run.review?.accepted !== true ||
+    run.review.standards !== true ||
+    run.review.spec !== true
+  )
+    return false;
+  const steps = run.attempts;
+  if (
+    !Array.isArray(steps) ||
+    steps.length !== run.calls ||
+    !steps.every(
+      (step, index) =>
+        step?.call === index + 1 &&
+        step.ok === true &&
+        !Object.hasOwn(step, "reason") &&
+        Number.isSafeInteger(step.elapsedMs) &&
+        step.elapsedMs >= 0,
+    )
+  )
+    return false;
+  let i = 0;
+  function take(role, stage) {
+    if (steps[i]?.role !== role || steps[i]?.stage !== stage) return false;
+    i++;
+    return true;
+  }
+  if (!take("Momo", "chat") || !take("Momo", "chat") || !take("Momo", "init"))
+    return false;
+  if (take("Momo", "clarify")) take("Momo", "clarify");
+  if (!take("Momo", "propose") || !take("Momo", "propose")) return false;
+  // A verified repair repeats TDD and both independent reviews.
+  for (let round = 0; round <= 3; round++) {
+    if (
+      !take("Dudu", "RED") ||
+      !take("Dudu", "GREEN") ||
+      !take("Dudu", "REFACTOR")
+    )
+      return false;
+    const first = steps[i]?.role;
+    if (
+      !["Olli", "Pip"].includes(first) ||
+      !take(first, "execute") ||
+      !take(first === "Olli" ? "Pip" : "Olli", "execute")
+    )
+      return false;
+    if (i === steps.length) return true;
+  }
+  return false;
+}
+
 function verifiedRun(dir, row, key, sha) {
   if (!dir || !/^[a-zA-Z0-9_-]+[.](log|json)$/.test(row.evidence)) return false;
   const file = path.join(dir, row.evidence);
@@ -34,6 +85,7 @@ function verifiedRun(dir, row, key, sha) {
       !Object.hasOwn(run, "failedAt") &&
       Number.isSafeInteger(run.calls) &&
       run.calls >= 10 &&
+      verifiedSteps(run) &&
       typeof run.started === "string" &&
       typeof run.finished === "string" &&
       Date.parse(run.finished) > Date.parse(run.started) &&
