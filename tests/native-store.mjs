@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import os from "node:os";
@@ -11,12 +11,18 @@ const bin = path.resolve(
   process.argv[2] || "src-tauri/target/debug/mochi-store",
 );
 assert(fs.existsSync(bin), "build the native store first");
-const home = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-native-db-"));
+const home = fs.realpathSync(
+  fs.mkdtempSync(path.join(os.tmpdir(), "mochi-native-db-")),
+);
 const file = path.join(home, "workspace.db"),
   descriptor = path.join(home, "daemon.json");
 function launch() {
   const child = spawn(bin, ["desktop"], {
-    env: { ...process.env, MOCHI_HOME: home },
+    env: {
+      ...process.env,
+      MOCHI_HOME: home,
+      PATH: home + ":" + process.env.PATH,
+    },
     stdio: "ignore",
   });
   child.finished = new Promise((resolve) => child.once("exit", resolve));
@@ -67,6 +73,32 @@ try {
   assert.equal(room.messages.at(-1).text, r.messages.at(-1).text);
   const api = (action, extra = {}) =>
     request(client, { action, project: p.id, room: r.id, ...extra });
+  const git = (...args) => execFileSync("/usr/bin/git", args, { cwd: home });
+  git("init", "-q");
+  fs.writeFileSync(path.join(home, "example.txt"), "before");
+  git("add", "example.txt");
+  git(
+    "-c",
+    "user.name=Mochi",
+    "-c",
+    "user.email=test@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-qm",
+    "seed",
+  );
+  fs.writeFileSync(path.join(home, "example.txt"), "after");
+  fs.writeFileSync(
+    path.join(home, "git"),
+    '#!/bin/sh\necho "$PPID" > "$MOCHI_HOME/git.pid"\nexec /usr/bin/git "$@"\n',
+    { mode: 0o700 },
+  );
+  assert.match(await api("diff"), /\+after/);
+  assert.equal(
+    Number(fs.readFileSync(path.join(home, "git.pid"))),
+    client.storePid,
+  );
   const terminal = (op, params = {}) => api("code", { op, ...params });
   const { token } = await terminal("pty");
   let shellPid, jobPid;

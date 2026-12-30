@@ -1,4 +1,6 @@
 // One SQLite writer per home. Only the child adapter inherits the two pipes.
+#[path = "../git.rs"]
+mod git;
 #[path = "../terminal.rs"]
 mod terminal;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -92,6 +94,7 @@ fn query(db: &Connection, request: Value) -> Result<Value> {
 }
 
 fn serve(db: &Connection, mut input: impl Read, mut output: impl Write) -> Result<()> {
+    let mut jobs = git::Jobs::default();
     let mut terminals = terminal::Terminals::default();
     loop {
         let mut header = [0u8; 4];
@@ -109,6 +112,8 @@ fn serve(db: &Connection, mut input: impl Read, mut output: impl Write) -> Resul
         drop(buf);
         let result = if request["op"] == "pty" {
             terminals.handle(&request)
+        } else if request["op"] == "git" {
+            jobs.handle(&request)
         } else {
             query(db, request)
         };

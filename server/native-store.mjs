@@ -1,3 +1,5 @@
+import { setTimeout as wait } from "node:timers/promises";
+export let nativeGit;
 import fs from "node:fs";
 // The adapter has one private, synchronous RPC channel. Transactions cannot
 // interleave with another event-loop turn between a write and its commit.
@@ -79,5 +81,26 @@ export function nativeStore() {
     if (response.error) throw Error(response.error);
     return response.value;
   }
+  nativeGit = async (cwd, args, opts) => {
+    const send = (action, data) => exchange({ op: "git", action, ...data });
+    if (opts.signal?.aborted) throw Error("运行已取消或超时");
+    const id = send("start", { cwd, args, input: opts.input });
+    const deadline = performance.now() + (opts.timeout || 600000);
+    for (;;) {
+      await wait(5);
+      if (opts.signal?.aborted || performance.now() > deadline) {
+        send("cancel", { id });
+        throw Error("运行已取消或超时");
+      }
+      const result = send("poll", { id });
+      if (!result) continue;
+      const { code, out } = result,
+        err = result.err.slice(-10000);
+      if (opts.result) return { code, output: (out + err).slice(-16000) };
+      if (code !== 0)
+        throw Error("git " + String(err || out || code).slice(-1800));
+      return opts.raw ? out : out.trimEnd();
+    }
+  };
   return db;
 }

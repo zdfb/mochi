@@ -1,3 +1,4 @@
+import { nativeGit } from "./native-store.mjs";
 import { attachments } from "./attachments.mjs";
 import { keyVariables } from "../shared/keychain.mjs";
 import { portraits } from "./portraits.mjs";
@@ -65,6 +66,7 @@ export const bundled = {
   ),
 };
 export function run(cwd, bin, args = [], opts = {}) {
+  if (bin === "git" && nativeGit) return nativeGit(cwd, args, opts);
   if (Object.hasOwn(bundled, bin)) {
     args = [decodeURIComponent(bundled[bin].pathname), ...args];
     bin = "node";
