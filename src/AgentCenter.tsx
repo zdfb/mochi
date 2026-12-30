@@ -3,6 +3,30 @@ import { tr } from "./locale";
 import Extensions from "./Extensions";
 import { protocols } from "../shared/providers.mjs";
 import { keyVariables } from "../shared/keychain.mjs";
+function PiLogin({ tool, directory = "" }) {
+  if (!tool.bundledLaunch) return null;
+  const quote = (part: string) => "'" + part.replaceAll("'", "'\\''") + "'";
+  const command =
+    (directory ? "PI_CODING_AGENT_DIR=" + quote(directory) + " " : "") +
+    tool.bundledLaunch.map(quote).join(" ");
+  return (
+    <details>
+      <summary>{tr("登录内置 Pi")}</summary>
+      <small>
+        {tr(
+          "在终端中运行以下命令，进入 Pi 后输入 /login。完成后退出 Pi 并重新测试连接。",
+        )}
+      </small>
+      <textarea
+        readOnly
+        rows={3}
+        aria-label={tr("内置 Pi 启动命令")}
+        onFocus={(e) => e.currentTarget.select()}
+        value={command}
+      />
+    </details>
+  );
+}
 export default function AgentCenter({ act, db, api, labels }) {
   const [busy, set] = useState("");
   async function change(key, op, value: any = "") {
@@ -48,7 +72,8 @@ export default function AgentCenter({ act, db, api, labels }) {
       </p>
       {db.resources.queued > 0 && db.resources.level >= 2 && (
         <p role="status">
-          {tr("内存压力较高，新任务暂缓启动")} · {tr("压力缓解后自动恢复，无需重新发送。")}
+          {tr("内存压力较高，新任务暂缓启动")} ·{" "}
+          {tr("压力缓解后自动恢复，无需重新发送。")}
         </p>
       )}
       <small>
@@ -76,6 +101,7 @@ export default function AgentCenter({ act, db, api, labels }) {
                 {tr(t.health.text)} · {new Date(t.health.at).toLocaleString()}
               </small>
             )}
+            <PiLogin tool={t} />
             {t.installError && <small role="alert">{t.installError}</small>}
             {t.pending && (
               <p>
@@ -244,6 +270,7 @@ function Accounts({ t, db, change, api }) {
                   : tr("所有项目")}{" "}
                 · {x.directory}
               </small>
+              {!x.keychain && <PiLogin tool={t} directory={x.directory} />}
               {x.keychain && (
                 <small>
                   Keychain · {x.keychain} · {keyVariables[t.key]}

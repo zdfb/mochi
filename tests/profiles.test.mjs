@@ -294,3 +294,77 @@ console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",tex
   await tools.manage({ key, op: "source", value: "native" });
   assert(!enabled());
 });
+
+test("account preflight failures replace a stale success and never expose lookup details", async (t) => {
+  const { dir, db, p } = setup(t);
+  const key = "codex",
+    directory = path.join(dir, "profile"),
+    bin = path.join(dir, "probe");
+  fs.mkdirSync(directory);
+  fs.writeFileSync(
+    bin,
+    `#!/usr/bin/env node
+if(process.env.CODEX_API_KEY!=="dummy-value") process.exit(1);
+const text=require("node:fs").readFileSync("sample.txt","utf8");
+console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text}}));`,
+    { mode: 0o700 },
+  );
+  let fail = false,
+    calls = 0;
+  const tools = registry(db, undefined, async (service, account) => {
+    calls++;
+    assert.equal(service, "local.mochi.desktop.codex");
+    assert.equal(account, "example");
+    if (fail) throw Error("sensitive-lookup-detail");
+    return "dummy-value";
+  });
+  await tools.manage({ key, op: "source", value: bin });
+  await tools.manage({
+    key,
+    op: "addAccount",
+    value: {
+      name: "Test",
+      model: "example-model",
+      project: p.id,
+      protocol: "responses",
+      endpoint: "http://127.0.0.1:1",
+      keychain: "example",
+      directory,
+    },
+  });
+  const profile = db.state.tools.codex.accounts[0];
+  const connect = () => tools.manage({ key, op: "connect", value: profile.id });
+  profile.health = { ok: true, text: "文件读取测试通过" };
+  fs.rmdirSync(directory);
+  await connect();
+  assert.equal(profile.health.ok, false);
+  assert.match(profile.health.text, /配置目录/);
+  assert.equal(calls, 0);
+  fs.mkdirSync(directory);
+  await connect();
+  assert.equal(profile.health.ok, true);
+  fail = true;
+  await connect();
+  assert.equal(profile.health.ok, false);
+  assert.equal(profile.health.model, "example-model");
+  assert.match(profile.health.text, /钥匙串/);
+  assert.equal(calls, 2);
+  assert.doesNotMatch(
+    JSON.stringify(tools.list()),
+    /sensitive-lookup-detail|dummy-value/,
+  );
+  fail = false;
+  await connect();
+  assert.equal(profile.health.ok, true);
+});
+
+test("bundled Pi sign-in uses the selected runtime and disappears on source change", async (t) => {
+  const { tools } = setup(t);
+  const key = "pi";
+  await tools.manage({ key, op: "source", value: "bundled" });
+  const [node, script] = tools.tool(key).bundledLaunch;
+  assert.equal(node, process.execPath);
+  assert(path.isAbsolute(script) && fs.statSync(script).isFile());
+  await tools.manage({ key, op: "source", value: process.execPath });
+  assert.equal(tools.tool(key).bundledLaunch, undefined);
+});

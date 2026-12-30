@@ -1,6 +1,7 @@
 import { addAccount, executionAccount } from "./profiles.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import os from "node:os";
 import { check, id, run, invoke, git, bundled } from "./runtime.mjs";
 export const packages = {
@@ -98,6 +99,9 @@ export function registry(db, execute = run, fetchSecret) {
       bin,
       native,
       builtin,
+      ...(key === "pi" && bin === "pi"
+        ? { bundledLaunch: [process.execPath, fileURLToPath(bundled.pi)] }
+        : {}),
       source: item.custom
         ? "自定义"
         : bin === installed && bin
@@ -192,14 +196,18 @@ export function registry(db, execute = run, fetchSecret) {
           ? item.accounts?.find((a) => a.id === value)
           : item;
         check(target, "账号不存在");
-        const member = await executionAccount(
-          db.state,
-          { provider: key, bin: current.bin, account: value },
-          target.project,
-        );
-        check(current.bin, "未安装");
-        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-check-"));
+        delete target.health;
+        db.save();
+        let member, tmp;
         try {
+          check(current.bin, "未安装");
+          member = await executionAccount(
+            db.state,
+            { provider: key, bin: current.bin, account: value },
+            target.project,
+            fetchSecret,
+          );
+          tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-check-"));
           const marker = "mochi-" + id();
           await git(tmp, "init", "-q");
           fs.writeFileSync(path.join(tmp, "sample.txt"), marker);
@@ -217,20 +225,17 @@ export function registry(db, execute = run, fetchSecret) {
             text: "文件读取测试通过",
           };
         } catch (e) {
-          const reason = connectionError(
-            key,
-            Boolean(target.protocol),
-            e,
-            member.model,
-          );
-          target.health = {
-            at: Date.now(),
-            ok: false,
-            model: member.model || "",
-            text: reason,
-          };
+          const model = member?.model || target.model || "";
+          const reason = !current.bin
+            ? "未安装"
+            : !member && e.message?.startsWith("无法读取钥匙串")
+              ? "无法读取钥匙串，请核对服务名、账号和访问权限"
+              : !member && value
+                ? "请检查账号配置目录和访问权限"
+                : connectionError(key, Boolean(target.protocol), e, model);
+          target.health = { at: Date.now(), ok: false, model, text: reason };
         } finally {
-          fs.rmSync(tmp, { recursive: true, force: true });
+          if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
         }
       } else if (op === "install") {
         const version = value;

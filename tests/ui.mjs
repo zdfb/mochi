@@ -23,10 +23,29 @@ try {
     if (match) panels.push(match[1]);
   });
   const pressureFixture = async (route) => {
-    if (route.request().postDataJSON()?.action !== "state") return route.continue();
+    if (route.request().postDataJSON()?.action !== "state")
+      return route.continue();
     const response = await route.fetch();
     const state = await response.json();
-    Object.assign(state.resources, { measured: true, level: 2, capacity: 0, queued: 1, rss: 52428800 });
+    const pi = state.catalog.find((t) => t.key === "pi");
+    Object.assign(pi, {
+      bin: "pi",
+      source: "内置",
+      bundledLaunch: [
+        "/Applications/Mochi App/node",
+        "/Applications/Mochi App/pi.js",
+      ],
+      accounts: [
+        { id: "test-pi", name: "Local Pi", directory: "/tmp/Pi's config" },
+      ],
+    });
+    Object.assign(state.resources, {
+      measured: true,
+      level: 2,
+      capacity: 0,
+      queued: 1,
+      rss: 52428800,
+    });
     await route.fulfill({ response, json: state });
   };
   await page.route("**/api", pressureFixture);
@@ -35,15 +54,31 @@ try {
   assert.deepEqual(panels, []);
   const squad = page.locator(".squad svg.face");
   assert.equal(await squad.count(), 5);
-  assert(await squad.evaluateAll((faces) => faces.every((face) =>
-    getComputedStyle(face).filter === "none" &&
-    face.querySelector('circle[fill="var(--line)"]')
-  )));
+  assert(
+    await squad.evaluateAll((faces) =>
+      faces.every(
+        (face) =>
+          getComputedStyle(face).filter === "none" &&
+          face.querySelector('circle[fill="var(--line)"]'),
+      ),
+    ),
+  );
   await page.getByText("Agent 中心", { exact: true }).click();
   await page.getByText("项目扩展 · CLI / ACP", { exact: true }).waitFor();
   assert.deepEqual(panels, ["AgentCenter"]);
   await page.getByText(/Node 适配进程 RSS 50 MiB/).waitFor();
-  await page.getByRole("status").filter({hasText:"内存压力较高"}).waitFor();
+  await page.getByRole("status").filter({ hasText: "内存压力较高" }).waitFor();
+  const piCard = page.locator(".card").filter({ hasText: "Pi · 内置" }).last();
+  await piCard.getByText("登录内置 Pi", { exact: true }).click();
+  const commands = piCard.getByLabel("内置 Pi 启动命令");
+  const base = "'/Applications/Mochi App/node' '/Applications/Mochi App/pi.js'";
+  assert.equal(await commands.first().inputValue(), base);
+  await piCard.locator("summary").filter({ hasText: "CLI 账号与用量" }).click();
+  await piCard.locator(".account").getByText("登录内置 Pi").click();
+  assert.equal(
+    await commands.nth(1).inputValue(),
+    "PI_CODING_AGENT_DIR='/tmp/Pi'\\''s config' " + base,
+  );
   await page.unroute("**/api", pressureFixture);
   await page.locator("section header button").last().click();
   const click = (text) => page.getByText(text, { exact: true }).last().click();

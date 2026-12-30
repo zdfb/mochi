@@ -21,3 +21,4 @@
 - Q66 真实 GitHub 来源验证：previewExtension 从提交 4b94f182db44144b9ca9fbd0f7c04271a76533bc 读取 examples/extensions/codex-stdin.json，返回名称 Codex stdin、协议 cli 和全部五项参数，未执行远端代码。Q29 仍待第三方 ACP 实际联调。
 - Q28 真实连接复测。Codex 和 DSH 通过随机文件读取，Codex 用时 134 秒，检测超时调整为 240 秒。Pi 缺少登录、Claude Code 当前模型不可用，界面分别提示 /login 和 /model。tests/connection-errors.test.mjs 检查托管账号提示、文件不匹配和错误脱敏。
 - Q29 第三方 ACP 联调完成。tests/acp-wire.mjs 通过项目注册、授权解析、真实 stdio 协商、临时会话、流式回复和 end_turn。实测两个不同版本的 Codex ACP，具体版本与模型标识见 docs/extensions.md。上游 Responses 为本机测试服务，不能替代 Q30 托管账号验证和 Q67 四种 CLI 实机交付。
+- Q28、Q30 连接复测开始时清除旧状态。配置目录失效或钥匙串读取失败均写入脱敏诊断，并使用与图片检测相同的凭据读取接口。tests/profiles.test.mjs 覆盖目录恢复、模拟钥匙串异常、重新通过以及内置 Pi 路径随来源切换。tests/ui.mjs 验证默认与独立账号启动命令的路径引用。2avs4Z 预览包的 Node 启动 Pi --version 实测为 1.12.0。未替用户登录，真实上游权限仍待验收。
