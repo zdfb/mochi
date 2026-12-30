@@ -189,3 +189,32 @@ test("agent meter distinguishes a Node CLI from its Node adapter and rejects unr
     assert.throws(() => agentSample(rows, 10, 11, pid));
   assert.throws(() => agentSample(rows, 10, 14, 12));
 });
+
+test("preview separates Chrome helpers and the development server from the adapter", async () => {
+  const { measurePreview } = await import("./process-tree.mjs");
+  const rows = [
+    [10, 1, 10, 100, "mochi"],
+    [12, 1, 10, 5, "com.apple.WebKit.WebContent"],
+    [20, 1, 20, 10, "daemon"],
+    [21, 20, 20, 15, "node"],
+    [22, 21, 20, 9, "node"],
+    [23, 21, 20, 20, "Google Chrome"],
+    [24, 23, 20, 7, "Google Chrome Helper"],
+    [25, 1, 25, 900, "Google Chrome"],
+  ];
+  const s = measurePreview(rows, 10, 20);
+  assert.deepEqual(
+    [s.application, s.development, s.browser, s.total],
+    [130, 9, 27, 166],
+  );
+  assert.throws(() =>
+    measurePreview(
+      rows.filter((r) => r[0] !== 23),
+      10,
+      20,
+    ),
+  );
+  assert.throws(() =>
+    measurePreview([...rows, [26, 21, 20, 1, "node"]], 10, 20),
+  );
+});

@@ -8,6 +8,7 @@ import { request } from "../server/daemon.mjs";
 import { project, room, store } from "../server/runtime.mjs";
 import {
   measure,
+  measurePreview,
   summarize,
   sceneTrace,
   closedSnapshot,
@@ -25,9 +26,23 @@ const source = path.resolve(process.argv[2], "Mochi-2.0-preview-arm64.zip");
 const quick = process.argv.includes("--smoke");
 const workspace = process.argv.includes("--workspace");
 const autoClose = process.argv.includes("--auto-close");
+const preview = process.argv.includes("--preview");
+const soak = process.argv.includes("--soak");
+assert(!(quick && soak), "soak requires full sampling");
 const scenarios = process.argv
   .slice(3)
-  .filter((x) => !["--smoke", "--workspace", "--auto-close"].includes(x));
+  .filter(
+    (x) =>
+      ![
+        "--smoke",
+        "--workspace",
+        "--auto-close",
+        "--preview",
+        "--soak",
+      ].includes(x),
+  );
+if (preview) assert.deepEqual(scenarios, ["editor"]);
+if (soak) assert.deepEqual(scenarios, ["chat"]);
 if (autoClose) {
   assert(workspace, "automatic close requires a workspace build");
   assert.deepEqual(scenarios, ["closed"]);
@@ -249,7 +264,7 @@ async function scene(name) {
   assert(Object.hasOwn(budgets, name));
   const home = path.join(temp, name);
   const db = store(home);
-  let id;
+  let id, projectId, previewToken;
   if (name !== "home") {
     for (let i = 0; i < (name === "multi" ? 3 : 1); i++) {
       const root = path.join(home, "project" + i);
@@ -259,6 +274,14 @@ async function scene(name) {
         "export const example = 42;\n",
       );
       const p = project(root);
+      if (preview) {
+        projectId = p.id;
+        p.previewCommand = "exec node web.cjs";
+        fs.writeFileSync(
+          path.join(root, "web.cjs"),
+          "require('node:http').createServer((req,res)=>res.end('<h1>Mochi</h1>')).listen(Number(process.env.PORT),'127.0.0.1')",
+        );
+      }
       p.rooms[0].title = p.name + " room";
       id ??= p.rooms[0].id;
       if (name === "multi") p.rooms.push(room(p.name + " dev"));
@@ -332,14 +355,25 @@ async function scene(name) {
       if (status) assert.equal(status, "ready");
       return status;
     });
+    if (preview) {
+      const result = await request(client, {
+        action: "code",
+        project: projectId,
+        room: id,
+        op: "preview",
+      });
+      previewToken = result.token;
+      assert(previewToken && result.port);
+    }
     const read = () => {
       const at = Date.now();
       const scan = () =>
         run(meter, String(desktop), String(client.pid))
           .split("\n")
-          .map((line) =>
-            line.split(" ").map((v, i) => (i < 4 ? Number(v) : v)),
-          );
+          .map((line) => [
+            ...line.split(" ", 4).map(Number),
+            line.split(" ").slice(4).join(" "),
+          ]);
       const { rows, exited } =
         name === "closed"
           ? closedSnapshot(client.pid, () => {
@@ -355,14 +389,16 @@ async function scene(name) {
               return { rows, descriptor, alive };
             })
           : { rows: scan(), exited: false };
-      const sample = measure(
-        rows,
-        desktop,
-        client.pid,
-        new Set(),
-        name !== "closed",
-        exited,
-      );
+      const sample = preview
+        ? measurePreview(rows, desktop, client.pid)
+        : measure(
+            rows,
+            desktop,
+            client.pid,
+            new Set(),
+            name !== "closed",
+            exited,
+          );
       const adapter =
         rows.find(
           ([, ppid, , , bin]) => ppid === client.pid && bin === "node",
@@ -391,7 +427,7 @@ async function scene(name) {
     await wait(quick ? 3000 : name === "closed" ? 60000 : 30000);
     const samples = [],
       start = performance.now();
-    for (let i = 0; i < (quick ? 2 : 60); i++) {
+    for (let i = 0; i < (quick ? 2 : soak ? 600 : 60); i++) {
       await wait(Math.max(0, start + i * 1000 - performance.now()));
       const elapsed = performance.now() - start;
       assert(elapsed - i * 1000 < 1000, "missed sampling interval");
@@ -403,7 +439,12 @@ async function scene(name) {
       samples.push(sample);
     }
     const stats = {};
-    for (const k of ["application", "total", "external"])
+    for (const k of [
+      "application",
+      "total",
+      "external",
+      ...(preview ? ["browser", "development"] : []),
+    ])
       stats[k] = summarize(samples.map((s) => s[k]));
     const peak = samples.find((s) => s.total === stats.total.peak);
     console.log(
@@ -445,6 +486,14 @@ async function scene(name) {
     if (!quick && stats.application.peak > budgets[name] * 1000000)
       process.exitCode = 1;
   } finally {
+    if (previewToken)
+      await request(client, {
+        action: "code",
+        project: projectId,
+        room: id,
+        op: "close",
+        token: previewToken,
+      }).catch(() => {});
     if (desktop)
       try {
         process.kill(desktop, "SIGTERM");

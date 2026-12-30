@@ -142,3 +142,27 @@ export function agentSample(rows, rust, adapter, agent) {
   sample.parts = { rust: desktop, node: daemon, ...rest };
   return sample;
 }
+
+export function measurePreview(rows, desktop, daemon) {
+  function child(parent, name) {
+    const matches = rows.filter((row) => row[1] === parent && row[4] === name);
+    assert.equal(
+      matches.length,
+      1,
+      "expected one " + name + " child of " + parent,
+    );
+    return matches[0][0];
+  }
+  const adapter = child(daemon, "node");
+  const web = child(adapter, "node"),
+    chrome = child(adapter, "Google Chrome");
+  const sample = measure(rows, desktop, daemon, new Set([web, chrome]));
+  const browser = measure(rows, desktop, daemon, new Set([chrome])).external;
+  const development = measure(rows, desktop, daemon, new Set([web])).external;
+  assert.equal(
+    browser + development,
+    sample.external,
+    "overlapping external process trees",
+  );
+  return { ...sample, browser, development };
+}
