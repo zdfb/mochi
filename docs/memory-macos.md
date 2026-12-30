@@ -250,3 +250,7 @@ MOCHI_MEMORY_TRACE=1 npm run test:memory:desktop -- release/Mochi-2.0-preview-Ap
 在 48ca0a1 工作区使用 236f2fa 的预览 ZIP（SHA-256 为 f54f898638454335313f22181a0f670887c44de6a383ea6fb26b0a340ec2bcb3）运行 `MOCHI_MEMORY_TRACE=1 node tests/desktop-memory.mjs release/Mochi-2.0-preview-bHYLKX --refocus chat`。窗口 1320×828，60 次采样全部可见，无输入，24 次聚焦。应用和完整树 P95 均为 191.47 MB，峰值均为 205.21 MB，外部为 0。7 次超过 180 MB，退出码 1。
 
 用 budgetTrace 回放原始样本和窗口时间线。第 33 秒峰值发生在第二次失焦后 367 毫秒，WebContent 76.63 MB，GPU 76.10 MB。第 32 秒已占 196.06 MB，早于该次失焦。第 20.094 秒重新聚焦后的第 21 秒为 186.45 MB。时间顺序无法证明因果。后续测量单独记录应用和整树峰值相对采样开始的时间、最近一次窗口事件和间隔，保留全部样本参与预算判断。
+
+## 隐藏窗口恢复
+
+在 c5613a1 工作区临时替换消息操作控件后复测，60 次采样只有 57 次可见，该轮无效，已撤回控件实验。窗口第 20.643 秒恢复可见，约第 21 秒 Node 被唤醒，峰值 217.24 MB 中 Node 占 26.68 MB。浏览器回归测试确认，项目没有任何变化时恢复可见也会额外请求 state。现仅在收到刷新或错过进度事件时补读。此改动针对遮挡恢复，不能解释或消除全程可见时的峰值。

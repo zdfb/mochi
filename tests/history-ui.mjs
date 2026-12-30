@@ -42,8 +42,54 @@ try {
     viewport: { width: 1360, height: 820 },
   });
   page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventSource {
+      constructor(...args) {
+        super(...args);
+        window.__events = this;
+      }
+    };
+  });
   await page.goto(app.url);
   await page.locator("#message-m9999").waitFor();
+  const reveal = () =>
+    page.evaluate(() => {
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  const hide = () =>
+    page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  let reads = 0;
+  page.on("request", (request) => {
+    if (
+      request.url().endsWith("/api") &&
+      request.postDataJSON()?.action === "state"
+    )
+      reads++;
+  });
+  await page.waitForTimeout(400);
+  const initial = reads;
+  await hide();
+  await reveal();
+  await page.waitForTimeout(300);
+  assert.equal(reads, initial, "unchanged reveal woke the state API");
+  await hide();
+  await page.evaluate(() =>
+    window.__events.dispatchEvent(
+      new MessageEvent("message", { data: "refresh" }),
+    ),
+  );
+  await page.waitForTimeout(200);
+  assert.equal(reads, initial);
+  await reveal();
+  await page.waitForTimeout(300);
+  assert.equal(reads, initial + 1);
   const portraits = page.locator(".feed .avatar svg.face");
   await page.locator("#message-m9999 .avatar svg.face").waitFor();
   assert.equal(await page.locator(".feed .avatar").count(), 40);
