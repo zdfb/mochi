@@ -171,9 +171,36 @@ try {
   fs.writeFileSync(plain + "/hello.txt", "hello");
   fs.writeFileSync(plain + "/index.html", "<h1>Mochi</h1>");
   page.setDefaultTimeout(12000);
+  assert((await page.locator("svg.face:visible").count()) >= 2);
   await click("代码工作台");
   await click("hello.txt");
   await page.locator(".monaco-editor .view-lines").click();
+  assert.equal(await page.locator(".codeSpace .face").count(), 0);
+  const editorStyle = await page
+    .locator(".view-line .mtk1")
+    .first()
+    .evaluate((token) => {
+      const luminance = (rgb) => {
+        const [r, g, b] = rgb.match(/\d+/g).map((n) => {
+          const v = Number(n) / 255;
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const style = getComputedStyle(token);
+      const fg = luminance(style.color);
+      const bg = luminance(
+        getComputedStyle(token.closest(".monaco-editor")).backgroundColor,
+      );
+      return {
+        font: style.fontFamily,
+        size: parseFloat(style.fontSize),
+        contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
+      };
+    });
+  assert.match(editorStyle.font, /mono|menlo|courier/i);
+  assert(editorStyle.size >= 14);
+  assert(editorStyle.contrast >= 4.5);
   await page.keyboard.press("Meta+ArrowRight");
   await page.keyboard.type(" world");
   await click("保存");
