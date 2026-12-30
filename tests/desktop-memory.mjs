@@ -67,6 +67,20 @@ function driver(target, id) {
   async function start() {
     if (target === "home") {
       await ready(() => document.querySelector("main.center h1"));
+      const observer = new MutationObserver(() => {
+        if (
+          document.querySelector("main.center h1")?.textContent ===
+          "Welcome to Mochi"
+        ) {
+          observer.disconnect();
+          void api({ action: "lifecycle", notifications: "all" });
+        }
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
       await api({ action: "lifecycle", notifications: "silent" });
       return;
     }
@@ -278,6 +292,18 @@ async function scene(name) {
         budgetMB: budgets[name],
       }),
     );
+    if (name === "home") {
+      // Only after sampling: prove a real WebKit subscriber stayed reachable.
+      // Hidden WebViews intentionally defer refresh until visibilitychange.
+      run("open", app);
+      await wait(1200);
+      await request(client, { action: "language", language: "en" });
+      await until(
+        async () =>
+          (await request(client, { action: "state" })).notifications === "all",
+      );
+      console.log("Home WebKit received external change after sampling");
+    }
     if (!quick && stats.application.peak > budgets[name] * 1000000)
       process.exitCode = 1;
   } finally {

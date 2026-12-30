@@ -223,7 +223,7 @@ export async function start(
       !token ||
       closing ||
       (!state.stopWhenIdle && !inherited) ||
-      subscribers.size
+      (subscribers.size && (!inherited || state.projects.length))
     )
       return;
     idleTimer = setTimeout(
@@ -231,11 +231,22 @@ export async function start(
         if (requests || busy()) scheduleIdle();
         else {
           // The Rust parent keeps the listener alive while the adapter sleeps.
-          if (inherited) process.exitCode = state.stopWhenIdle ? 76 : 75;
+          if (inherited) {
+            if (subscribers.size && state.projects.length) return;
+            // EventSource carries this generation back via Last-Event-ID.
+            // Only this adapter's empty windows can sleep in the Rust listener.
+            for (const res of subscribers)
+              res.write(
+                "retry: 750\nid: home-" +
+                  process.pid +
+                  "\nevent: idle\ndata: waiting\n\n",
+              );
+            process.exitCode = state.stopWhenIdle ? 76 : 75;
+          }
           stop();
         }
       },
-      inherited ? 15000 : 60000,
+      !inherited ? 60000 : subscribers.size ? 8000 : 15000,
     );
     idleTimer.unref();
   }
@@ -1100,7 +1111,7 @@ export async function start(
           "Cache-Control": "no-cache",
         });
         subscribers.add(res);
-        clearTimeout(idleTimer);
+        scheduleIdle();
         res.write("data: ready\n\n");
         res.on("close", () => {
           subscribers.delete(res);

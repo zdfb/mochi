@@ -179,7 +179,8 @@ fn main() -> Result<()> {
     };
     let listener = listener::Listener::bind(&home)?;
     let mut timeout = (mode == "desktop").then_some(Duration::from_secs(60));
-    while let Some(stream) = listener.accept(timeout)? {
+    let mut generation = None;
+    while let Some(stream) = listener.accept(timeout, generation)? {
         let mut cmd = Command::new(&node);
         cmd.current_dir(&root)
             .args([
@@ -193,6 +194,7 @@ fn main() -> Result<()> {
             .stdout(Stdio::piped());
         listener.inherit(&mut cmd, &stream);
         let mut child = cmd.spawn()?;
+        generation = Some(child.id());
         drop(stream);
         let result = serve(
             &db,

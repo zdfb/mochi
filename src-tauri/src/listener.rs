@@ -46,7 +46,12 @@ impl Listener {
         })
     }
     // Inspect only the opening headers, leaving the entire wake request for Node.
-    fn wake(&self, stream: &mut TcpStream) -> Result<bool> {
+    fn wake(
+        &self,
+        stream: &mut TcpStream,
+        generation: Option<u32>,
+        waiting: &mut Vec<TcpStream>,
+    ) -> Result<bool> {
         let mut bytes = [0; 16384];
         let deadline = Instant::now() + Duration::from_millis(600);
         stream.set_nonblocking(false)?;
@@ -89,6 +94,17 @@ impl Listener {
         let path = req.path.unwrap_or("");
         let valid = matches("host", &host, false) && matches("origin", &origin, true);
         if valid && req.method == Some("GET") {
+            if waiting.len() < 32
+                && path == format!("/events?session={}", self.token)
+                && generation
+                    .is_some_and(|pid| matches("last-event-id", &format!("home-{pid}"), false))
+            {
+                stream.read_exact(&mut bytes[..length])?;
+                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n: idle\n\n")?;
+                stream.set_nonblocking(true)?;
+                waiting.push(stream.try_clone()?);
+                return Ok(false);
+            }
             if let Some(nonce) = path
                 .strip_prefix("/health/")
                 .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -124,11 +140,18 @@ impl Listener {
         )?;
         Ok(false)
     }
-    pub fn accept(&self, timeout: Option<Duration>) -> Result<Option<TcpStream>> {
-        let deadline = timeout.map(|d| Instant::now() + d);
+    pub fn accept(
+        &self,
+        timeout: Option<Duration>,
+        generation: Option<u32>,
+    ) -> Result<Option<TcpStream>> {
+        let mut deadline = timeout.map(|d| Instant::now() + d);
+        let mut waiting: Vec<TcpStream> = Vec::new();
         self.socket.set_nonblocking(true)?;
         loop {
-            let ms = if let Some(end) = deadline {
+            let ms = if !waiting.is_empty() {
+                -1
+            } else if let Some(end) = deadline {
                 let Some(left) = end.checked_duration_since(Instant::now()) else {
                     return Ok(None);
                 };
@@ -136,12 +159,15 @@ impl Listener {
             } else {
                 -1
             };
-            let mut fd = libc::pollfd {
-                fd: self.socket.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            let n = unsafe { libc::poll(&mut fd, 1, ms) };
+            let mut fds = std::iter::once(self.socket.as_raw_fd())
+                .chain(waiting.iter().map(AsRawFd::as_raw_fd))
+                .map(|fd| libc::pollfd {
+                    fd,
+                    events: libc::POLLIN,
+                    revents: 0,
+                })
+                .collect::<Vec<_>>();
+            let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, ms) };
             if n < 0 {
                 let e = io::Error::last_os_error();
                 if e.kind() == io::ErrorKind::Interrupted {
@@ -152,8 +178,39 @@ impl Listener {
             if n == 0 {
                 return Ok(None);
             }
-            let (mut stream, _) = self.socket.accept()?;
-            if self.wake(&mut stream).unwrap_or(false) {
+            // A subscribed browser only reads. EOF or extra input ends the watch.
+            for i in (0..waiting.len()).rev() {
+                if fds[i + 1].revents != 0 {
+                    waiting.swap_remove(i);
+                    if waiting.is_empty() && timeout.is_some() {
+                        deadline = Some(Instant::now() + Duration::from_secs(60));
+                    }
+                }
+            }
+            if fds[0].revents == 0 {
+                continue;
+            }
+            let (mut stream, _) = match self.socket.accept() {
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock
+                            | io::ErrorKind::Interrupted
+                            | io::ErrorKind::ConnectionAborted
+                    ) =>
+                {
+                    continue
+                }
+                result => result?,
+            };
+            if self
+                .wake(&mut stream, generation, &mut waiting)
+                .unwrap_or(false)
+            {
+                // Closing the stream reconnects each window to the new adapter.
+                for mut watcher in waiting {
+                    let _ = watcher.write_all(b"data: refresh\n\n");
+                }
                 return Ok(Some(stream));
             }
         }
