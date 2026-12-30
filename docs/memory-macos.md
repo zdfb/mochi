@@ -94,3 +94,18 @@ Apple M4、16 GiB、macOS 27.2.1，使用预览包 QzniIX，ZIP SHA-256 为 `d58
 基于 ed9791d 和 HcI3Bb 副本，尝试最后一个窗口销毁两秒后向 macOS 分配器申请回收空闲页。第一次测量报 missing daemon process，未完成采样，无法从该错误确认进程退出原因。第二次在关窗前进入了代码工作台，场景已经改变，结果作废。暂不据此推断优化收益。
 
 进程列表、服务描述文件和 PID 探测分别读取。关窗组只有三者同时确认服务存在或不存在才使用该次快照，遇到矛盾最多共读取四次，持续不一致即失败。测试副本另通过已有的本机测试接收器记录页面收到的首次指针按下、按键或滚轮事件类型，不保存输入内容。已记录交互的样本作废。关窗请使用系统标题栏关闭按钮。
+
+## 可重复的原生关窗测试
+
+在 Apple Silicon 主机上先构建工作区前端、Rust Release 和专用示例。将下列路径换为本机预览目录。
+
+```sh
+npm run build
+cargo build --manifest-path src-tauri/Cargo.toml --locked --release
+cargo build --manifest-path src-tauri/Cargo.toml --locked --release --example closebench
+npm run test:memory:desktop -- release/Mochi-2.0-preview-HcI3Bb --workspace --auto-close closed
+```
+
+此模式仅支持工作区副本的 closed 场景。示例与产品共用桌面启动逻辑，额外监听临时目录中的关窗请求。末页加载后留出 3 秒完成初始激活，由示例调用原生 close，并确认收到 Destroyed 事件。等待 WebContent 消失后仍按原规则预热和采样，期间出现 WebContent 则失败。正式应用不包含示例的文件监听和关闭逻辑。该测试不验证手动点击标题栏、辅助功能开启时的开销或发行包原件。
+
+以 089b967 加本轮示例改动和 HcI3Bb 副本在 Apple M4、16 GiB、macOS 27.2.1 上运行。首次立即关窗后采样发现 WebContent，作废。增加原生销毁确认并等待初始激活后，60 个样本中应用和完整树 P95 均为 44,566,568 字节，峰值均为 44,615,720 字节，外部进程为 0。峰值时桌面进程 34,014,384 字节，WebKit Networking 7,832,056 字节，SetStoreUpdateService 2,769,280 字节。该场景低于 60 MB，不能与此前手动操作的 67.14 MB 直接相减作为内存优化收益。

@@ -19,9 +19,14 @@ const budgets = {
 const source = path.resolve(process.argv[2], "Mochi-2.0-preview-arm64.zip");
 const quick = process.argv.includes("--smoke");
 const workspace = process.argv.includes("--workspace");
+const autoClose = process.argv.includes("--auto-close");
 const scenarios = process.argv
   .slice(3)
-  .filter((x) => !["--smoke", "--workspace"].includes(x));
+  .filter((x) => !["--smoke", "--workspace", "--auto-close"].includes(x));
+if (autoClose) {
+  assert(workspace, "automatic close requires a workspace build");
+  assert.deepEqual(scenarios, ["closed"]);
+}
 assert(process.platform === "darwin" && process.arch === "arm64");
 const run = (bin, ...args) =>
   execFileSync(bin, args, { encoding: "utf8", maxBuffer: 4000000 }).trim();
@@ -312,7 +317,14 @@ async function scene(name) {
     console.log("ready", name, read().parts);
     if (name === "home") run("open", app);
     if (name === "closed") {
-      console.log("Close the isolated test window within 5 minutes:", app);
+      if (autoClose) {
+        // Let LaunchServices finish the initial activation before closing.
+        await wait(3000);
+        fs.writeFileSync(path.join(home, "close-request"), "1", { flag: "wx" });
+        await until(() => fs.existsSync(path.join(home, "close-sent")));
+        await until(() => fs.existsSync(path.join(home, "window-destroyed")));
+        console.log("Native window destruction confirmed");
+      } else console.log("Close the isolated test window within 5 minutes:", app);
       for (let n = 0; n < 600 && read().parts.WebContent; n++) await wait(500);
       assert(!read().parts.WebContent, "could not confirm WebContent exit");
       assert(
@@ -342,6 +354,7 @@ async function scene(name) {
       JSON.stringify({
         name,
         quick,
+        autoClose,
         count: samples.length,
         ...stats,
         partsAtPeak: peak.parts,
@@ -389,7 +402,9 @@ try {
   run("codesign", "--verify", "--deep", "--strict", app);
   if (workspace) {
     fs.copyFileSync(
-      "src-tauri/target/release/mochi",
+      autoClose
+        ? "src-tauri/target/release/examples/closebench"
+        : "src-tauri/target/release/mochi",
       path.join(app, "Contents/MacOS/mochi"),
     );
     const storeBin = path.join(

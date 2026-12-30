@@ -110,8 +110,11 @@ impl TrayLabels {
     }
 }
 fn main() {
+    launch(|_| {});
+}
+pub fn launch(after_open: fn(&AppHandle)) {
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             let show = MenuItem::with_id(app, "show", "打开 Mochi", true, None::<&str>)?;
             let inbox=MenuItem::with_id(app,"inbox","收件箱与通知",true,None::<&str>)?;
             let quiet=MenuItem::with_id(app,"quiet","开启勿扰",true,None::<&str>)?;
@@ -154,6 +157,7 @@ fn main() {
                 })
                 .build(app)?;
             open(app.handle())?;
+            after_open(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
