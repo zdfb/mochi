@@ -25,6 +25,12 @@ try {
   await page.goto(app.url);
   await page.getByRole("heading", { name: "欢迎来到 Mochi" }).waitFor();
   assert.deepEqual(panels, []);
+  const squad = page.locator(".squad svg.face");
+  assert.equal(await squad.count(), 5);
+  assert(await squad.evaluateAll((faces) => faces.every((face) =>
+    getComputedStyle(face).filter === "none" &&
+    face.querySelector('circle[fill="var(--line)"]')
+  )));
   await page.getByText("Agent 中心", { exact: true }).click();
   await page.getByText("项目扩展 · CLI / ACP", { exact: true }).waitFor();
   assert.deepEqual(panels, ["AgentCenter"]);

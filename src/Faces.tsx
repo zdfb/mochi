@@ -42,12 +42,14 @@ export function Face({
   who,
   size = 42,
   active = false,
+  shadow = false,
   bust = false,
   preview,
 }: {
   who: string;
   size?: number;
   active?: boolean;
+  shadow?: boolean;
   bust?: boolean;
   preview?: any;
 }) {
@@ -69,6 +71,7 @@ export function Face({
       viewBox={bust ? "0 0 100 126" : "0 0 100 100"}
       aria-label={who}
     >
+      {shadow && <circle cx="50" cy={50 + 500 / size} r="49" fill="var(--line)" />}
       <circle cx="50" cy="50" r="49" fill={bg} />
       {bust && (
         <g stroke={ink} strokeWidth="2.8" strokeLinejoin="round">
@@ -323,7 +326,7 @@ export function Squad() {
   return (
     <div className="squad">
       {["Olli", "Pando", "Momo", "Pip", "Dudu"].map((v, i) => (
-        <Face key={v} who={v} size={[64, 83, 102, 83, 64][i]} />
+        <Face key={v} who={v} shadow size={[64, 83, 102, 83, 64][i]} />
       ))}
     </div>
   );

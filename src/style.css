@@ -335,7 +335,6 @@ header button {
 }
 .squad svg {
   margin: 0 -6px;
-  filter: drop-shadow(0 5px 0 var(--line));
   transform: rotate(-9deg);
   max-width: 23%;
 }
