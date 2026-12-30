@@ -127,3 +127,18 @@ export function closedSnapshot(pid, capture) {
   }
   throw Error("inconsistent daemon snapshot " + JSON.stringify(state));
 }
+
+export function agentSample(rows, rust, adapter, agent) {
+  assert(
+    rows.some(([pid, parent]) => pid === adapter && parent === rust),
+    "adapter changed",
+  );
+  assert(
+    rows.some(([pid, parent]) => pid === agent && parent === adapter),
+    "CLI parent mismatch",
+  );
+  const sample = measure(rows, rust, adapter, new Set([agent]), false);
+  const { desktop, daemon, ...rest } = sample.parts;
+  sample.parts = { rust: desktop, node: daemon, ...rest };
+  return sample;
+}

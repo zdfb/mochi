@@ -171,3 +171,21 @@ test("foreground measurements reject transient scene changes and scrolling", () 
       );
   }
 });
+
+import { agentSample } from "./process-tree.mjs";
+test("agent meter distinguishes a Node CLI from its Node adapter and rejects unrelated PIDs", () => {
+  const rows = [
+    [10, 1, 10, 2, "mochi-store"],
+    [11, 10, 10, 25, "node"],
+    [12, 11, 10, 100, "node"],
+    [13, 12, 13, 30, "helper"],
+    [14, 10, 10, 4, "other"],
+  ];
+  const sample = agentSample(rows, 10, 11, 12);
+  assert.equal(sample.application, 31);
+  assert.equal(sample.external, 130);
+  assert.equal(sample.total, 161);
+  for (const pid of [10, 11, 13, 14, 99])
+    assert.throws(() => agentSample(rows, 10, 11, pid));
+  assert.throws(() => agentSample(rows, 10, 14, 12));
+});

@@ -22,6 +22,14 @@ try {
     );
     if (match) panels.push(match[1]);
   });
+  const pressureFixture = async (route) => {
+    if (route.request().postDataJSON()?.action !== "state") return route.continue();
+    const response = await route.fetch();
+    const state = await response.json();
+    Object.assign(state.resources, { measured: true, level: 2, capacity: 0, queued: 1, rss: 52428800 });
+    await route.fulfill({ response, json: state });
+  };
+  await page.route("**/api", pressureFixture);
   await page.goto(app.url);
   await page.getByRole("heading", { name: "欢迎来到 Mochi" }).waitFor();
   assert.deepEqual(panels, []);
@@ -34,6 +42,9 @@ try {
   await page.getByText("Agent 中心", { exact: true }).click();
   await page.getByText("项目扩展 · CLI / ACP", { exact: true }).waitFor();
   assert.deepEqual(panels, ["AgentCenter"]);
+  await page.getByText(/Node 适配进程 RSS 50 MiB/).waitFor();
+  await page.getByRole("status").filter({hasText:"内存压力较高"}).waitFor();
+  await page.unroute("**/api", pressureFixture);
   await page.locator("section header button").last().click();
   const click = (text) => page.getByText(text, { exact: true }).last().click();
   await click("打开文件夹");

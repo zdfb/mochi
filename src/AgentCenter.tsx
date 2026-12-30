@@ -35,9 +35,9 @@ export default function AgentCenter({ act, db, api, labels }) {
         </select>
       </label>
       <p>
-        {tr("服务 RSS ")}
+        {tr("Node 适配进程 RSS ")}
         {Math.round(db.resources.rss / 1048576)}
-        {tr(" MB · 并发上限")} {db.resources.capacity}
+        {tr(" MiB · 并发上限")} {db.resources.capacity}
         {tr(" · 排队 ")}
         {db.resources.queued}
         {tr(" · 硬件上限 ")}
@@ -46,6 +46,11 @@ export default function AgentCenter({ act, db, api, labels }) {
           db.resources.level === null &&
           tr(" · 压力未知，仅允许单任务")}
       </p>
+      {db.resources.queued > 0 && db.resources.level >= 2 && (
+        <p role="status">
+          {tr("内存压力较高，新任务暂缓启动")} · {tr("压力缓解后自动恢复，无需重新发送。")}
+        </p>
+      )}
       <small>
         {tr(
           "安装与升级使用独立 npm 目录。不会替换系统安装。版本检测不代表已登录。 ",

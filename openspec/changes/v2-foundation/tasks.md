@@ -65,3 +65,4 @@
 - Q70 首页七个功能面板按需加载，tests/ui.mjs 验证首次请求边界。IUwCTJ 预览包首页连续可见 60 次峰值 98.72 MB，单独测量本轮工作区副本首页峰值 100.80 MB，全程可见但未聚焦。入口脚本减少 30,993 字节，未观察到物理内存下降。详见 docs/memory-macos.md。
 - Q70 五个前台场景统一记录可见性、场景变化和输入事件，超限拒绝。dc2a7e0 预览副本仅办公室和编辑器采样有效，编辑器峰值 361.98 MB 超标。终端改为按需加载后工作区副本编辑器 60 个可见样本峰值 334.52 MB。新包需复验，见 docs/memory-macos.md。
 - Q70 在工作区和重新构建的 2avs4Z 预览包中各测量首页和聊天。万条历史聊天两次均低于 180 MB。预览包首页失焦后两个样本超过 120 MB，峰值 165.34 MB，仍不通过。详见 docs/memory-macos.md。tests/ui.mjs 验证小队五个头像使用 SVG 阴影且无 CSS 滤镜。
+- Q70 新增 tests/agent-memory.mjs，通过包内服务发起真实会话，按启动 PID 区分同名 Node 进程及外部工具树。tests/process-tree.test.mjs 验证父子关系、去重、拒绝错误 PID。2avs4Z 的 DSH 测试观察到 macOS 压力等级 2 时暂停派发，任务未启动，外部工具实测仍待补齐。Agent 中心标明 Node 适配进程 RSS 的统计范围及 MiB 单位，并解释高压排队，tests/ui.mjs 覆盖。

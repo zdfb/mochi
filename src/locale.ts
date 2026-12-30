@@ -566,8 +566,9 @@ const english: Record<string, string> = {
   "均衡 · 4": "Balanced · 4",
   "性能 · 8": "Performance · 8",
   自定义: "Custom",
-  "服务 RSS": "Service RSS",
-  "MB · 并发上限": "MB · Concurrency",
+  "Node 适配进程 RSS": "Node adapter RSS",
+  "压力缓解后自动恢复，无需重新发送。": "Queued tasks resume automatically when pressure drops. No need to resend.",
+  "MiB · 并发上限": "MiB · Concurrency",
   "· 排队": "· Queued",
   "安装与升级使用独立 npm 目录。不会替换系统安装。版本检测不代表已登录。":
     "Installs and upgrades use separate npm directories. System installations stay intact. Version checks do not confirm login.",
