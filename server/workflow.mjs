@@ -578,7 +578,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     r.base = await head(p.root);
     r.baseBranch = await git(p.root, "branch", "--show-current");
     r.branch = "mochi/" + r.slug + "-" + r.id;
-    const dir = path.join(store.home, "trees", p.id, r.id);
+    const dir = file(store.home, `trees/${p.id}/${r.id}`);
     await git(p.root, "worktree", "add", "-b", r.branch, dir, r.base);
     r.cwd = dir;
     r.cwdIdentity = rootIdentity(dir);
@@ -1011,21 +1011,16 @@ export function workflow(store, p, r, signal, call = invoke) {
       },
     );
     try {
-      const dir = await allocate(
-        path.join(store.home, "trees", p.id),
-        r,
-        t,
-        store.previewing,
-      );
+      await allocate(file(store.home, `trees/${p.id}`), r, t, store.previewing);
       save();
       signal.throwIfAborted();
       if (p.setup)
         check(
-          (await shell(dir, p.setup, t.logs, "Setup")).code === 0,
+          (await shell(worktreeRoot(t), p.setup, t.logs, "Setup")).code === 0,
           "环境初始化失败",
         );
       const instructions = await open(
-        dir,
+        worktreeRoot(t),
         "instructions",
         "apply",
         "--change",
@@ -1047,7 +1042,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         "（空表示不限）。规格 " +
         spec +
         "\n规范 " +
-        read(dir, "STANDARDS.md") +
+        read(worktreeRoot(t), "STANDARDS.md") +
         "\n交接记录 " +
         (t.handoff || "") +
         '\n仅返回 JSON {"files":{"相对路径":"完整文件内容"}}。不要直接写文件。';
@@ -1056,7 +1051,7 @@ export function workflow(store, p, r, signal, call = invoke) {
           await ask(
             t.owner,
             work + "\n" + prompt,
-            dir,
+            worktreeRoot(t),
             "task-" + t.id,
             false,
             undefined,
@@ -1069,7 +1064,7 @@ export function workflow(store, p, r, signal, call = invoke) {
         );
         apply(t, patch.files);
         check(
-          (await shell(dir, p.command, t.logs, "Quick")).code === 0,
+          (await shell(worktreeRoot(t), p.command, t.logs, "Quick")).code === 0,
           "Quick 验证未通过",
         );
       } else {
@@ -1078,7 +1073,7 @@ export function workflow(store, p, r, signal, call = invoke) {
             skill("tdd"),
         );
         apply(t, red.files);
-        const result = await shell(dir, p.command, t.logs, "RED");
+        const result = await shell(worktreeRoot(t), p.command, t.logs, "RED");
         check(
           result.code > 0 && result.code < 126,
           "未观察到有效红灯，请检查测试或验证命令",
@@ -1094,7 +1089,7 @@ export function workflow(store, p, r, signal, call = invoke) {
             "禁止覆盖红灯测试",
           );
           apply(t, next.files);
-          const res = await shell(dir, p.command, t.logs, phase);
+          const res = await shell(worktreeRoot(t), p.command, t.logs, phase);
           if (res.code === 0) break;
           feedback = res.output;
           check(phase !== "修正 2", "验证未通过");
@@ -1112,28 +1107,29 @@ export function workflow(store, p, r, signal, call = invoke) {
           apply(t, refactor.files);
         }
         check(
-          (await shell(dir, p.command, t.logs, "REFACTOR")).code === 0,
+          (await shell(worktreeRoot(t), p.command, t.logs, "REFACTOR")).code ===
+            0,
           "重构回归失败",
         );
       }
       for (const [name, hash] of Object.entries(t.files))
         check(
-          digest(read(dir, name)) === hash,
+          digest(read(worktreeRoot(t), name)) === hash,
           "测试期间文件发生变化：" + name,
         );
       check(
-        !(await git(dir, "diff", "--cached", "--name-only")),
+        !(await git(worktreeRoot(t), "diff", "--cached", "--name-only")),
         "任务中发现意外暂存文件",
       );
       await git(
-        dir,
+        worktreeRoot(t),
         "--literal-pathspecs",
         "add",
         "--",
         ...Object.keys(t.files),
       );
-      await git(dir, "commit", "-m", "feat: " + t.title);
-      t.commit = await head(dir);
+      await git(worktreeRoot(t), "commit", "-m", "feat: " + t.title);
+      t.commit = await head(worktreeRoot(t));
       t.status = "verified";
     } catch (e) {
       t.status = "failed";

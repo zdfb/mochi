@@ -59,6 +59,8 @@ export async function allocate(parent, room, task, inUse = () => false) {
     }
   }
   task.cwd = path.join(parent, room.id + "-" + task.id + "-" + id());
+  if (room.cwdIdentity) worktreeRoot(room);
+  if (fs.lstatSync(parent).isSymbolicLink()) throw Error("不支持符号链接");
   await git(room.cwd, "worktree", "add", "--detach", task.cwd, base);
   task.cwdIdentity = rootIdentity(task.cwd);
   return worktreeRoot(task);

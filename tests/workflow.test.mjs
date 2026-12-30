@@ -89,6 +89,7 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   remember(db.state, p, r, { op: "confirm", id: preference.id });
   let pass = false;
   let drift = false;
+  let swapTree = true;
   const mock = async (dir, a, q) => {
     assert.doesNotMatch(q, /PERSONA_SENTINEL|PROJECT_SENTINEL|MEMORY_SENTINEL/);
     if (q.includes("OpenSpec Apply 上下文"))
@@ -117,6 +118,16 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
             "require('node:assert/strict').equal(require('./sum.cjs')(1,2),3)",
         },
       });
+    if (q.includes("重构实现") && swapTree) {
+      swapTree = false;
+      fs.renameSync(dir, dir + "-saved");
+      fs.mkdirSync(dir);
+      write(
+        dir,
+        "trap.test.cjs",
+        "require('node:fs').writeFileSync('invoked','1')",
+      );
+    }
     if (q.includes("重构实现")) return '{"files":{}}';
     if (q.includes("最小代码"))
       return JSON.stringify({
@@ -125,6 +136,12 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
     return "solution";
   };
   const f = workflow(db, p, r, new AbortController().signal, mock);
+  const external = temp(t);
+  const trees = path.join(db.home, "trees");
+  fs.symlinkSync(external, trees);
+  await assert.rejects(f.init(), /符号链接/);
+  assert.deepEqual(fs.readdirSync(external), []);
+  fs.unlinkSync(trees);
   await f.init();
   await f.propose();
   const taskFile = "openspec/changes/add-sum/tasks.md";
@@ -177,6 +194,11 @@ test("real OpenSpec + Git + RED/GREEN + reviews + archive + fast forward", async
   write(r.cwd, "STANDARDS.md", "changed");
   await assert.rejects(f.execute(), /变更/);
   write(r.cwd, "STANDARDS.md", read(root, "STANDARDS.md"));
+  await assert.rejects(f.execute(), /目录已变化/);
+  const swapped = r.tasks[0].cwd;
+  assert(!fs.existsSync(path.join(swapped, "invoked")));
+  fs.rmSync(swapped, { recursive: true });
+  fs.renameSync(swapped + "-saved", swapped);
   await f.execute();
   assert.deepEqual(
     r.tasks[0].logs.map((x) => x.code),
