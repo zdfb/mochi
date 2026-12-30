@@ -18,7 +18,7 @@ try {
   const panels = [];
   page.on("request", (request) => {
     const match = new URL(request.url()).pathname.match(
-      /\/(AgentCenter|Memory|Gateway|MochiUpdate|SkillCenter|Usage|Board|Shell)-[^/]+\.js$/,
+      /\/(Dialogs|AgentCenter|Memory|Gateway|MochiUpdate|SkillCenter|Usage|Board|Shell)-[^/]+\.js$/,
     );
     if (match) panels.push(match[1]);
   });
@@ -65,7 +65,7 @@ try {
   );
   await page.getByText("Agent 中心", { exact: true }).click();
   await page.getByText("项目扩展 · CLI / ACP", { exact: true }).waitFor();
-  assert.deepEqual(panels, ["AgentCenter"]);
+  assert.deepEqual(panels, ["Dialogs", "AgentCenter"]);
   await page.getByText(/Node 适配进程 RSS 50 MiB/).waitFor();
   await page.getByRole("status").filter({ hasText: "内存压力较高" }).waitFor();
   const piCard = page.locator(".card").filter({ hasText: "Pi · 内置" }).last();
