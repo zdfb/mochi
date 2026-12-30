@@ -18,7 +18,7 @@ try {
   const panels = [];
   page.on("request", (request) => {
     const match = new URL(request.url()).pathname.match(
-      /\/(AgentCenter|Memory|Gateway|MochiUpdate|SkillCenter|Usage|Board)-[^/]+\.js$/,
+      /\/(AgentCenter|Memory|Gateway|MochiUpdate|SkillCenter|Usage|Board|Shell)-[^/]+\.js$/,
     );
     if (match) panels.push(match[1]);
   });
@@ -133,8 +133,10 @@ try {
   await page.locator(".compare button").first().click();
   await page.locator(".compare img").waitFor();
   await page.locator(".compare img").click();
+  assert(!panels.includes("Shell"));
   await click("终端");
   await page.locator(".shell .xterm").waitFor();
+  assert.equal(panels.filter((name) => name === "Shell").length, 1);
   await page.screenshot({ path: "/tmp/mochi-code-ui.png" });
   const closed = page.waitForRequest(
     (req) =>

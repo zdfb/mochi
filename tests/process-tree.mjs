@@ -67,8 +67,12 @@ export function measure(
 
 // WebKit reports visibility transitions independently of the one-second meter.
 // Keep all transitions, including those entirely between samples.
-export function homeTrace(samples, events) {
-  assert(samples.length && events.length, "empty home telemetry");
+export function sceneTrace(samples, events, scene) {
+  assert(samples.length && events.length, "empty scene telemetry");
+  assert(
+    !events.some((e) => e.kind === "overflow"),
+    "scene telemetry overflow",
+  );
   const start = samples[0].at,
     end = samples.at(-1).at;
   for (const list of [samples, events])
@@ -99,9 +103,9 @@ export function homeTrace(samples, events) {
     idle: changes.every(
       (e) =>
         e.visible &&
-        e.home === true &&
+        e.scene === scene &&
         e.overlay === false &&
-        (e.at < start || !["pointerdown", "keydown"].includes(e.kind)),
+        (e.at < start || !["pointerdown", "keydown", "wheel"].includes(e.kind)),
     ),
     visibleSamples,
     focusedSamples,

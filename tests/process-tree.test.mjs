@@ -47,7 +47,8 @@ test("closed window permits verified idle daemon exit only with desktop still al
   assert.throws(idle);
 });
 
-import { homeTrace } from "./process-tree.mjs";
+import { sceneTrace as traceScene } from "./process-tree.mjs";
+const sceneTrace = (samples, events) => traceScene(samples, events, "home");
 test("home trace retains short occlusions and distinguishes adapter replacement from focus changes", () => {
   const events = [
     { at: 5, visible: true, focused: true },
@@ -62,7 +63,7 @@ test("home trace retains short occlusions and distinguishes adapter replacement 
     { at: 20, adapter: 101 },
     { at: 30, adapter: 102 },
   ];
-  const trace = homeTrace(samples, events);
+  const trace = sceneTrace(samples, events);
   assert.equal(trace.visibleThroughout, false);
   assert.equal(trace.focusedSamples, 3);
   assert.equal(trace.visibleSamples, 4);
@@ -72,11 +73,11 @@ test("home trace retains short occlusions and distinguishes adapter replacement 
     { ms: 20, pid: 102 },
   ]);
   assert.equal(
-    homeTrace(samples, [events[0], events.at(-1)]).visibleThroughout,
+    sceneTrace(samples, [events[0], events.at(-1)]).visibleThroughout,
     true,
   );
-  assert.throws(() => homeTrace(samples, events.slice(1)));
-  assert.throws(() => homeTrace(samples, events.toReversed()));
+  assert.throws(() => sceneTrace(samples, events.slice(1)));
+  assert.throws(() => sceneTrace(samples, events.toReversed()));
 });
 
 test("idle home requires continuous visibility, no interaction and no overlay", () => {
@@ -88,19 +89,19 @@ test("idle home requires continuous visibility, no interaction and no overlay", 
     at: 0,
     visible: true,
     focused: false,
-    home: true,
+    scene: "home",
     overlay: false,
   };
-  assert.equal(homeTrace(samples, [base]).idle, true);
+  assert.equal(sceneTrace(samples, [base]).idle, true);
   for (const change of [
     { visible: false },
-    { home: false },
+    { scene: "chat" },
     { overlay: true },
     { kind: "keydown" },
     { kind: "pointerdown" },
   ]) {
     assert.equal(
-      homeTrace(samples, [
+      sceneTrace(samples, [
         base,
         { ...base, at: 3, ...change },
         { ...base, at: 4 },
@@ -109,7 +110,7 @@ test("idle home requires continuous visibility, no interaction and no overlay", 
     );
   }
   assert.equal(
-    homeTrace(samples, [base, { ...base, at: 12, kind: "pointerdown" }]).idle,
+    sceneTrace(samples, [base, { ...base, at: 12, kind: "pointerdown" }]).idle,
     true,
   );
 });
@@ -124,10 +125,49 @@ test("closed meter retries shutdown races but rejects persistent inconsistent ev
     { ...gone, descriptor: true },
   ]) {
     let calls = 0;
-    assert.equal(closedSnapshot(20, () => calls++ ? gone : partial).exited, true);
+    assert.equal(
+      closedSnapshot(20, () => (calls++ ? gone : partial)).exited,
+      true,
+    );
     assert.equal(calls, 2);
     assert.throws(() => closedSnapshot(20, () => partial), /inconsistent/);
   }
   const active = { rows: live, descriptor: true, alive: true };
   assert.equal(closedSnapshot(20, () => active).exited, false);
+});
+
+test("foreground measurements reject transient scene changes and scrolling", () => {
+  const samples = [{ at: 1 }, { at: 10 }];
+  for (const scene of ["office", "editor", "chat", "multi"]) {
+    const base = {
+      at: 0,
+      visible: true,
+      focused: false,
+      scene,
+      overlay: false,
+    };
+    assert(traceScene(samples, [base], scene).idle);
+    assert.throws(
+      () =>
+        traceScene(
+          samples,
+          [base, { ...base, at: 3, kind: "overflow" }],
+          scene,
+        ),
+      /overflow/,
+    );
+    for (const change of [
+      { scene: null },
+      { kind: "wheel" },
+      { visible: false },
+      { overlay: true },
+    ])
+      assert(
+        !traceScene(
+          samples,
+          [base, { ...base, at: 2, ...change }, { ...base, at: 3 }],
+          scene,
+        ).idle,
+      );
+  }
 });

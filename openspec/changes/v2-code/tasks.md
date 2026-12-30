@@ -8,3 +8,4 @@
 
 ## Q44 终端迁移验证
 - tests/native-store.mjs 验证 Rust PTY，tests/ui.mjs 验证 xterm 主动退出后关闭会话。缓冲和进程回收限制见 docs/macos-preview.md。
+- Q44 终端独立加载。tests/ui.mjs 验证打开编辑器、保存、并排预览时不请求 Shell 脚本，点击终端后请求一次，并保留 PTY 输入与清理验证。

@@ -6,7 +6,12 @@ import os from "node:os";
 import assert from "node:assert/strict";
 import { request } from "../server/daemon.mjs";
 import { project, room, store } from "../server/runtime.mjs";
-import { measure, summarize, homeTrace, closedSnapshot } from "./process-tree.mjs";
+import {
+  measure,
+  summarize,
+  sceneTrace,
+  closedSnapshot,
+} from "./process-tree.mjs";
 
 const budgets = {
   home: 120,
@@ -70,6 +75,13 @@ function driver(target, id) {
       )
     ).click();
   async function start() {
+    // Tauri keeps its native title, so also mark the temporary WebView.
+    const badge = document.createElement("span");
+    badge.textContent = "Mochi 内存测试 · 请勿操作 · " + target;
+    badge.style.cssText =
+      "position:absolute;top:0;left:50%;z-index:2147483647;background:#603909;color:white;font:12px system-ui;padding:2px 8px;pointer-events:none";
+    document.body.append(badge);
+    document.title = badge.textContent;
     if (target === "closed") {
       let invalid = false;
       const invalidate = (event) => {
@@ -80,23 +92,51 @@ function driver(target, id) {
       for (const type of ["pointerdown", "keydown", "wheel"])
         document.addEventListener(type, invalidate, true);
     }
-    if (target === "home") {
-      await ready(() => document.querySelector("main.center h1"));
+    function observeScene() {
+      const anchor = document.querySelector("main header strong")?.textContent;
+      function matches() {
+        if (target === "home")
+          return !!document.querySelector("main.center h1");
+        if (target === "editor")
+          return !!document
+            .querySelector(".monaco-editor .view-lines")
+            ?.textContent.includes("example");
+        if (target === "office")
+          return !!document.querySelector(".modal.office .officeScene canvas");
+        return (
+          !!anchor &&
+          document.querySelector("main header strong")?.textContent ===
+            anchor &&
+          document.querySelectorAll(".feed .msg").length === 80
+        );
+      }
       const timeline = [];
       function record(event) {
-        const home = !!document.querySelector("main.center h1");
+        if (timeline.length >= 512) return;
+        const scene = matches() ? target : null;
         const overlay = !!document.querySelector(
-          ".overlay,.shade,dialog[open]",
+          target === "office"
+            ? ".shade,dialog[open]"
+            : ".overlay,.shade,dialog[open]",
         );
         if (
           !event &&
-          timeline.at(-1)?.home === home &&
+          timeline.at(-1)?.scene === scene &&
           timeline.at(-1)?.overlay === overlay
         )
           return;
+        if (timeline.length === 511) {
+          timeline.push({
+            kind: "overflow",
+            at: Date.now(),
+            visible: false,
+            focused: false,
+          });
+          return;
+        }
         timeline.push({
           kind: event?.type ?? "scene",
-          home,
+          scene,
           overlay,
           at: Date.now(),
           visible: !document.hidden,
@@ -110,13 +150,15 @@ function driver(target, id) {
       document.addEventListener("visibilitychange", record);
       for (const event of ["focus", "blur", "resize"])
         window.addEventListener(event, record);
-      for (const event of ["pointerdown", "keydown"])
+      for (const event of ["pointerdown", "keydown", "wheel"])
         window.addEventListener(event, record, true);
       const observer = new MutationObserver(() => {
         record();
         if (
-          document.querySelector("main.center h1")?.textContent ===
-          "Welcome to Mochi"
+          document.documentElement.lang === "en" &&
+          (target !== "home" ||
+            document.querySelector("main.center h1")?.textContent ===
+              "Welcome to Mochi")
         ) {
           observer.disconnect();
           void api({ action: "lifecycle", notifications: "all", timeline });
@@ -127,6 +169,14 @@ function driver(target, id) {
         subtree: true,
         characterData: true,
       });
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["lang"],
+      });
+    }
+    if (target === "home") {
+      await ready(() => document.querySelector("main.center h1"));
+      observeScene();
       await api({ action: "lifecycle", notifications: "silent" });
       return;
     }
@@ -176,6 +226,7 @@ function driver(target, id) {
         );
       }
     }
+    if (target !== "closed") observeScene();
     await api({
       action: "workspaceView",
       kind: "draft",
@@ -283,23 +334,27 @@ async function scene(name) {
     });
     const read = () => {
       const at = Date.now();
-      const scan = () => run(meter, String(desktop), String(client.pid))
-        .split("\n")
-        .map((line) => line.split(" ").map((v, i) => (i < 4 ? Number(v) : v)));
-      const { rows, exited } = name === "closed"
-        ? closedSnapshot(client.pid, () => {
-            const rows = scan();
-            const descriptor = fs.existsSync(file);
-            let alive = true;
-            try {
-              process.kill(client.pid, 0);
-            } catch (e) {
-              assert.equal(e.code, "ESRCH");
-              alive = false;
-            }
-            return { rows, descriptor, alive };
-          })
-        : { rows: scan(), exited: false };
+      const scan = () =>
+        run(meter, String(desktop), String(client.pid))
+          .split("\n")
+          .map((line) =>
+            line.split(" ").map((v, i) => (i < 4 ? Number(v) : v)),
+          );
+      const { rows, exited } =
+        name === "closed"
+          ? closedSnapshot(client.pid, () => {
+              const rows = scan();
+              const descriptor = fs.existsSync(file);
+              let alive = true;
+              try {
+                process.kill(client.pid, 0);
+              } catch (e) {
+                assert.equal(e.code, "ESRCH");
+                alive = false;
+              }
+              return { rows, descriptor, alive };
+            })
+          : { rows: scan(), exited: false };
       const sample = measure(
         rows,
         desktop,
@@ -324,7 +379,8 @@ async function scene(name) {
         await until(() => fs.existsSync(path.join(home, "close-sent")));
         await until(() => fs.existsSync(path.join(home, "window-destroyed")));
         console.log("Native window destruction confirmed");
-      } else console.log("Close the isolated test window within 5 minutes:", app);
+      } else
+        console.log("Close the isolated test window within 5 minutes:", app);
       for (let n = 0; n < 600 && read().parts.WebContent; n++) await wait(500);
       assert(!read().parts.WebContent, "could not confirm WebContent exit");
       assert(
@@ -362,7 +418,7 @@ async function scene(name) {
         budgetMB: budgets[name],
       }),
     );
-    if (name === "home") {
+    if (name !== "closed") {
       // Only after sampling: prove a real WebKit subscriber stayed reachable.
       // Hidden WebViews intentionally defer refresh until visibilitychange.
       run("open", app);
@@ -372,17 +428,18 @@ async function scene(name) {
         async () =>
           (await request(client, { action: "state" })).notifications === "all",
       );
-      const trace = homeTrace(
+      const trace = sceneTrace(
         samples,
         JSON.parse(fs.readFileSync(path.join(home, "visibility.json"))),
+        name,
       );
       console.log(
-        "Home WebKit received external change after sampling",
+        name + " WebKit received external change after sampling",
         JSON.stringify(trace),
       );
       if (!quick) {
-        assert(trace.visibleThroughout, "home was hidden during sampling");
-        assert(trace.idle, "home changed or received input while sampling");
+        assert(trace.visibleThroughout, "window was hidden during sampling");
+        assert(trace.idle, "scene changed or received input while sampling");
       }
     }
     if (!quick && stats.application.peak > budgets[name] * 1000000)
