@@ -72,3 +72,4 @@
 - Q70 聊天头像按滚动区域延迟渲染。tests/history-ui.mjs 检查一万条消息数据集的头像数量、滚动后卸载与恢复、列表高度不变。tests/desktop-memory.mjs 新增 --refocus chat，要求有效聚焦事件。600 秒稳定长测通过，主动聚焦峰值 194.56 MB，仍保留未通过。
 - Q70 src/Dialogs.tsx 按需加载，tests/ui.mjs 确认首页不请求弹窗模块，打开 Agent 中心才加载。入口减少约 27 KB，焦点切换实测峰值 196.50 MB，预算仍未通过。
 - Q64 在 236f2fa 交付 Apple Silicon 本地预览 .app、DMG、ZIP 和 SHA256SUMS。tests/preview-macos.mjs 校验、签名验证、镜像挂载、解压启动、守护进程认证通过。macOS 输出 sandbox_extension_issue_file_to_process 警告，隔离启动检查通过。临时签名，未公证。全量发布验收另见 Q68。
+- Q70 236f2fa 安装包焦点复测 60 次中 7 次超标，峰值 205.21 MB。新增 budgetTrace 分开定位应用与完整树峰值，原始记录回放与手工核对一致。详见 docs/memory-macos.md，仍未通过。

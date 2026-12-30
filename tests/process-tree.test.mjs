@@ -218,3 +218,22 @@ test("preview separates Chrome helpers and the development server from the adapt
     measurePreview([...rows, [26, 21, 20, 1, "node"]], 10, 20),
   );
 });
+
+import { budgetTrace } from "./process-tree.mjs";
+test("budget trace separates application and tree peaks and ignores later focus events", () => {
+  const samples = [
+    { at: 100, application: 180, total: 300 },
+    { at: 120, application: 201, total: 201 },
+    { at: 130, application: 190, total: 210 },
+  ];
+  const changes = [
+    { ms: -5, kind: "scene" },
+    { ms: 20, kind: "blur" },
+    { ms: 25, kind: "focus" },
+  ];
+  assert.deepEqual(budgetTrace(samples, changes, 180), {
+    overBudgetSamples: 2,
+    applicationPeak: { ms: 20, precedingEvent: "blur", delayMs: 0 },
+    treePeak: { ms: 0, precedingEvent: "scene", delayMs: 5 },
+  });
+});

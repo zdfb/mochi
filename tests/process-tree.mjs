@@ -166,3 +166,17 @@ export function measurePreview(rows, desktop, daemon) {
   );
   return { ...sample, browser, development };
 }
+
+export function budgetTrace(samples, changes, budgetBytes) {
+  function peak(field) {
+    const sample = samples.reduce((a, b) => (b[field] > a[field] ? b : a));
+    const ms = sample.at - samples[0].at;
+    const event = changes.findLast((change) => change.ms <= ms);
+    return { ms, precedingEvent: event.kind, delayMs: ms - event.ms };
+  }
+  return {
+    overBudgetSamples: samples.filter((s) => s.application > budgetBytes).length,
+    applicationPeak: peak("application"),
+    treePeak: peak("total"),
+  };
+}

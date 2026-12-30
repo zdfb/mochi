@@ -244,3 +244,9 @@ MOCHI_MEMORY_TRACE=1 npm run test:memory:desktop -- release/Mochi-2.0-preview-Ap
 将收件箱、项目配置、成员详情等弹窗及相关组件移出聊天初始入口。相同本地构建中，入口 JavaScript 由 347126 字节降至 319960 字节，首次打开弹窗另加载 27838 字节的 Dialogs 模块。数据为未压缩文件长度，不能换算为进程内存收益。
 
 使用 85d6773 ZIP 和基于 a00eece 的工作区副本进行 --refocus chat 测量。60 次采样全程可见，7 次聚焦。窗口为 1080×828，约第 5 秒失焦，第 20 秒重新聚焦。应用与完整树 P95 184.41 MB，峰值 196.50 MB，GPU 峰值时占 77.92 MB。回归记录未证明焦点切换峰值下降，仍超出 180 MB。
+
+## 236f2fa 安装包焦点复测
+
+在 48ca0a1 工作区使用 236f2fa 的预览 ZIP（SHA-256 为 f54f898638454335313f22181a0f670887c44de6a383ea6fb26b0a340ec2bcb3）运行 `MOCHI_MEMORY_TRACE=1 node tests/desktop-memory.mjs release/Mochi-2.0-preview-bHYLKX --refocus chat`。窗口 1320×828，60 次采样全部可见，无输入，24 次聚焦。应用和完整树 P95 均为 191.47 MB，峰值均为 205.21 MB，外部为 0。7 次超过 180 MB，退出码 1。
+
+用 budgetTrace 回放原始样本和窗口时间线。第 33 秒峰值发生在第二次失焦后 367 毫秒，WebContent 76.63 MB，GPU 76.10 MB。第 32 秒已占 196.06 MB，早于该次失焦。第 20.094 秒重新聚焦后的第 21 秒为 186.45 MB。时间顺序无法证明因果。后续测量单独记录应用和整树峰值相对采样开始的时间、最近一次窗口事件和间隔，保留全部样本参与预算判断。

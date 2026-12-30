@@ -11,6 +11,7 @@ import {
   measurePreview,
   summarize,
   sceneTrace,
+  budgetTrace,
   closedSnapshot,
 } from "./process-tree.mjs";
 
@@ -483,7 +484,10 @@ async function scene(name) {
       );
       console.log(
         name + " WebKit received external change after sampling",
-        JSON.stringify(trace),
+        JSON.stringify({
+          ...trace,
+          ...budgetTrace(samples, trace.changes, budgets[name] * 1000000),
+        }),
       );
       if (!quick) {
         if (refocus)
