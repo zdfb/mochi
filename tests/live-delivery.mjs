@@ -100,6 +100,7 @@ try {
       handed = true;
     }
     console.log(provider, "call", report.calls, member.id, phase || stage);
+    report.check = "cli";
     const answer = await invoke(
       cwd,
       member,
@@ -107,7 +108,16 @@ try {
       AbortSignal.any([signal, AbortSignal.timeout(240000)]),
       chat || { ephemeral: true, done() {} },
     );
-    if (phase) fixturePatch(answer, phase);
+    if (phase) {
+      report.check = "fixture-" + phase;
+      try {
+        fixturePatch(answer, phase);
+      } catch (error) {
+        report.check += error instanceof SyntaxError ? "-json" : "-scope-or-data";
+        throw Error("样例校验未通过");
+      }
+    }
+    report.check = "workflow";
     return answer;
   };
   app = await start(0, home, runner);
@@ -158,7 +168,9 @@ try {
   r = await run("propose");
   assert.equal(r.stage, "approve");
   const docs = await api("docs");
+  report.check = "fixture-spec";
   fixtureApproval(docs, standard);
+  report.check = "workflow";
   assert.equal(docs.target, base);
   r = await run("approve", {
     hash: docs.hash,
@@ -211,6 +223,7 @@ try {
     report.commit === (await head(process.cwd())) &&
     !(await git(process.cwd(), "status", "--porcelain"));
   report.pushed = false;
+  delete report.check;
   report.ok = true;
 } catch (e) {
   report.ok = false;
