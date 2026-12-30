@@ -1,6 +1,8 @@
 // One SQLite writer per home. Only the child adapter inherits the two pipes.
 #[path = "../git.rs"]
 mod git;
+#[path = "../scheduler.rs"]
+mod scheduler;
 #[path = "../terminal.rs"]
 mod terminal;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -94,6 +96,7 @@ fn query(db: &Connection, request: Value) -> Result<Value> {
 }
 
 fn serve(db: &Connection, mut input: impl Read, mut output: impl Write) -> Result<()> {
+    let mut scheduler = scheduler::Scheduler::default();
     let mut jobs = git::Jobs::default();
     let mut terminals = terminal::Terminals::default();
     loop {
@@ -114,6 +117,8 @@ fn serve(db: &Connection, mut input: impl Read, mut output: impl Write) -> Resul
             terminals.handle(&request)
         } else if request["op"] == "git" {
             jobs.handle(&request)
+        } else if request["op"] == "scheduler" {
+            scheduler.handle(&request)
         } else {
             query(db, request)
         };
@@ -191,5 +196,22 @@ fn main() -> Result<()> {
     if !status.success() {
         return Err("adapter exited unsuccessfully".into());
     }
+    Ok(())
+}
+
+#[test]
+fn scheduler_adapter() -> Result<()> {
+    let mut child = Command::new("node")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .arg("../tests/native-scheduler.mjs")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    serve(
+        &Connection::open_in_memory()?,
+        child.stdout.take().unwrap(),
+        child.stdin.take().unwrap(),
+    )?;
+    assert!(child.wait()?.success());
     Ok(())
 }

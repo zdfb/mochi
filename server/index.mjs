@@ -92,10 +92,16 @@ export async function start(
       "\n\n";
     for (const res of subscribers) if (!res.writableNeedDrain) res.write(event);
   };
-  const pool = scheduler(state, measurePressure, () => {
-    db.sessions.trim(pool.status().level);
-    refresh();
-  });
+  const pool = scheduler(
+    state,
+    measurePressure,
+    () => {
+      db.sessions.trim(pool.status().level);
+      refresh();
+    },
+    undefined,
+    database?.scheduler,
+  );
   const idlePressure = setInterval(() => {
     if (db.sessions.size() && !pool.status().queued) void pool.pump(true);
   }, 30000).unref();

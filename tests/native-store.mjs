@@ -67,7 +67,13 @@ try {
   client = await ready(child);
   assert.equal(await launch().finished, 0);
   const state = () => request(client, { action: "state", view: {} });
-  const room = (await state()).projects[0].rooms[0];
+  await request(client, { action: "resources", mode: "custom", limit: 1 });
+  const snapshot = await state();
+  assert.equal(snapshot.resources.engine, "rust");
+  assert.equal(snapshot.resources.capacity, 1);
+  assert.equal(snapshot.resources.queued, 0);
+  assert.equal(snapshot.resources.running, 0);
+  const room = snapshot.projects[0].rooms[0];
   assert.equal(room.messageCount, 10000);
   assert.equal(room.messages.length, 80);
   assert.equal(room.messages.at(-1).text, r.messages.at(-1).text);

@@ -21,6 +21,9 @@ function read(size) {
 export function nativeStore() {
   const db = {
     isTransaction: false,
+    scheduler(action, params) {
+      return exchange({ op: "scheduler", action, ...params });
+    },
     terminal(token, cwd) {
       const decoder = new TextDecoder();
       const send = (action, params = {}) =>
