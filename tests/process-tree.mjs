@@ -180,3 +180,12 @@ export function budgetTrace(samples, changes, budgetBytes) {
     treePeak: peak("total"),
   };
 }
+
+export function observedFocusCycle(changes) {
+  const blur = changes.findIndex(
+    (e) => e.kind === "blur" && !e.focused && e.ms >= 9900 && e.ms < 13000,
+  );
+  if (blur < 0) return false;
+  const next = changes.slice(blur + 1).find((e) => e.focused);
+  return next?.kind === "focus" && next.ms >= 19900 && next.ms < 23000;
+}

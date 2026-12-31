@@ -15,6 +15,8 @@ r.messages = Array.from({ length: 10000 }, (_, i) => ({
   at: i,
   from: i % 2 ? p.lead : "you",
 }));
+r.messages[9999].at = new Date(2026, 6, 1, 0, 7).getTime();
+r.messages[9998].at = new Date(2026, 6, 1, 23, 59).getTime();
 r.messages[9919].text = "**formatted**";
 r.messages.push({
   id: "hit",
@@ -52,6 +54,8 @@ try {
   });
   await page.goto(app.url);
   await page.locator("#message-m9999").waitFor();
+  assert.equal(await page.locator("#message-m9999 time").textContent(), "00:07");
+  assert.equal(await page.locator("#message-m9998 time").textContent(), "23:59");
   const reveal = () =>
     page.evaluate(() => {
       delete document.hidden;

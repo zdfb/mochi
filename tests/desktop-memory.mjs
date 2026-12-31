@@ -1,5 +1,5 @@
 import { zipName } from "../shared/mochi-version.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,6 +12,7 @@ import {
   measurePreview,
   summarize,
   sceneTrace,
+  observedFocusCycle,
   budgetTrace,
   closedSnapshot,
 } from "./process-tree.mjs";
@@ -25,7 +26,8 @@ const workspace = process.argv.includes("--workspace");
 const trayClose = process.argv.includes("--tray-close");
 const autoClose = process.argv.includes("--auto-close");
 const preview = process.argv.includes("--preview");
-const refocus = process.argv.includes("--refocus");
+const cycle = process.argv.includes("--cycle-focus");
+const refocus = cycle || process.argv.includes("--refocus");
 const soak = process.argv.includes("--soak");
 assert(!(quick && soak), "soak requires full sampling");
 const scenarios = process.argv
@@ -40,6 +42,7 @@ const scenarios = process.argv
         "--preview",
         "--soak",
         "--refocus",
+        "--cycle-focus",
       ].includes(x),
   );
 if (refocus) {
@@ -75,6 +78,7 @@ if (evidence) {
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-tree-"));
 const app = path.join(temp, "Mochi.app"),
   meter = path.join(temp, "meter");
+const away = path.join(temp, "focus-away");
 const dist = path.join(app, "Contents/Resources/workspace/dist");
 const index = path.join(dist, "index.html");
 async function until(fn) {
@@ -463,12 +467,20 @@ async function scene(name) {
         "closed fixture received input before native window close",
       );
     }
+    let cycleExit;
     await wait(quick ? 3000 : name === "closed" ? 60000 : 30000);
     const samples = [],
       start = performance.now();
     for (let i = 0; i < (quick ? 2 : soak ? 600 : 60); i++) {
       await wait(Math.max(0, start + i * 1000 - performance.now()));
-      if (refocus && i === 20) run("open", app);
+      if (cycle && i === 10)
+        spawn(away, [String(desktop)], { stdio: "ignore" }).once(
+          "exit",
+          (code) => {
+            cycleExit = code;
+          },
+        );
+      if (refocus && !cycle && i === 20) run("open", app);
       const elapsed = performance.now() - start;
       assert(elapsed - i * 1000 < 1000, "missed sampling interval");
       const sample = read();
@@ -503,7 +515,17 @@ async function scene(name) {
     if (name !== "closed") {
       // Only after sampling: prove a real WebKit subscriber stayed reachable.
       // Hidden WebViews intentionally defer refresh until visibilitychange.
-      run("open", app);
+      if (cycle)
+        assert.equal(
+          cycleExit,
+          0,
+          {
+            2: "test app did not have focus at 10 seconds",
+            3: "accessory lost focus or test app exited",
+            4: "macOS declined to reactivate the test app",
+          }[cycleExit] ?? "focus driver failed",
+        );
+      else run("open", app);
       await wait(1200);
       await request(client, { action: "language", language: "en" });
       await until(
@@ -523,6 +545,11 @@ async function scene(name) {
         }),
       );
       if (!quick) {
+        if (cycle)
+          assert(
+            observedFocusCycle(trace.changes),
+            "missing controlled focus cycle",
+          );
         if (refocus)
           assert(
             trace.changes.some(
@@ -556,6 +583,17 @@ async function scene(name) {
   }
 }
 try {
+  if (cycle)
+    run(
+      "xcrun",
+      "clang",
+      "-fobjc-arc",
+      "tests/focus-away.m",
+      "-framework",
+      "AppKit",
+      "-o",
+      away,
+    );
   run("xcrun", "clang", "-Wall", "-Werror", "tests/tree-meter.c", "-o", meter);
   run("ditto", "-x", "-k", source, temp);
   run("codesign", "--verify", "--deep", "--strict", app);

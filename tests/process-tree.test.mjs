@@ -237,3 +237,15 @@ test("budget trace separates application and tree peaks and ignores later focus 
     treePeak: { ms: 0, precedingEvent: "scene", delayMs: 5 },
   });
 });
+
+import { observedFocusCycle } from "./process-tree.mjs";
+test("a focus cycle requires sustained blur and refocus at the driven times", () => {
+  const blur = { ms: 10200, kind: "blur", focused: false };
+  const focus = { ms: 20100, kind: "focus", focused: true };
+  assert(observedFocusCycle([blur, focus]));
+  assert(!observedFocusCycle([focus]));
+  assert(!observedFocusCycle([{ ...blur, ms: 200 }, focus]));
+  assert(!observedFocusCycle([blur, { ...focus, ms: 45000 }]));
+  assert(!observedFocusCycle([blur, { ...focus, ms: 15000 }, focus]));
+  assert(!observedFocusCycle([blur, { ...focus, focused: false }]));
+});
