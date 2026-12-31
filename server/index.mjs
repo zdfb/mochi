@@ -2,7 +2,7 @@ import { Socket } from "node:net";
 import { checkUpdate, openReleases } from "./updates.mjs";
 import { projectConfig } from "./project-config.mjs";
 import { fetchSkill } from "./skills.mjs";
-import { repairScope } from "./review.mjs";
+import { independentReviewers, repairScope } from "./review.mjs";
 import { coordination, setDependencies, syncBase } from "./coordination.mjs";
 import { limitAccess } from "../shared/capabilities.mjs";
 import {
@@ -973,12 +973,10 @@ export async function start(
         "\n" +
         text;
       check(
-        (r.roster?.team || p.team).filter(
-          (member) =>
-            !r.implementers?.includes(member.id) &&
-            !r.tasks.some(
-              (task) => (task === t ? data.owner : task.owner) === member.id,
-            ),
+        independentReviewers(
+          r.roster?.team || p.team,
+          r,
+          r.tasks.map((task) => (task === t ? { owner: data.owner } : task)),
         ).length >= 2,
         "需保留两位独立审查员",
       );

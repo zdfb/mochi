@@ -62,6 +62,19 @@ test("CLI failure categories discard untrusted error text", () => {
   assert.equal(callFailure(error), "rate-limit");
   assert.equal(callFailure(error, true), "timeout");
   assert.equal(callFailure(new Error(secret)), "unknown");
+  assert.equal(callFailure(new Error("审查格式无效")), "review-format");
+  assert.equal(
+    callFailure(
+      new Error("Unexpected token " + secret + ", is not valid JSON"),
+    ),
+    "parse",
+  );
+  assert.equal(
+    callFailure(
+      new Error("Expected property name or '}' in JSON at position 1"),
+    ),
+    "parse",
+  );
   assert.equal(
     callFailure(new Error("stream disconnected " + secret)),
     "transport",

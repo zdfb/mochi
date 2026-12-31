@@ -10,7 +10,7 @@ import {
 } from "../shared/capabilities.mjs";
 import { routeFailure, roster, staffing } from "./teams.mjs";
 import { remember, recall } from "./memory.mjs";
-import { recordReview, repairScope } from "./review.mjs";
+import { independentReviewers, recordReview, repairScope } from "./review.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -859,11 +859,7 @@ export function workflow(store, p, r, signal, call = invoke) {
     snapshot.team = structuredClone(team);
     const tasks = plan(artifacts(r)["tasks.md"], { ...p, team });
     check(
-      team.filter(
-        (member) =>
-          !r.implementers?.includes(member.id) &&
-          !tasks.some((task) => task.owner === member.id),
-      ).length >= 2,
+      independentReviewers(team, r, tasks).length >= 2,
       "请保留至少两名未参与历次实现的独立审查员",
     );
     let approvedCommit;
@@ -1291,17 +1287,12 @@ export function workflow(store, p, r, signal, call = invoke) {
     ];
     const guide = skill("code-review");
     const commits = await git(cwd(), "log", "--oneline", r.start + "..HEAD");
-    const used = new Set();
+    const available = new Set(independentReviewers(p.team, r));
     const results = await Promise.allSettled(
       axes.map(async ([axis, key, source]) => {
-        const reviewer = [key, ...p.team.map((a) => a.id)].find(
-          (k) =>
-            !r.implementers?.includes(k) &&
-            !r.tasks.some((t) => t.owner === k) &&
-            !used.has(k),
-        );
+        const reviewer = available.has(key) ? key : available.values().next().value;
         check(reviewer, "缺少独立审查员，请保留两位未参与实现的成员");
-        used.add(reviewer);
+        available.delete(reviewer);
         const rules =
           axis === "Standards"
             ? guide.split("### 3.")[1]?.split("**Spec sub-agent")[0]

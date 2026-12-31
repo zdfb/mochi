@@ -9,7 +9,8 @@ function repairOwner(room, failures) {
   for (const axis of failures) {
     const files = room.reviews[axis].files;
     if (Array.isArray(files))
-      for (const file of files) if (typeof file === "string") affected.add(file);
+      for (const file of files)
+        if (typeof file === "string") affected.add(file);
   }
   // Count each cited path once, attributing it to its latest writer.
   const scores = new Map();
@@ -62,4 +63,12 @@ export function recordReview(room) {
     logs: [],
   });
   return "repair";
+}
+
+export function independentReviewers(team, room, tasks = room.tasks) {
+  const excluded = new Set(room.implementers);
+  for (const task of tasks) excluded.add(task.owner);
+  return [...new Set(team.map(({ id }) => id))].filter(
+    (id) => !excluded.has(id),
+  );
 }

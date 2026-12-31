@@ -78,7 +78,15 @@ export function callFailure(error, timedOut = false, cancelled = false) {
     return "transport";
   if (/ENOENT/.test(message)) return "missing-file";
   if (/未返回|没有收到/.test(message)) return "empty";
-  if (error instanceof SyntaxError) return "parse";
+  // The workflow transports only the message, not the original SyntaxError.
+  if (message === "审查格式无效") return "review-format";
+  if (
+    error instanceof SyntaxError ||
+    /is not valid JSON|in JSON at position|Unexpected end of JSON input/.test(
+      message,
+    )
+  )
+    return "parse";
   if (error instanceof assert.AssertionError) return "assertion";
   return "unknown";
 }
