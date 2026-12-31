@@ -68,9 +68,11 @@ const Code = React.lazy(() => import("./Code"));
 function App({ resume }) {
   const [code, showCode] = useState(resume?.mode === "code"),
     dirty = useRef(false);
+  function canLeave() {
+    return !dirty.current || confirm(tr("离开会放弃尚未保存的代码修改，继续？"));
+  }
   function leave() {
-    if (dirty.current && !confirm(tr("离开会放弃尚未保存的代码修改，继续？")))
-      return false;
+    if (!canLeave()) return false;
     showCode(false);
     return true;
   }
@@ -578,7 +580,7 @@ function App({ resume }) {
             <button
               data-close-window
               onClick={() => {
-                if (leave()) requestAnimationFrame(closeWindow);
+                if (canLeave()) closeWindow();
               }}
             >
               <PanelBottomClose />

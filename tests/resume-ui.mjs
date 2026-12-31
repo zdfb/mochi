@@ -29,6 +29,11 @@ try {
   page.setDefaultTimeout(6000);
   const click = (text) => page.getByText(text, { exact: true }).last().click();
   const input = page.locator(".composer textarea");
+  await page.addInitScript(() => {
+    window.mochiCloseWindow = () => {
+      window.closeRequested = true;
+    };
+  });
   await page.goto(app.url);
   await click("second");
   await page.locator("main header").getByText("second room").waitFor();
@@ -46,6 +51,33 @@ try {
   await page.locator(".codeTabs").getByText("removed.txt").waitFor();
   await click("open.txt");
   await page.locator(".codeTabs .on").filter({ hasText: "open.txt" }).waitFor();
+  const closeWindow = page.getByRole("button", { name: "关闭窗口，后台继续" });
+  const lines = page.locator(".monaco-editor .view-lines");
+  await lines.click();
+  await page.keyboard.type("changed");
+  await lines
+    .getByText(/changed/)
+    .first()
+    .waitFor();
+  let cancelled = false;
+  page.once("dialog", async (dialog) => {
+    cancelled = true;
+    await dialog.dismiss();
+  });
+  await closeWindow.click();
+  assert(cancelled);
+  assert(!(await page.evaluate(() => window.closeRequested)));
+  await lines
+    .getByText(/changed/)
+    .first()
+    .waitFor();
+  page.once("dialog", (dialog) => dialog.accept());
+  await closeWindow.click();
+  await page.waitForFunction(() => window.closeRequested);
+  assert(
+    await lines.isVisible(),
+    "closing must not persist a switch back to chat",
+  );
   const original = app.url;
   await page.goto("about:blank");
   app.stop();
