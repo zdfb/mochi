@@ -48,6 +48,7 @@ import {
   Search,
   Flower2,
   ArrowLeft,
+  PanelBottomClose,
   BookOpen,
   Users,
 } from "lucide-react";
@@ -85,6 +86,7 @@ function App({ resume }) {
     [error, warn] = useState(""),
     [mobile, toggle] = useState(false),
     [focusMode, focus] = useState(false);
+  const closeWindow = (window as Window & { mochiCloseWindow?: () => void }).mochiCloseWindow;
   const settings = db.appearance || defaults;
   const minimal = settings.events === "minimal";
   const dark = useAppearance(settings);
@@ -572,6 +574,17 @@ function App({ resume }) {
             <Settings2 />
             {tr("项目设置 ")}
           </button>
+          {closeWindow && (
+            <button
+              data-close-window
+              onClick={() => {
+                if (leave()) requestAnimationFrame(closeWindow);
+              }}
+            >
+              <PanelBottomClose />
+              {tr("关闭窗口，后台继续")}
+            </button>
+          )}
           <div className="local">
             <i className="dot" />
             {tr(" 本地工作空间 ")}

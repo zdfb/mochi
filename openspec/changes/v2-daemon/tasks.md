@@ -15,3 +15,4 @@
 - npm run test:lifecycle 通过冷启动收件箱、已打开窗口的菜单事件、跨窗口同步和断开 60 秒后退出。Apple Silicon Tauri 调试构建和 npm run test:windows 通过。隔离的 Tauri 实例点击“发送测试通知”显示 macOS 提交成功，未观察到系统横幅。当前自动化只能访问应用窗口和应用菜单，状态栏图标点击、关闭主窗口后从图标重新进入收件箱和系统横幅仍需实机验收。
 - Q59 新增阻塞审查报告触发人工处理提醒，即使仍处于 review 阶段也可触发。tests/daemon.test.mjs 覆盖不重复提醒与勿扰。系统横幅仍需实机确认。
 - Q59 原生交互验收完成。用户在 Apple Silicon macOS 的 85d6773 预览包上确认，关闭主窗口后从菜单栏打开收件箱、发送测试通知并观察系统横幅、开启勿扰再恢复，三项均符合预期。此确认仅覆盖上述操作。默认仅关键事项及重复消息抑制由 tests/daemon.test.mjs 验证。
+- Q59、Q60 桌面端提供「关闭窗口，后台继续」，仅关闭发起请求的窗口，复用未保存代码离开确认。tests/daemon-ui.mjs 验证浏览器中隐藏、桌面入口触发及后台生命周期。tests/desktop-memory.mjs 的 --tray-close 使用同一按钮，并要求 WebContent 退出、桌面进程持续存活。

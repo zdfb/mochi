@@ -22,6 +22,7 @@ const runs = [];
 const source = path.resolve(process.argv[2], zipName);
 const quick = process.argv.includes("--smoke");
 const workspace = process.argv.includes("--workspace");
+const trayClose = process.argv.includes("--tray-close");
 const autoClose = process.argv.includes("--auto-close");
 const preview = process.argv.includes("--preview");
 const refocus = process.argv.includes("--refocus");
@@ -35,6 +36,7 @@ const scenarios = process.argv
         "--smoke",
         "--workspace",
         "--auto-close",
+        "--tray-close",
         "--preview",
         "--soak",
         "--refocus",
@@ -46,6 +48,7 @@ if (refocus) {
 }
 if (preview) assert.deepEqual(scenarios, ["editor"]);
 if (soak) assert.deepEqual(scenarios, ["chat"]);
+if (trayClose) assert(!autoClose && scenarios.includes("closed"));
 if (autoClose) {
   assert(workspace, "automatic close requires a workspace build");
   assert.deepEqual(scenarios, ["closed"]);
@@ -82,7 +85,7 @@ async function until(fn) {
   }
   throw Error("scene timed out");
 }
-function driver(target, id) {
+function driver(target, id, closeToTray) {
   const api = async (data) =>
     (
       await fetch("/api", {
@@ -261,6 +264,10 @@ function driver(target, id) {
       }
     }
     if (target !== "closed") observeScene();
+    const closeButton =
+      target === "closed" && closeToTray
+        ? await ready(() => document.querySelector("button[data-close-window]"))
+        : null;
     await api({
       action: "workspaceView",
       kind: "draft",
@@ -268,6 +275,10 @@ function driver(target, id) {
       thread: "meter",
       value: "ready",
     });
+    if (closeButton) {
+      await delay(3000);
+      closeButton.click();
+    }
   }
   start().catch((e) =>
     api({
@@ -327,6 +338,8 @@ async function scene(name) {
       JSON.stringify(name) +
       "," +
       JSON.stringify(id) +
+      "," +
+      JSON.stringify(trayClose) +
       ")",
   );
   if (name === "closed")
@@ -434,9 +447,16 @@ async function scene(name) {
         await until(() => fs.existsSync(path.join(home, "close-sent")));
         await until(() => fs.existsSync(path.join(home, "window-destroyed")));
         console.log("Native window destruction confirmed");
+      } else if (trayClose) {
+        console.log("Waiting for the desktop close-to-menu-bar action");
       } else
         console.log("Close the isolated test window within 5 minutes:", app);
-      for (let n = 0; n < 600 && read().parts.WebContent; n++) await wait(500);
+      for (
+        let n = 0;
+        n < (trayClose ? 60 : 600) && read().parts.WebContent;
+        n++
+      )
+        await wait(500);
       assert(!read().parts.WebContent, "could not confirm WebContent exit");
       assert(
         !fs.existsSync(path.join(home, "visibility.json")),
@@ -472,6 +492,7 @@ async function scene(name) {
         name,
         quick,
         autoClose,
+        trayClose,
         count: samples.length,
         ...stats,
         partsAtPeak: peak.parts,

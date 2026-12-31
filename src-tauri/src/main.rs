@@ -36,6 +36,8 @@ fn build_window(
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let owner = app.clone();
+    let close_owner = app.clone();
+    let close_label = label.to_owned();
     let source = url.clone();
     WebviewWindowBuilder::new(app, label, WebviewUrl::External(url.clone()))
         .on_new_window(move |next, _| {
@@ -78,7 +80,26 @@ fn build_window(
                     .update(title == "Mochi · Development team");
             }
         })
-        .on_navigation(move |next| next.origin() == url.origin())
+        .initialization_script(
+            "window.mochiCloseWindow = () => location.assign('/__mochi/close-window')",
+        )
+        .on_navigation(move |next| {
+            if next.origin() != url.origin() {
+                return false;
+            }
+            if next.path() != "/__mochi/close-window" {
+                return true;
+            }
+            // Only the initiating WebView can request its own native close.
+            if let Some(window) = close_owner.get_webview_window(&close_label) {
+                let _ = close_owner.run_on_main_thread(move || {
+                    if window.close().is_err() {
+                        eprintln!("Could not close Mochi window");
+                    }
+                });
+            }
+            false
+        })
         .build()?;
     Ok(())
 }

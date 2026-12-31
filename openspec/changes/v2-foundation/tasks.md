@@ -74,3 +74,4 @@
 - Q64 在 236f2fa 交付 Apple Silicon 本地预览 .app、DMG、ZIP 和 SHA256SUMS。tests/preview-macos.mjs 校验、签名验证、镜像挂载、解压启动、守护进程认证通过。macOS 输出 sandbox_extension_issue_file_to_process 警告，隔离启动检查通过。临时签名，未公证。全量发布验收另见 Q68。
 - Q70 236f2fa 安装包焦点复测 60 次中 7 次超标，峰值 205.21 MB。新增 budgetTrace 分开定位应用与完整树峰值，原始记录回放与手工核对一致。详见 docs/memory-macos.md，仍未通过。
 - Q70 tests/history-ui.mjs 验证无变化时恢复可见不重复请求状态，隐藏期间收到刷新后恢复只补读一次。前台峰值仍待优化。
+- Q70 在 58aafd7 ZIP 的工作区副本中，使用生产版桌面二进制和 --tray-close 触发原生关窗。WebContent 退出后等待 60 秒，再采集 60 次，应用及完整树 P95 44.19 MB、峰值 44.22 MB。正式验收仍要求来源提交与 ZIP 对应。

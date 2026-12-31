@@ -19,6 +19,16 @@ try {
   assert.equal(new URL(page.url()).hash, "");
   await page.keyboard.press("Escape");
   await settings.waitFor({ state: "hidden" });
+  const closeWindow = page.getByRole("button", { name: "关闭窗口，后台继续" });
+  assert.equal(await closeWindow.count(), 0);
+  await page.addInitScript(() => {
+    window.mochiCloseWindow = () => {
+      window.closedByMochi = true;
+    };
+  });
+  await page.reload();
+  await closeWindow.click();
+  await page.waitForFunction(() => window.closedByMochi);
   await page.evaluate(() => window.dispatchEvent(new Event("mochi-inbox")));
   await settings.waitFor();
   const other = await browser.newPage();

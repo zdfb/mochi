@@ -1,4 +1,5 @@
 const english: Record<string, string> = {
+  "关闭窗口，后台继续": "Close to menu bar",
   "终端已退出，重新打开终端可启动新会话。": "Shell exited. Reopen the terminal to start another session.",
   "参数需要 JSON 字符串数组":"Enter arguments as a JSON array of strings",
   "仅绑定可信程序。扩展拥有本机用户权限，可读写文件和访问网络。":"Only bind trusted programs. Extensions run as your user and can access files and the network.",
