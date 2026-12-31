@@ -79,7 +79,7 @@ try {
     .locator("article")
     .filter({ hasText: "生成数字方案" })
     .first();
-  await answer.locator("summary").click();
+  await answer.getByRole("button", { name: /消息操作/ }).click();
   await answer.getByRole("button", { name: "固定", exact: true }).click();
   await answer.getByRole("button", { name: "取消固定" }).waitFor();
   await answer.getByRole("button", { name: "引用" }).click();
@@ -92,14 +92,14 @@ try {
     .locator("article")
     .filter({ hasText: "生成数字方案" })
     .nth(1);
-  await second.locator("summary").click();
+  await second.getByRole("button", { name: /消息操作/ }).click();
   assert.match(await second.innerText(), /Pando/);
   await second.getByRole("button", { name: "重试", exact: true }).click();
   const third = page
     .locator("article")
     .filter({ hasText: "生成数字方案" })
     .nth(2);
-  await third.locator("summary").click();
+  await third.getByRole("button", { name: /消息操作/ }).click();
   assert.match(await third.innerText(), /Pando/);
   assert.equal(
     await page
@@ -210,7 +210,10 @@ try {
     .getByText("任务讨论")
     .click();
   await page.locator("article.located").filter({ hasText: "已集成" }).waitFor();
-  await page.locator("article.located summary").click();
+  await page
+    .locator("article.located")
+    .getByRole("button", { name: /消息操作/ })
+    .click();
   await click("回传到频道");
   await page
     .locator("article.located")
@@ -256,7 +259,7 @@ try {
     .waitFor();
   assert.equal(read(root, "number.cjs"), "module.exports=1");
   const source = page.locator("article.located");
-  await source.locator("summary").click();
+  await source.getByRole("button", { name: /消息操作/ }).click();
   await source.getByRole("button", { name: "消息快照" }).click();
   await page.getByLabel("number.cjs", { exact: true }).check();
   await click("预览恢复差异");

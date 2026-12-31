@@ -48,15 +48,17 @@ export function MessageTools({
 }) {
   const [expanded, set] = useState(false);
   return (
-    <details
-      className="message-tools"
-      onToggle={(e) => set(e.currentTarget.open)}
-    >
-      <summary>
+    <>
+      <button
+        type="button"
+        className="message-tools"
+        aria-expanded={expanded}
+        onClick={() => set((open) => !open)}
+      >
         {pinned ? tr("已固定 · ") : ""}
         {tr("消息操作 ")}
-      </summary>
-      {expanded && children()}
-    </details>
+      </button>
+      {expanded && <div className="message-actions">{children()}</div>}
+    </>
   );
 }

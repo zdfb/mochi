@@ -569,6 +569,7 @@ pre {
   word-break: break-word;
 }
 details,
+.message-tools,
 .item {
   margin: 6px 0;
   border-bottom: 1px solid var(--line);
@@ -576,6 +577,23 @@ details,
 }
 summary {
   cursor: pointer;
+}
+.message-tools {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-radius: 0;
+}
+.message-tools::before {
+  content: "";
+  display: inline-block;
+  margin-right: 0.5em;
+  border: 0.36em solid transparent;
+  border-left-color: currentColor;
+}
+.message-tools[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+  transform-origin: 25% 50%;
 }
 .item {
   display: block;

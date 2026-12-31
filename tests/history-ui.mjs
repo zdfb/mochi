@@ -126,12 +126,18 @@ try {
   );
   await page.locator("#message-m9999").scrollIntoViewIfNeeded();
   await page.locator("#message-m9999 .avatar svg.face").waitFor();
-  assert.equal(await page.locator(".message-tools button").count(), 0);
+  assert.equal(await page.locator(".message-actions button").count(), 0);
   const last = page.locator("#message-m9999 .message-tools");
-  await last.locator("summary").click();
-  await last.getByText("引用", { exact: true }).waitFor();
-  await last.locator("summary").click();
-  await last.locator("button").first().waitFor({ state: "detached" });
+  assert.equal(await last.getAttribute("aria-expanded"), "false");
+  await last.press("Enter");
+  assert.equal(await last.getAttribute("aria-expanded"), "true");
+  const quote = page
+    .locator("#message-m9999")
+    .getByText("引用", { exact: true });
+  await quote.waitFor();
+  await last.press("Space");
+  await quote.waitFor({ state: "detached" });
+  assert.equal(await last.getAttribute("aria-expanded"), "false");
   const bytes = await page.evaluate(() =>
     performance
       .getEntriesByType("resource")
