@@ -54,8 +54,14 @@ try {
   });
   await page.goto(app.url);
   await page.locator("#message-m9999").waitFor();
-  assert.equal(await page.locator("#message-m9999 time").textContent(), "00:07");
-  assert.equal(await page.locator("#message-m9998 time").textContent(), "23:59");
+  assert.equal(
+    await page.locator("#message-m9999 time").textContent(),
+    "00:07",
+  );
+  assert.equal(
+    await page.locator("#message-m9998 time").textContent(),
+    "23:59",
+  );
   const reveal = () =>
     page.evaluate(() => {
       delete document.hidden;
@@ -98,6 +104,16 @@ try {
   await page.locator("#message-m9999 .avatar svg.face").waitFor();
   assert.equal(await page.locator(".feed .avatar").count(), 40);
   assert((await portraits.count()) < 10);
+  const reply = page.locator("#message-m9999 .reply");
+  assert.equal(await page.locator(".feed .reply svg").count(), 0);
+  await reply.focus();
+  await page.waitForFunction(
+    () => getComputedStyle(document.activeElement).opacity === "1",
+  );
+  assert.equal(
+    await reply.evaluate((el) => getComputedStyle(el, "::before").width),
+    "18px",
+  );
   const height = await page.locator(".feed").evaluate((el) => el.scrollHeight);
   await page.locator("#message-m9921").scrollIntoViewIfNeeded();
   await page.locator("#message-m9921 .avatar svg.face").waitFor();
@@ -133,6 +149,11 @@ try {
     .waitFor();
   await page.getByText("回到最新").click();
   await page.locator("#message-m9999").waitFor();
+  await reply.press("Enter");
+  await page.getByText("返回频道").waitFor();
+  await page.locator("#message-m9999").waitFor();
+  await page.getByText("返回频道").click();
+  await reply.waitFor();
   await page.keyboard.press("Meta+k");
   await page.getByPlaceholder("搜索所有项目中的消息").fill("buried");
   await page.locator("section .item").click();

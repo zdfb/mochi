@@ -23,7 +23,6 @@ import {
   Inbox,
   House,
   PanelRight,
-  MessageCircle,
   AtSign,
   ArrowUp,
   Square,
@@ -864,7 +863,9 @@ function App({ resume }) {
                           {tr(m.conclusion ? "查看原讨论" : "任务讨论")}
                         </button>
                       )}
-                      <AttachmentList files={m.attachments} act={act} />
+                      {!!m.attachments?.length && (
+                        <AttachmentList files={m.attachments} act={act} />
+                      )}
                       {!m.pending && (
                         <MessageTools pinned={m.pinned}>
                           {() => (
@@ -1012,7 +1013,6 @@ function App({ resume }) {
                           className={"reply " + (n ? "visible" : "")}
                           onClick={() => reply(m.id)}
                         >
-                          <MessageCircle />
                           {n || tr("回复")}
                         </button>
                       )}

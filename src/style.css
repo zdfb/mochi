@@ -441,6 +441,13 @@ time {
   border: 1px solid var(--line);
   font-size: 12px;
 }
+.reply::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: url("./reply.svg") center / contain no-repeat;
+}
 article:hover .reply,
 .reply.visible,
 .reply:focus {
