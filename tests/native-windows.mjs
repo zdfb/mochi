@@ -1,4 +1,5 @@
 import { store, project } from "../server/runtime.mjs";
+import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -37,14 +38,40 @@ try {
   fs.writeFileSync(
     path.join(home, "dist/assets/native-test.js"),
     `
+const signal=async (value)=> (await fetch("/api",{
+  method:"POST", headers:{"x-mochi":sessionStorage.getItem("mochi")},
+  body:JSON.stringify({action:"workspaceView",kind:"draft",room:"${room}",thread:"test",value})
+})).json()
 const watch=setInterval(async()=>{
-const heading=document.querySelector("main header strong")?.textContent
-const button=document.querySelector('[title="在独立窗口打开 beta"]')
-if(!heading||!button)return
-clearInterval(watch)
-const value=heading==="beta room"?"opened":"attempted"
-await fetch("/api",{method:"POST",headers:{"x-mochi":sessionStorage.getItem("mochi")},body:JSON.stringify({action:"workspaceView",kind:"draft",room:"${room}",thread:"test",value})})
-if(value==="attempted")button.click()
+  const heading=document.querySelector("main header strong")?.textContent
+  const button=document.querySelector('[title="在独立窗口打开 beta"]')
+  const input=document.querySelector(".composer textarea")
+  if(!heading||!button||!input)return
+  clearInterval(watch)
+  const previous=await signal()
+  const marker="mochi-window-${room}"
+  if(localStorage.getItem(marker)) {
+    localStorage.removeItem(marker)
+    await signal("shared-storage")
+    return
+  }
+  localStorage.setItem(marker,"present")
+  if(heading!=="beta room") {
+    button.click()
+    return
+  }
+  if(previous==="opened") {
+    const timer=setInterval(()=>{
+      if(input.value==="draft after restart") {
+        clearInterval(timer)
+        signal("restored")
+      }
+    },100)
+    return
+  }
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(input,"draft after restart")
+  input.dispatchEvent(new Event("input",{bubbles:true}))
+  await signal("opened")
 },100)`,
   );
   const { start } = await import(path.join(home, "server/index.mjs"));
@@ -55,28 +82,50 @@ if(value==="attempted")button.click()
     JSON.stringify({ url: app.url, token, pid: process.pid }),
     { mode: 0o600 },
   );
-  child = spawn("src-tauri/target/debug/mochi", [], {
-    env: { ...process.env, MOCHI_HOME: home },
-    stdio: "inherit",
-  });
-  let value;
-  for (let i = 0; i < 60 && value !== "opened"; i++) {
-    await delay(200);
-    value = await (
-      await fetch(app.url + "/api", {
-        method: "POST",
-        headers: { "x-mochi": token },
-        body: JSON.stringify({
-          action: "workspaceView",
-          kind: "draft",
-          room,
-          thread: "test",
-        }),
-      })
-    ).json();
+  const env = { ...process.env, MOCHI_HOME: home };
+  delete env.MOCHI_LEGACY_WEB_STORAGE;
+  const launch = (legacy = false) =>
+    spawn("src-tauri/target/debug/mochi", [], {
+      env: legacy ? { ...env, MOCHI_LEGACY_WEB_STORAGE: "1" } : env,
+      stdio: "inherit",
+    });
+  async function waitForDraft(thread, expected) {
+    let value;
+    for (let i = 0; i < 60; i++) {
+      await delay(200);
+      value = await (
+        await fetch(app.url + "/api", {
+          method: "POST",
+          headers: { "x-mochi": token },
+          body: JSON.stringify({
+            action: "workspaceView",
+            kind: "draft",
+            room,
+            thread,
+          }),
+        })
+      ).json();
+      if (value === expected || value === "shared-storage") break;
+    }
+    assert.equal(value, expected);
   }
-  assert.equal(value, "opened");
-  console.log("Native secondary window rendered the authenticated beta room");
+  child = launch();
+  await waitForDraft("test", "opened");
+  await waitForDraft("", "draft after restart");
+  async function stop() {
+    const stopped = once(child, "exit");
+    child.kill();
+    await stopped;
+  }
+  await stop();
+  child = launch();
+  await waitForDraft("test", "restored");
+  await stop();
+  child = launch(true);
+  await waitForDraft("test", "shared-storage");
+  console.log(
+    "Isolated native windows authenticate and restore the saved draft after restart",
+  );
 } finally {
   child?.kill();
   app?.stop();

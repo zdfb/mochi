@@ -71,6 +71,8 @@ fn build_window(
             tauri::webview::NewWindowResponse::Deny
         })
         .title("Mochi")
+        // Drafts and navigation live in SQLite. Opt in only to import legacy localStorage.
+        .incognito(std::env::var("MOCHI_LEGACY_WEB_STORAGE").as_deref() != Ok("1"))
         .inner_size(1320., 860.)
         .min_inner_size(720., 540.)
         .on_document_title_changed(|window, title| {
