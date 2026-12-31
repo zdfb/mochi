@@ -1,1 +1,1 @@
-{"productName":"Mochi","identifier":"local.mochi.desktop","version":"2.0.0","build":{"frontendDist":"../dist"},"app":{"windows":[]}}
+{"productName":"Mochi","identifier":"local.mochi.desktop","version":"2.0.0","build":{"frontendDist":[]},"bundle":{"icon":["gen/tray.png"]},"app":{"windows":[]}}

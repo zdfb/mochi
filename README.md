@@ -4,8 +4,8 @@
 
 ## 开始工作
 
-1. 打开 `release/Mochi-darwin-arm64/Mochi.app`，或按下文从源码启动。桌面包为本机构建版本，未做 Apple 公证。
-2. 导入**已有至少一次提交的可信 Git 仓库根目录**。变更从当前 HEAD 创建，未提交内容不会自动带入。
+1. 打开 DMG 或解压 ZIP 中的 Mochi.app，或按下文从源码启动。桌面包为本机构建版本，未做 Apple 公证。
+2. 按 ⌘O 打开可信本地文件夹。进入隔离工作树实施前需要 Git 基线。初始化向导可创建空提交，请检查并提交需要带入工作树的文件。
 3. 打开项目设置，选择每位成员使用的 CLI，填写初始化命令和验证命令。例如 Node 项目可以使用 `npm ci` 与 `npm test`。初始化会在每个工作树中执行，必须可重复。验证命令必须能自行结束，成功返回 0，测试失败返回非零。
 4. 在项目大厅发消息或点击「发起需求」。普通消息用于讨论，不自动启动实施。大厅发起会新建频道，其他空闲频道发起会直接绑定该频道。
 5. 按轮回答问卷。确认需求后生成提案，在「规格」面板检查 proposal、design、tasks、specs 和项目根目录的 STANDARDS.md。缺少编码规范时在下拉框选择 STANDARDS.md，填写后保存。审核通过后按「批准实施」，再按「执行任务并审查」。
@@ -16,12 +16,12 @@
 - 负责人协调模式默认由 Momo 回复。使用 @名字 指定成员，回复中提及其他成员可以继续交接，每位成员每轮最多响应一次。
 - 仅提及模式下，不带 @ 的消息作为工作笔记保存。圆桌讨论或 @all 会调用整队，再调用负责人总结。私聊只调用所选成员。
 - 每个频道默认限制 60 次调用。该限制按调用次数计算，不等同于供应商计费或 Token 上限。项目设置可以调整并发、额度和项目知识。
-- 右侧工具栏依次提供成员、任务、规格、文件、Diff 和单次 shell 命令。终端不保持 shell 会话。长任务期间可以在其他频道交流。
+- 右侧工具栏依次提供成员、任务、规格、文件、Diff 和终端。长任务期间可以在其他频道交流。
 - ⌘K 搜索，Enter 发送，Shift+Enter 换行，Esc 关闭弹窗。侧栏支持深色主题。
 
 ## 本机依赖
 
-使用 Node.js 26、Git 和已配置的 Git 作者信息。桌面包内含 OpenSpec 1.14.3、Pi 1.12.0 的 JS 入口，仍需系统 Node.js。Claude、Codex、DSH 复用本机 CLI 与登录状态。检测到程序文件不代表已登录或有余额。若从 Finder 启动未找到自定义位置的工具，可从配置好 PATH 的终端启动。
+源码开发使用 Node.js 26。桌面包内含 Node.js、OpenSpec 和 Pi。使用 Git 工作树前请安装 Git 并配置作者信息。Claude、Codex、DSH 复用本机 CLI 与登录状态。检测到程序文件不代表已登录或有余额。若从 Finder 启动未找到自定义位置的工具，可从配置好 PATH 的终端启动。
 
 | 成员 | 默认适配器 | 使用前检查 |
 | --- | --- | --- |
@@ -30,7 +30,7 @@
 | Dudu | DeepSeek Harness | `dsh --profile headless --help`，配置相应提供商 |
 | Pip | Pi | 在源码目录运行 `npx --no-install pi` 配置模型与凭据 |
 
-可以在项目设置把多名成员绑定到同一个可用 CLI。团队成员身份与提供商分离，审查会使用不同成员、不同调用和隔离上下文。当前采用按次启动的 CLI，按项目知识和最近讨论重建上下文。聊天不是供应商原生持久会话。
+可以在项目设置把多名成员绑定到同一个可用 CLI。团队成员身份与提供商分离，审查会使用不同成员、不同调用和隔离上下文。Codex、Claude Code 和 Pi 在原生会话可用时续接。DSH 通过 headless CLI 和摘要重建上下文。续接状态见聊天消息。
 
 技能从本机 ~/.codex/skills、Claude 的 mattpocock-skills 插件缓存和 ~/.claude/skills 查找。项目设置展示可用状态。平台读取相关 Markdown 指令并自行管理问卷、测试与两个审查轴；未安装时用内置提示。OpenSpec 通过 CLI 获取提案和 Apply 指令，执行校验及归档。
 
@@ -65,7 +65,7 @@ npm start
 
 打开 npm start 输出的本机链接。链接含临时凭证，请勿分享。使用 `npm run mochi -- status` 查看后台状态。收件箱可设置勿扰和空闲自动退出。关闭窗口默认保留任务，不启用开机启动。Tauri 开发入口为 `npm run desktop`，需要 Rust 和 Cargo。
 
-旧版 Electron 开发入口为 `npm run desktop:legacy`。如 Electron 二进制尚未下载，执行 `node node_modules/electron/install.js`。打包运行 `npm run package`。使用已有的官方 Electron ZIP 时可以传入 `-- --electron-zip-dir=/absolute/path`。
+旧版 Electron 开发入口为 `npm run desktop:legacy`。如 Electron 二进制尚未下载，执行 `node node_modules/electron/install.js`。旧版打包运行 `npm run package:legacy`。使用已有的官方 Electron ZIP 时可以传入 `-- --electron-zip-dir=/absolute/path`。
 
 ## 验证
 
