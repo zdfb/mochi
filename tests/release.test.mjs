@@ -200,3 +200,77 @@ test("release requires readable local evidence and complete passing memory sampl
   fs.symlinkSync(import.meta.filename, file);
   assert(missing("archive"));
 });
+
+test("release independently checks packaged chat focus and sustained memory traces", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-trace-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const zipSHA256 = "b".repeat(64);
+  fs.writeFileSync(
+    path.join(dir, "sums.txt"),
+    zipSHA256 + "  Mochi-2.0-preview-arm64.zip\n",
+  );
+  for (const [key, count] of [
+    ["memory-focus", 60],
+    ["memory-soak", 600],
+  ]) {
+    const row = { commit: sha, ok: true, evidence: "record.json" };
+    const report = { checksums: { ...row, evidence: "sums.txt" }, [key]: row };
+    const missing = () => missingEvidence(report, sha, dir).includes(key);
+    assert(missing());
+    const state = {
+      visible: true,
+      focused: false,
+      scene: "chat",
+      overlay: false,
+    };
+    const events = [{ ...state, at: 0, kind: "scene" }];
+    const samples = Array.from({ length: count }, (_, i) => ({
+      at: i * 1000,
+      application: 100,
+      total: 100,
+      external: 0,
+    }));
+    const run = { name: "chat", samples, events };
+    const data = {
+      commit: sha,
+      packageCommit: sha,
+      zipSHA256,
+      exit: 0,
+      runs: [run],
+    };
+    function fails(extra = {}) {
+      fs.writeFileSync(
+        path.join(dir, row.evidence),
+        JSON.stringify({ ...data, ...extra }),
+      );
+      return missing();
+    }
+    if (key === "memory-focus") {
+      assert(fails());
+      events.push({ ...state, at: 20100, kind: "focus", focused: true });
+      assert(fails({ cycle: true }));
+      events[0].focused = true;
+      assert(fails());
+      events.splice(1, 0, { ...state, at: 10100, kind: "blur" });
+      assert(!fails({ cycle: true }));
+    }
+    assert(!fails());
+    assert(fails({ zipSHA256: "c".repeat(64) }));
+    assert(fails({ packageCommit: "d".repeat(40) }));
+    assert(fails({ exit: 1 }));
+    assert(fails({ runs: [{ ...run, samples: samples.slice(1) }] }));
+    for (const invalid of [
+      { visible: false },
+      { kind: "keydown" },
+      { scene: "editor" },
+      { overlay: true },
+    ]) {
+      events.push({ ...state, at: 40001, kind: "scene", ...invalid });
+      assert(fails());
+      events.pop();
+    }
+    samples.at(-1).application = samples.at(-1).total = 180000001;
+    assert(fails());
+    fs.unlinkSync(path.join(dir, row.evidence));
+  }
+});

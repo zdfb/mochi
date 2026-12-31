@@ -175,7 +175,8 @@ export function budgetTrace(samples, changes, budgetBytes) {
     return { ms, precedingEvent: event.kind, delayMs: ms - event.ms };
   }
   return {
-    overBudgetSamples: samples.filter((s) => s.application > budgetBytes).length,
+    overBudgetSamples: samples.filter((s) => s.application > budgetBytes)
+      .length,
     applicationPeak: peak("application"),
     treePeak: peak("total"),
   };
@@ -188,4 +189,16 @@ export function observedFocusCycle(changes) {
   if (blur < 0) return false;
   const next = changes.slice(blur + 1).find((e) => e.focused);
   return next?.kind === "focus" && next.ms >= 19900 && next.ms < 23000;
+}
+
+export function observedRefocus(changes) {
+  return changes.some(
+    (event, i) =>
+      i > 0 &&
+      !changes[i - 1].focused &&
+      event.focused &&
+      event.kind === "focus" &&
+      event.ms >= 19000 &&
+      event.ms < 59000,
+  );
 }

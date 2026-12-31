@@ -1,4 +1,9 @@
 import { zipName } from "../shared/mochi-version.mjs";
+import {
+  sceneTrace,
+  observedFocusCycle,
+  observedRefocus,
+} from "../tests/process-tree.mjs";
 import { budgets } from "../shared/memory-budgets.mjs";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -77,9 +82,13 @@ function evidenceText(dir, name) {
     return "";
   }
 }
-function verifiedMemory(text, sha, checksums) {
+const memoryKeys = ["memory", "memory-focus", "memory-soak"];
+function verifiedMemory(text, sha, checksums, key) {
   try {
-    const { commit, packageCommit, zipSHA256, exit, runs } = JSON.parse(text);
+    const { commit, packageCommit, zipSHA256, exit, runs, cycle } =
+      JSON.parse(text);
+    const expected = key === "memory" ? budgets : { chat: budgets.chat };
+    const count = key === "memory-soak" ? 600 : 60;
     const matches = checksums
       .split(/\r?\n/)
       .filter((line) => line.endsWith("  " + zipName));
@@ -95,14 +104,22 @@ function verifiedMemory(text, sha, checksums) {
       commit !== sha ||
       exit !== 0 ||
       !Array.isArray(runs) ||
-      runs.length !== Object.keys(budgets).length
+      runs.length !== Object.keys(expected).length
     )
       return false;
-    return Object.entries(budgets).every(([name, mb]) => {
-      const samples = runs.find((run) => run.name === name)?.samples;
+    return Object.entries(expected).every(([name, mb]) => {
+      const { samples, events } = runs.find((run) => run.name === name);
+      if (key !== "memory") {
+        const trace = sceneTrace(samples, events, name);
+        if (!trace.visibleThroughout || !trace.idle) return false;
+        if (key === "memory-focus") {
+          if (cycle && !observedFocusCycle(trace.changes)) return false;
+          if (!observedRefocus(trace.changes)) return false;
+        }
+      }
       return (
         Array.isArray(samples) &&
-        samples.length === 60 &&
+        samples.length === count &&
         samples.every(
           ({ at, application, total, external }, i) =>
             [at, application, total, external].every(Number.isSafeInteger) &&
@@ -160,7 +177,7 @@ export function missingEvidence(report, sha, dir) {
     "pi",
     "dsh",
     "macos-arm64",
-    "memory",
+    ...memoryKeys,
     "tests",
     "build",
     "openspec",
@@ -182,11 +199,12 @@ export function missingEvidence(report, sha, dir) {
         row.commit !== sha ||
         row.ok !== true ||
         !text ||
-        (key === "memory" &&
+        (memoryKeys.includes(key) &&
           !verifiedMemory(
             text,
             sha,
             evidenceText(dir, report.checksums?.evidence),
+            key,
           ))
       )
         missing.push(key);

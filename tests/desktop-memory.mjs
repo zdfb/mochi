@@ -13,6 +13,7 @@ import {
   summarize,
   sceneTrace,
   observedFocusCycle,
+  observedRefocus,
   budgetTrace,
   closedSnapshot,
 } from "./process-tree.mjs";
@@ -72,8 +73,9 @@ const digestZip = () => run("shasum", "-a", "256", source).split(" ")[0];
 const zipSHA256 = digestZip();
 let packageCommit;
 if (evidence) {
-  assert(!workspace && !quick && !preview && !refocus && !soak);
-  assert.deepEqual([...scenarios].sort(), Object.keys(budgets).sort());
+  assert(!workspace && !quick && !preview);
+  if (!refocus && !soak)
+    assert.deepEqual([...scenarios].sort(), Object.keys(budgets).sort());
 }
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-tree-"));
 const app = path.join(temp, "Mochi.app"),
@@ -512,6 +514,7 @@ async function scene(name) {
         budgetMB: budgets[name],
       }),
     );
+    let events;
     if (name !== "closed") {
       // Only after sampling: prove a real WebKit subscriber stayed reachable.
       // Hidden WebViews intentionally defer refresh until visibilitychange.
@@ -532,11 +535,8 @@ async function scene(name) {
         async () =>
           (await request(client, { action: "state" })).notifications === "all",
       );
-      const trace = sceneTrace(
-        samples,
-        JSON.parse(fs.readFileSync(path.join(home, "visibility.json"))),
-        name,
-      );
+      events = JSON.parse(fs.readFileSync(path.join(home, "visibility.json")));
+      const trace = sceneTrace(samples, events, name);
       console.log(
         name + " WebKit received external change after sampling",
         JSON.stringify({
@@ -552,17 +552,14 @@ async function scene(name) {
           );
         if (refocus)
           assert(
-            trace.changes.some(
-              (event) =>
-                event.kind === "focus" && event.ms >= 19000 && event.ms < 59000,
-            ),
+            observedRefocus(trace.changes),
             "no focus transition observed",
           );
         assert(trace.visibleThroughout, "window was hidden during sampling");
         assert(trace.idle, "scene changed or received input while sampling");
       }
     }
-    if (evidence) runs.push({ name, samples });
+    if (evidence) runs.push({ name, samples, events });
     if (!quick && stats.application.peak > budgets[name] * 1000000)
       process.exitCode = 1;
   } finally {
@@ -678,6 +675,7 @@ if (evidence) {
       commit,
       packageCommit,
       zipSHA256,
+      cycle,
       exit: process.exitCode ?? 0,
       runs,
     }),

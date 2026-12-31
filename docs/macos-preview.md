@@ -72,7 +72,11 @@ Rust 直接处理休眠期间的健康检查，校验首个请求的 Host、Orig
 
 ```sh
 MOCHI_MEMORY_REPORT="$evidence_dir/memory.json" npm run test:memory:desktop -- "$preview_dir" --tray-close home chat multi office editor closed
+MOCHI_MEMORY_REPORT="$evidence_dir/memory-focus.json" npm run test:memory:desktop -- "$preview_dir" --cycle-focus chat
+MOCHI_MEMORY_REPORT="$evidence_dir/memory-soak.json" npm run test:memory:desktop -- "$preview_dir" --soak chat
 ```
+
+在清单中分别填写 `memory`、`memory-focus` 和 `memory-soak` 三项，每项包含 `commit`、`ok` 和对应的 JSON 文件名 `evidence`。请逐项执行，三份报告必须来自同一候选提交和 ZIP。焦点测试可用 `--refocus chat` 手动配合，在预热期保持窗口可见但无焦点，等待第 20 秒自动激活。自动模式还核验第 10 秒附近失焦。焦点测试 60 次和十分钟长测 600 次均核验原始窗口事件，要求聊天持续可见、无输入且无弹窗，应用内存每个样本不得超过 180 MB。
 
 报告只新建，不覆盖。命令失败时保留失败记录。检查器对 memory 项除了核对清单的 commit、ok、evidence，还读取报告内的提交和退出状态，检查六个场景各 60 次采样的时间、应用内存、完整进程树和外部进程差额。任一次应用峰值超出对应预算都会阻止通过。该检查不能鉴定报告来源，仍需核对安装包校验和、采样日志、长测与真实 CLI 运行记录。
 
